@@ -25,7 +25,7 @@ yields `&K`, `map.values()` yields `&V`, and `for (key, value) in &map`
 iterates without cloning or consuming the map. Version 2.3.0 also added
 `HashMap::from`. Version 2.4.0 added the entry idioms `get_or_insert` and
 `get_or_insert_with`; a borrowed `Entry` value is still deliberately deferred
-to v2.6, as recorded in
+to v2.7, as recorded in
 [the entry RFC](../../rfcs/0002-hashmap-entry.md).
 
 Unlike `Vec`, the key type is restricted: it must be one of `i64`, `u64`,
@@ -581,7 +581,7 @@ There is still no borrowed `Entry` value in 2.5.0. Such a value would hold a
 mutable borrow of the map and a slot index that a later insertion could
 invalidate when the table grows and rehashes; the representation does not
 expose stable slot addresses to lsaca code. The recommendation, the alternatives
-considered, and the plan to revisit the borrowed form in v2.6 are recorded in
+considered, and the plan to revisit the borrowed form in v2.7 are recorded in
 [rfcs/0002-hashmap-entry.md](../../rfcs/0002-hashmap-entry.md).
 
 ## Iterating by value is not supported
@@ -620,7 +620,7 @@ lsaca: example-19.ls: could not compile example-19.ls due to previous error(s)
 * There is no borrowed `Entry` value and no `insert_or_update`.
   `get_or_insert` and `get_or_insert_with` cover lookup-or-insert, and
   `get_with` inspects a stored value through a closure; the entry RFC records
-  the design decision and defers borrowed entries to v2.6.
+  the design decision and defers borrowed entries to v2.7.
 * `iter()`, `keys()` and `values()` borrow the map; there is no mutable
   iteration over the stored values and no way to remove entries while
   iterating. A map cannot be mutated during a borrowed iteration.

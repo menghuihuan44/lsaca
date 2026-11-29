@@ -92,7 +92,7 @@ since 2.1.0, as all lengths do.
 
 The fixed key-type list stays. A borrowed `Entry` value is deferred pending
 [RFC 0002](../../../rfcs/0002-hashmap-entry.md), which recommends a minimal
-`entry` surface; the current plan is v2.6. Until then `get_or_insert`,
+`entry` surface; the current plan is v2.7. Until then `get_or_insert`,
 `get_or_insert_with`, `get_mut` and `get_with` cover lookup, insertion,
 borrowed reads and updates.
 

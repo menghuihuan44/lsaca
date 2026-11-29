@@ -31,7 +31,7 @@ terminals, `process::Command`, UDP sockets and crate-wide formatting. The
   `pub(super)` and `pub(in path)` are accepted, and a `use … as …` alias may
   name a module as well as an item.
 * **New library surface.** `HashMap::get_or_insert` and
-  `get_or_insert_with` (a borrowed `Entry` is deferred to v2.6 per
+  `get_or_insert_with` (a borrowed `Entry` is deferred to v2.7 per
   [RFC 0002](../../rfcs/0002-hashmap-entry.md)), constructors and accessors on
   `HashSet`, `BTreeSet`, `BTreeMap`, `VecDeque` and `BinaryHeap`, the
   `min`/`max` iterator terminals, `process::Command`, and

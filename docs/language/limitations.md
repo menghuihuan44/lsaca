@@ -7,6 +7,11 @@ is fixed by the design but not implemented yet, the [standard library
 reference](../stdlib/README.md) and the module pages mark it *planned* for a
 later release.
 
+The behavioural claims in the table are executed against the compiler by
+`scripts/check_limitations.py`, which runs in CI; the performance row is
+measured by the benchmark process described in [ROADMAP.md](../../ROADMAP.md)
+and is not asserted by that gate.
+
 ## Current limitations
 
 | Area | Limitation | Workaround |
@@ -21,20 +26,20 @@ later release.
 | Numbers | `pow` is float-only; no integer exponentiation builtin | Convert to `f64` or write a loop |
 | Generic `parse` | `parse::<T>()` accepts only `i64` and `f64` as the target type in the current release; any other numeric target is `E0107` | Use `parse_i64()`/`parse_f64()`; for another integer type parse an `i64` and cast |
 | Patterns | Since 2.4.0 fixed-size array patterns, slice patterns and `@` bindings are accepted; there are still no `ref`, range or `&` patterns, and a slice pattern has at most one `..` | Match a reference scrutinee directly: the ergonomic bindings are references, so read and write through `*binding` |
-| Reference storage | Since 2.2.0 a struct, enum or tuple struct field may hold a direct `&'a T`/`&'a mut T`; `Option<&T>`, tuple-typed fields, `Vec`/`HashMap` elements, `Result` payloads, `Box` payloads, array elements and closure captures still reject references (`E0498`) | Keep references in locals, parameters, return values and the supported aggregates |
-| Mutable references | `&mut` to a user struct/enum containing a heap field is rejected (`E0498`); mutable references to scalars, `Copy` aggregates, `char`, `String`, `Vec<T>`, `Rc<T>` and `Box<T>` work | Take `&T` or restructure the code |
+| Reference storage | Since 2.2.0 a struct, enum or tuple struct field may hold a direct `&'a T`/`&'a mut T`. A reference in a value position (a local, parameter or return value) may already be wrapped in `Option`, `Result` or a tuple. Storage is narrower: `Option<&T>`, tuple-typed fields, `Vec`/`HashMap` elements, `Result` payloads, `Box` payloads, array elements and closure captures still reject references (`E0498`) | Keep references in locals, parameters, return values and the supported aggregates |
+| Mutable references | `&mut` to an array (`[T; N]`) is rejected for every element type (`E0498`); `Option<T>` and `Result<T, E>` accept `&mut` only when their payloads are plain values (`Option<i64>` works, `Option<String>` does not). Mutable references to scalars, `char`, `String`, `Vec<T>`, `HashMap<K, V>`, `Rc<T>`, `Box<T>`, tuples, structs (including a struct with a direct reference field) and enums work | Take `&T` or restructure the code |
 | Method receivers | A by-value `self` method cannot return a reference (`E0106`), and a `&self` method can only return shared references (`E0596`) | Return shared references from `&self` methods, mutable references from `&mut self` methods, and owned values from by-value methods |
 | Method call form | A method can only be called as `value.method()`; UFCS form `Type::method(&value)` is rejected with `E0599` and a "call it on a value instead" note (only true associated functions such as `Rc::new` work with `Type::function(...)`) | Call methods on a value: `handle.strong_count()`, not `Rc::strong_count(&handle)` |
 | Return elision | A free function returning a reference needs exactly one input reference (elided) or an explicit lifetime shared by the output and an input; methods use the receiver; otherwise `E0106` | Pass exactly one reference parameter, write explicit `'a` lifetimes, or return an owned value |
 | Moves | A `let` pattern that binds an owning value moves the whole aggregate, so unbound `Copy` fields cannot be read through the source afterwards (deviation 15); moving a field out of a value without destructuring it is rejected (`E0507`) | Clone or restructure the value before the pattern |
-| Move checking | Moving a value while a live borrow exists is rejected (`E0505`); using a value after a move is rejected (`E0382`) | Order borrows and moves explicitly, or `.clone()` before the move |
+| Move checking | Moving a value while a live borrow exists is rejected (`E0505`); using a value after a move is rejected (`E0382`). The two [known soundness gaps](#known-soundness-gaps) are the exception: a method that consumes the aggregate and a projection through a reference-typed field both lose the loan | Order borrows and moves explicitly, or `.clone()` before the move |
 | Drop in patterns | A value whose type implements `Drop` cannot be destructured by its own fields by value (`E0509`); moving the whole value, a tuple element or an enum payload through a pattern is allowed and drops it exactly once | Match a reference (`match &value`) or restructure the value |
 | Cloning | A type that implements `Drop` cannot be cloned (`E0277`) | Use references, or restructure so the value is not cloned |
 | Custom impls | `impl Copy` and `impl Clone` are rejected because both are derived automatically | Rely on the automatic derivation |
 | Explicit drop | There is no `drop(value)` function (`E0425`) and no `.drop()` method (`E0599`); a value is dropped when its last owner is released | End the scope early, or move the value into a helper that consumes it |
 | Drop at exit | `Drop` hooks do not run when the process exits via `exit()` or a panic; they do run when `main` returns normally | Do not rely on hooks for cleanup at abnormal exits |
 | Borrow granularity | `Vec` borrows are whole-container: two `&mut` borrows of different elements conflict (`E0499`) | Mutate elements one at a time or rebuild the vector |
-| Borrow checker in one expression | Passing two mutable borrows as the two arguments of one call, or combining them with `+`, is rejected (`E0499`); the short-circuit operators `&&` and `\|\|` accept them because each operand becomes its own condition | Bind each result to a local, then combine the locals |
+| Borrow checker in one expression | Two mutable borrows of distinct places in one expression are accepted (for example `bump(&mut x, &mut y)`, `bump(&mut p.x, &mut p.y)`, or the two operands of `&&`/`\|\|`); borrowing the same place twice, or two elements of one `Vec`, is rejected (`E0499`). References have no `+` operator (`E0369`) | Bind each borrow to a local, or use distinct fields, then combine the locals |
 | `for` over references | Since 2.3.0 `for x in &vec`, `for x in &mut vec`, `for x in &slice`, `for x in &mut slice` and `for (k, v) in &map` borrow instead of consuming; a loop over a plain `Vec<T>` still moves it | Use the borrowed form when the collection is needed after the loop; use `.into_iter()` when it should be consumed |
 | Reference casts | References have no `as` conversion (`E0605`) | Convert the pointed-to value with `*r` |
 | UTF-8 input | `read_line()` and `args()` panic on invalid UTF-8 (`exit 101`); `read_file()` returns an `Err` instead (the invalid-data kind) | Feed the program valid UTF-8, or check the `Result` from `read_file` |
@@ -43,7 +48,7 @@ later release.
 | Slices and `str` | `[T]` and `str` are unsized and exist only behind `&`/`&mut` (`E0001` otherwise); slice indices are `usize`, so an `i32`/`i64` index is a type error (`E0308`) — cast with `as`; user crates cannot write `impl [T]` or `impl str` (`E0118`) | Use `Vec<T>`/`String` for storage and take `&[T]`/`&str` parameters for borrowing |
 | Arrays | `[T; N]` values have a fixed length; since 2.4.0 a fixed-size array pattern must match the length exactly (`E0308`), and there is still no by-value iteration (`E0277`; iterate the indices). An array length must be an integer literal or integer constant (`E0435`), the length is capped at 1,048,576, and `&mut array` does not coerce to `&mut [T]` | Index with `0..array.len()`, borrow as `&array` for `&[T]`, and use `Vec<T>` when the length changes |
 | Loop labels | Labels are supported on `loop`, `while`, `for` and before `while let`; a label on another statement is `E0001`, a missing `:` is `E0001`, an undeclared label is `E0426`. Since 2.4.0 a `loop` can carry a value out of `break`; a value in a `while`/`for` break is `E0571` and a value on `continue` is `E0308` | Use `break value` from a `loop` when a result is needed; otherwise keep `break` bare |
-| Lifetimes | Reference fields require a declared lifetime (`E0106`) and the field lifetime must be a named parameter — a `'static` field is `E0498` ("the 'static lifetime is not supported yet"); lifetime arguments are checked (`E0261`); checking is conservative: no variance, no outlives relations and no equality check between named lifetimes; a `&self` method cannot return a mutable borrow (`E0596`) | Keep reference fields few, declare a named lifetime parameter for each, and return owned values when the relations get complicated |
+| Lifetimes | Reference fields require a declared lifetime (`E0106`) and the field lifetime must be a named parameter — a `'static` field is `E0498` ("the 'static lifetime is not supported yet"); lifetime arguments are checked (`E0261`); checking is conservative: no variance, no outlives relations and no equality check between named lifetimes; a lifetime parameter used only as a type argument of a user type is reported unused (`E0392`); a `&self` method cannot return a mutable borrow (`E0596`) | Keep reference fields few, declare a named lifetime parameter for each, and return owned values when the relations get complicated |
 | `From` conversions | `?` converts through a user `impl From<Found> for Expected`; there is no blanket `From<T> for T`, no `Into`, no `Try` and no `From<&str> for String`; `Error::source` has a default body and nothing calls it automatically | Write the `impl From` for each error pair you rely on |
 | Formatter | `lsaca fmt` normalises indentation, trailing whitespace, blank-line runs and line endings. It does not reflow or merge lines and does not change token spacing inside a line; `--stdout` works on a single file only, and a file or package with a syntax error is left untouched | Format a package directory (it discovers `lsaca.toml`) or a file; keep hand-written line breaks |
 | Integer types | There are no `i128`/`u128` types, and their literal suffixes are rejected while lexing; an unsuffixed integer literal is `i32`, so a value outside that range needs a suffix or an annotation (a suffixed literal that does not fit its type is `E0080`) | Write `1i64` or annotate the binding; use `i64`/`u64` for very large values |
@@ -72,6 +77,23 @@ later release.
 | Separate compilation | The whole crate graph is resolved, checked and emitted as one program on every build; there is no per-module or per-package incremental artifact | Rely on the build cache, which skips a whole unchanged program |
 | Function values | Function and closure values are move-only and have no `==` (`E0369`); `.clone()` on a value holding a closure shares the captured environment instead of copying it | Storing them in aggregates works since 1.5; clone when the shared environment is intended |
 
+## Known soundness gaps
+
+Two borrow-checker holes exist in 2.5.0 and are accepted by the compiler today.
+Both are part of the v2.6 scope and must become `E0505` before any new reference
+storage position is exposed.
+
+* a reference returned by a method that consumes the aggregate (`Option::unwrap`,
+  `Option::expect` and the `Result` equivalents) loses the aggregate's loan, so
+  `let view = option.unwrap(); consume(s); *view` is accepted and reads freed
+  memory;
+* a place projected through a reference-typed field (`let view = &holder.value;`)
+  registers only the outer borrow, so `consume(s); **view` is accepted.
+
+`scripts/check_limitations.py` pins both programs as accepted until v2.6 fixes
+them, so neither hole can change silently; this section is removed in the
+release that flips those cases to `E0505`.
+
 ## Not in the current release
 
 The roadmap items that are still open:
@@ -91,7 +113,7 @@ The roadmap items that are still open:
   `Hash` impls, associated types on traits and `impl Trait` — protocols are
   compiler-defined in 2.x per [RFC 0003](../../rfcs/0003-derive-and-protocols.md);
 * iterator `size_hint` (not planned);
-* glob imports and a borrowed `HashMap` `Entry` value (deferred to v2.6 by
+* glob imports and a borrowed `HashMap` `Entry` value (deferred to v2.7 by
   [RFC 0002](../../rfcs/0002-hashmap-entry.md));
 * registry dependencies, git dependencies, workspaces, features, lockfiles and
   Cargo compatibility;

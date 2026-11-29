@@ -62,7 +62,7 @@ What the RFC does not settle.
 
 ## Accepted RFCs
 
-- [0002: HashMap entry API](0002-hashmap-entry.md) - deferred to v2.6 because a
+- [0002: HashMap entry API](0002-hashmap-entry.md) - deferred to v2.7 because a
   borrowed `Entry` cannot survive an open-addressed rehash; v2.4 ships the
   by-value `get_or_insert` / `get_or_insert_with` idioms instead.
 - [0003: Derive, operators and formatting protocols stay closed in 2.x](0003-derive-and-protocols.md)
@@ -73,6 +73,9 @@ What the RFC does not settle.
 - [0005: Controlled unsafe, raw pointers and C FFI](0005-controlled-unsafe-and-ffi.md)
   - accepted for v2.5: the minimum escape hatch, the FFI-safe boundary and the ORC
   invariants unsafe code must preserve.
+- [0006: References in owned containers](0006-references-in-owned-containers.md)
+  - accepted for v2.6: shared references inside `Vec`, `Box`, arrays, `Option`
+  and `Result`, with the two borrow-checker loan leaks as prerequisites.
 
 Open candidates for a future decision: the UFCS call form (implemented or
 diagnostic only; it is diagnostic only today, deviation 19).

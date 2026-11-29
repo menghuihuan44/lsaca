@@ -27,9 +27,9 @@ A row may mix states; the state column records the weakest applicable one.
 | Functions and function values | complete | No overloading; function values are move-only and not comparable | - |
 | Structs, enums, impl, tuple and unit structs | complete | impl Copy and impl Clone rejected because both are derived | - |
 | Ownership, moves, Drop | complete | Partial moves since 2.3.0, all-or-nothing: a pattern that binds an owning value moves the whole aggregate and the source becomes unavailable (deviation 15); no explicit drop() | - |
-| Borrow checker | partial | Conservative: whole-container Vec borrows; two mutable borrows in one expression rejected; &mut of a struct with a heap field rejected (E0498) | v2.6 track |
-| References in aggregates | partial | Struct, enum and tuple-struct fields work since 2.2 (mutable-reference fields since 2.3); anonymous-tuple fields, Option, Vec, HashMap, Result, Box, arrays and closure captures reject references (E0498) | v2.6 |
-| Lifetimes | partial | Lightweight only: no variance, no outlives relations, no named-lifetime equality; a 'static field lifetime is rejected | v2.6 |
+| Borrow checker | partial | Conservative: whole-container Vec borrows; two mutable borrows of the same place in one expression rejected; &mut of a struct with a heap or reference field works. Two loan leaks remain (v2.6 item 1): Option::unwrap and a projection through a reference field | v2.6 track |
+| References in aggregates | partial | Struct, enum and tuple-struct fields may hold direct references since 2.2 (mutable-reference fields since 2.3); Option<&T> and Result<&T, E> work as local, parameter and return types. Fields and elements still reject references: anonymous tuples, Option, Vec, HashMap, Result, Box, arrays and closure captures are E0498 | v2.6 (owned containers); v2.7 (HashMap, closures) |
+| Lifetimes | partial | Lightweight only: no variance, no outlives relations, no named-lifetime equality; a 'static field lifetime is rejected; a lifetime used only as a user-type argument is reported unused (E0392) | v2.7 |
 | Generics | partial | Monomorphized and late-checked; no where clauses, associated types, const generics or default parameters; unused parameters accepted; 128-instantiation depth limit | later releases |
 | Traits | partial | No associated functions, associated types, associated constants, supertraits or generic methods; default bodies since 2.0; protocol boundaries fixed by RFC 0003 | later releases |
 | Trait objects | complete | Only behind Box, Rc, & or &mut; no upcasting; no equality or ordering (E0369) | - |
@@ -51,7 +51,7 @@ A row may mix states; the state column records the weakest applicable one.
 | char | complete | Unicode 16.0.0 classification and case conversion since 2.3.0; to_uppercase/to_lowercase return one char (closest scalar, deviation 20) | - |
 | vec | complete | Borrowed iteration since 2.3.0: iter() yields &T, iter_mut(), into_iter(), and for over &Vec/&mut Vec/&[T] | - |
 | iter | complete | rev and flat_map since 2.3.0; no size_hint (deliberate) | - |
-| HashMap | complete | Borrowed iteration, keys/values, HashMap::from and HashSet::from since 2.3.0; get_or_insert and get_or_insert_with since 2.4.0; the borrowed Entry value stays deferred to v2.6 (RFC 0002); keys limited to integers, bool, char and String | v2.6 for entry |
+| HashMap | complete | Borrowed iteration, keys/values, HashMap::from and HashSet::from since 2.3.0; get_or_insert and get_or_insert_with since 2.4.0; the borrowed Entry value stays deferred to v2.7 (RFC 0002); keys limited to integers, bool, char and String | v2.7 for entry |
 | HashSet, BTreeSet, BTreeMap, VecDeque, BinaryHeap | complete | Surface extended in 2.4.0 (from/to_vec, get_mut, first_key/last_key, extend, with_capacity, front/back) | - |
 | fmt | partial | No named or indexed arguments, no integer bases; precision and flags have documented limits | later release |
 | math | complete | Float constants and free functions | - |

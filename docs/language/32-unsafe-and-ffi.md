@@ -556,8 +556,10 @@ The unsafe layer is intentionally smaller than Rust's. In 2.5.0:
   explicit discriminants are not supported;
 * there is no inline assembly, no allocator API, and no `Box::into_raw` or
   `Rc` raw interaction;
-* managed types never cross the FFI boundary, and references in arbitrary
-  aggregates remain unavailable until v2.6;
+* managed types never cross the FFI boundary; references in owned containers
+  (`Vec`, `Box`, arrays, `Option`, `Result`) arrive in v2.6, while `HashMap`
+  elements, closure captures and user-type composition remain unavailable until
+  v2.7;
 * `MaybeUninit` does not track initialization, and reading an uninitialized
   value is outside the contract;
 * `CString::from_raw` accepts only lsaca-allocated pointers, because there is

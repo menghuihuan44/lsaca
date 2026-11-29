@@ -188,7 +188,7 @@ release are listed in [Known limitations](limitations.md); the plan is in
     `iter()`, `keys()` and `values()` borrow instead of cloning; `HashMap::from`
     builds a map from a vector of pairs, and 2.4.0 adds the entry idioms
     `get_or_insert` and `get_or_insert_with` (a borrowed `Entry` value is deferred
-    to v2.6 by [RFC 0002](../../rfcs/0002-hashmap-entry.md)). The other collection
+    to v2.7 by [RFC 0002](../../rfcs/0002-hashmap-entry.md)). The other collection
     types gain constructors and accessors in 2.4.0, listed in the
     [standard library](15-standard-library.md#collections-beyond-hashmap). Formatting still
     has no named or indexed arguments and no integer bases. The `?` operator is

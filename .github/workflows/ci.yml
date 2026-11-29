@@ -17,12 +17,13 @@
 #                and build one generated project through CMake + Ninja
 #   docs-examples run every runnable documentation example against the release
 #                compiler and compare stdout, exit code and panic messages
-#   real-programs compile and run the json/markdown/lisp example programs with
-#                both the compiler and their C references, against goldens
+#   real-programs compile and run the json/markdown/lisp/wordstats example
+#                programs with both the compiler and their C references,
+#                against goldens
 #   site         validate the markdown documentation (internal links, external
-#                files, documented version claims, benchmark tables, documentation
-#                drift, status traceability, language-page numbering) and build
-#                the static site
+#                files, documented version claims, benchmark tables, limitation
+#                claims, documentation drift, status traceability, language-page
+#                numbering) and build the static site
 #
 # The Pages deployment lives in pages.yml; the optional benchmark smoke run
 # lives in benchmark-smoke.yml.
@@ -576,11 +577,11 @@ jobs:
           key: real-programs
       - name: Build the release CLI
         run: cargo build --release -p lsaca-cli
-      # The three real programs (a JSON pretty-printer, a markdown renderer and
-      # a Lisp interpreter) exercise the compiler end to end.  Their stdout must
-      # match the committed goldens byte for byte, and the hand-written C
-      # references must produce the same goldens, so the compiler cannot
-      # silently diverge from the reference implementations.
+      # The four real programs (a JSON pretty-printer, a markdown renderer, a
+      # Lisp interpreter and a word-statistics tool) exercise the compiler end to
+      # end.  Their stdout must match the committed goldens byte for byte, and
+      # the hand-written C references must produce the same goldens, so the
+      # compiler cannot silently diverge from the reference implementations.
       - name: Run the real example programs
         shell: bash
         run: |
@@ -632,6 +633,15 @@ jobs:
         run: python scripts/linkcheck.py 2>&1 | tee target/linkcheck.log
       - name: Check documented version claims
         run: python scripts/prose_check.py --bin ./target/release/lsaca 2>&1 | tee target/prose-check.log
+      # Every behavioural claim in docs/language/limitations.md is executed
+      # against the release compiler, so a fixed limitation cannot linger and a
+      # newly discovered restriction cannot be left unrecorded.
+      - name: Check the documented limitations
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/check_limitations.py \
+            --bin ./target/release/lsaca 2>&1 | tee target/check-limitations.log
       - name: Validate the published benchmark tables
         run: python scripts/check_bench21.py 2>&1 | tee target/check-bench21.log
       # The drift check is the single source of truth for the workspace version:

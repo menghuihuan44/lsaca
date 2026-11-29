@@ -52,7 +52,7 @@ pub extern fn __map_keys<K, V>(table: &HashMap<K, V>) -> Vec<K>;
 pub extern fn __map_get_ref<K, V>(table: &HashMap<K, V>, key: K) -> Option<&V>;
 pub extern fn __map_get_mut<K, V>(table: &mut HashMap<K, V>, key: K) -> Option<&mut V>;
 
-// Entry idioms (2.4): a borrowed Entry value is deferred to v2.6 (RFC 0002),
+// Entry idioms (2.4): a borrowed Entry value is deferred to v2.7 (RFC 0002),
 // so these methods take the key by value and return a mutable reference to the
 // stored value. The language has no generic methods, so the lazy form takes a
 // function value (fn() -> V) rather than a generic F: Fn() -> V; ordinary

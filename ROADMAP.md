@@ -371,12 +371,136 @@ moved by 0.72x-1.19x, so those normalised deltas are host-state noise rather tha
 a code regression. The incremental guard baseline therefore advances to the
 2.5.0 archive.
 
-### v2.6 - Borrow-model completion (direction)
+### v2.6 - Borrowed containers (contract frozen 2026-11-29)
 
-References inside Vec, HashMap, Result, Box, arrays and closure captures;
-variance, outlives relations and named-lifetime equality; the self-referential
-structure question (pin-like semantics) as an ADR. This is the release that makes
-zero-copy views usable in real data structures.
+Theme: references become storable inside the owned containers lsaca already has,
+without a new ownership model, a second pointer abstraction or a tracing
+collector. A stored reference stays a non-owning edge; the borrow checker, not
+the runtime, is responsible for keeping the referent alive. The scope is frozen:
+anything not listed here is a v2.7 or later item. This contract supersedes every
+earlier "v2.6" promise in the tree; the pages that promised HashMap entries,
+closure captures or lifetime relations in v2.6 are re-dated to v2.7.
+
+1. **Borrow-checker soundness.** Close the two pre-existing loan leaks before the
+   new storage positions are exposed. First, a reference returned by a method
+   that consumes an aggregate (`Option::unwrap`, `Option::expect` and the
+   `Result` equivalents) must carry the aggregate's loans; today
+   `let view = option.unwrap(); consume(s); *view` is accepted and reads freed
+   memory. Second, a place projection through a reference-typed field
+   (`let view = &holder.value;`) must register the underlying loan on the
+   pointee; today `consume(s); **view` is accepted. Both programs become
+   `E0505` ("cannot move out of ... because it is borrowed") with regression
+   tests. The "Known soundness gaps" section of
+   [docs/language/limitations.md](docs/language/limitations.md) is removed and
+   the corresponding truth-gate cases are flipped from acceptance to `E0505`.
+   These are bug fixes and are recorded as such in the changelog.
+2. **Storage positions.** A shared reference `&'a T` may be the payload of
+   `Vec<T>`, `Box<T>`, `[T; N]`, `Option<T>`, `Result<T, E>` or
+   `Result<T, &'a E>`, in a struct or enum field, a local, a parameter or a
+   return value. Supported containers nest through other supported containers
+   (`Vec<Option<&'a T>>`, `Box<[&'a T; 4]>`). A user-defined type that carries
+   references is not a payload: `Vec<Row<'a>>` and
+   `struct Table<'a> { row: Row<'a> }` stay `E0498`; `Vec<&'a Row<'a>>` is
+   accepted. Direct reference fields (since 2.2) are unchanged.
+3. **Lifetime declaration and erasure.** A reference stored in a field must name
+   a declared lifetime: missing is `E0106`, undeclared is `E0261`, and a
+   `'static` field reference is `E0498` ("the `'static` lifetime is not supported
+   yet"). The existing field checker already recurses through container type
+   arguments, so no new syntax or annotation is introduced. Locals, parameters
+   and returns elide the lifetime as today. Lifetimes remain erased after type
+   checking: no variance, no outlives relations, no equality check between
+   named lifetimes.
+4. **Loan transfer.** The aggregate-loan model is extended to container
+   payloads: construction (`vec![&x]`, `Some(&x)`, `Box::new(&x)`, `[&x]`,
+   `Ok(&x)`) adopts the loan; `push`/`insert` transfer it into the container;
+   `pop`/`remove` return it with the value; copying a reference out
+   (`let r = values[0];`) registers a fresh loan; dropping or clearing the
+   container releases it. Loans carried by elements are tracked at
+   whole-container granularity, like the existing `Vec` borrow rule. Moving or
+   dropping a referent while a live container holds a reference to it is
+   `E0505`. Iterating `Vec<&T>` yields `&&T`; the inner loan stays tracked
+   through the second reference layer.
+5. **ORC and code generation.** Reference elements and payloads never retain,
+   release, trace or drop their referent; the cycle collector's traceable set is
+   unchanged (`Ty::Ref` stays untraceable), so no cycle can pass through a
+   reference and no runtime change is expected. `Ty::Ref` already lowers to a C
+   pointer and monomorphization names the pointee; the emitted project must
+   compile warning-free and behave identically for construct, push, index,
+   iterate, pop, drop and `emit-c` on all six positions. FFI-safe types and the
+   C ABI are unaffected.
+6. **Diagnostics and truth gates.** `E0498` keeps its number and narrows to
+   `HashMap` elements, `Rc` payloads, closure captures, user-type composition,
+   `'static` storage and mutable-reference elements; the message names the
+   allowed containers. No new diagnostic code is introduced, so the error index
+   keeps its count. `scripts/check_limitations.py` gains acceptance cases for
+   every new position and rejection cases for every excluded one; the two
+   soundness cases flip to `E0505`. The language reference (29-lifetimes,
+   limitations, deviations, 16-roadmap, 20-hashmap, 32-unsafe-and-ffi) and the
+   stdlib HashMap page are updated, and every v2.6 promise that moved is
+   re-dated to v2.7.
+7. **Self-referential structures ADR.** `adr/0001-self-referential-structures.md`
+   decides the question left open by the old direction paragraph: whether a
+   struct may store a reference to one of its own fields in 2.x, and if not,
+   what the pin-like future option is. The ADR is accepted and linked from the
+   contract; implementing self-referential support is not part of v2.6.
+8. **Fifth real program and release hygiene.** Add one real program that
+   exercises borrowed containers end to end (for example a two-pass word/line
+   index that keeps `&str` slices in a `Vec`), with its `.c` counterpart,
+   golden output, `scripts/real_programs.py` entries, CI wiring and the
+   examples README table, satisfying the "one more per release" health metric.
+   Then bump the workspace to 2.6.0, write the CHANGELOG entry, update STATUS
+   rows and targets, rerun the benchmarks against the v2.5 archive with new
+   borrowed-container workloads, republish the docs site and tag `v2.6.0`.
+
+Not in v2.6: `HashMap` elements and the borrowed `Entry` (v2.7 per
+[RFC 0002](rfcs/0002-hashmap-entry.md)), references captured by closures,
+references inside `Rc` payloads, mutable-reference elements
+(`Vec<&'a mut T>`, `Option<&'a mut T>` fields), composition through
+user-defined reference-carrying types (`Vec<Row<'a>>`), `&mut Option<&T>` and
+`&mut Result<&T, E>` as mutable-reference targets, variance, outlives relations,
+named-lifetime equality, `'static` storage, self-referential implementation,
+and threads (v3.0).
+
+Definition of done: type checking for every storage position, lowering and
+codegen where applicable, stable diagnostic codes and messages, standard-library
+documentation, unit and e2e tests with exact output, a STATUS.md row and a
+CHANGELOG entry. The shared exit criteria apply unchanged; the limitation truth
+gate grows with every acceptance and rejection claimed above.
+
+Exit criteria (all required):
+
+- [ ] the two soundness programs are rejected with `E0505` and have regression
+      tests; the limitations "Known soundness gaps" section is gone and the truth
+      gate cases now expect `E0505`;
+- [ ] all six storage positions are accepted in fields, locals, parameters and
+      returns, including nested supported containers, with runtime tests;
+- [ ] `HashMap` elements, `Rc` payloads, closure captures, user-type
+      composition, `'static` storage and mutable-reference elements are still
+      rejected with the documented codes and messages;
+- [ ] moving or dropping a referent while a live container holds a reference is
+      `E0505`; push/pop/index/copy and the NLL last-use boundary are tested;
+- [ ] the generated C for every new position compiles warning-free, the
+      collector still skips references, and FFI behavior is unchanged;
+- [ ] `adr/0001-self-referential-structures.md` is accepted and linked;
+- [ ] the fifth real program runs byte-identically as .ls and .c in CI;
+- [ ] the language reference, limitations page, STATUS.md and CHANGELOG.md are
+      updated; docs drift, link, status and limitation gates are green;
+- [ ] benchmarks are rerun against the v2.5 archive: no runtime median
+      regression and no cold-compile median regression above 20%, with the new
+      borrowed-container workloads included;
+- [ ] the workspace is 2.6.0, the docs site is republished and `v2.6.0` is
+      tagged.
+
+### v2.7 - Borrow-model completion (direction)
+
+The rest of the reference story: `HashMap` elements and the borrowed `Entry`
+decision from [RFC 0002](rfcs/0002-hashmap-entry.md), references captured by
+closures, mutable-reference elements, references inside `Rc` payloads,
+composition through user-defined reference-carrying types (which also fixes the
+`E0392` false positive on lifetimes used only as type arguments), and the
+lifetime relations deferred since v2.2 - variance, outlives and named-lifetime
+equality. The self-referential ADR's decision is implemented here if it schedules
+pin-like support rather than deferring it to v3.
 
 ### v3.0 - Memory model and concurrency decision (direction)
 
@@ -415,7 +539,8 @@ fmt, clippy -D warnings, workspace tests, rustdoc -D warnings, the runtime smoke
 suite in three profiles, the generated-C warning checker, the docs example
 runner, the link checker, the prose checker, the benchmark documentation check,
 the stdlib embedding check, the diagnostic code index, the real-program gate,
-the benchmark regression guard, scripts/check_status.py and scripts/docs_drift.py.
+the limitation truth gate (scripts/check_limitations.py), the benchmark
+regression guard, scripts/check_status.py and scripts/docs_drift.py.
 A release is not shipped with a red gate. The regression guard is a hard check
 when the measurement host matches the baseline; on shared CI runners it reports
 advisory results, and release validation uses a same-host A/B run instead.
@@ -454,7 +579,7 @@ the benchmark page in the same change.
 | --- | --- |
 | Unexplained yellow cells in STATUS.md | zero at every release exit |
 | Documentation drift (stale version or planned claims) | zero |
-| Real programs in the CI gate | four at v2.4, one more per release |
+| Real programs in the CI gate | four at v2.4; five by v2.6 (v2.5 added none, a recorded miss) |
 | Runtime median vs C on the official matrix | no regression; 1.3x target by v3.0 |
 | Cold build median | no regression above 20%; under 1 s typical |
 | Breaking changes per minor release | zero (except an announced major) |
@@ -474,4 +599,5 @@ the benchmark page in the same change.
 | [docs/language/21-benchmarks.md](docs/language/21-benchmarks.md) | Measured performance |
 | [docs/README.md](docs/README.md) | Language reference (current release) |
 | [rfcs/](rfcs/README.md) | Accepted and proposed design changes |
+| adr/ | Architecture decision records |
 | .github/workflows/ci.yml | The gates |
