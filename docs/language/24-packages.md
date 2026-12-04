@@ -475,7 +475,10 @@ lsaca: package 'app': ok
 ```
 
 `lsaca check` type-checks the package and its dependencies together and
-prints a single confirmation line.
+prints a single confirmation line. With `--all-targets`, it also type-checks
+every top-level `tests/*.ls` program of the package, printing one line per
+target and continuing after a failure; the command exits with `1` if any
+target failed, and a `FILE.ls` argument is not allowed with it.
 
 A package with no manifest anywhere up the directory tree is a usage error:
 
@@ -492,7 +495,7 @@ behaviour and the manifest is not consulted.
 | --- | --- | --- |
 | `lsaca run` | builds and runs the program | error: needs `src/main.ls` |
 | `lsaca build` | builds a native executable | error: needs `src/main.ls` |
-| `lsaca check` | type-checks the graph | type-checks the graph |
+| `lsaca check [--all-targets]` | type-checks the graph, plus tests with `--all-targets` | same |
 | `lsaca emit-c` | writes the C project for the graph | error: needs `src/main.ls` (only `lsaca check` works) |
 
 The error names `src/main.ls` when the file is missing. When `src/main.ls`
@@ -500,7 +503,9 @@ exists but declares no entry point, `run`, `build` and `emit-c` say so
 directly, and `check` reports `E0601` at the manifest.
 
 The options `-r`/`--release`, `-o`/`--out-dir DIR`, `-v`/`--verbose`,
-`--keep` and `--cmake` keep their meaning in package mode. `lsaca run`
+`--keep` and `--cmake` keep their meaning in package mode. `--all-targets`
+is accepted by `check` only and keeps its meaning: the package root and every
+top-level `tests/*.ls` program. `lsaca run`
 forwards arguments after `--` to the program. Exit codes are unchanged:
 0 success, 1 compile, build or test error, 2 usage error, 101 a panic inside the
 compiled program.
@@ -571,7 +576,8 @@ package's root module. A library package contributes no entry point.
   an existing directory after checking for conflicts.
 - `lsaca test` compiles each top-level `tests/*.ls` program as its own binary
   and runs it; `--no-run` compiles and builds without running. A test is an
-  ordinary program with `fn main`.
+  ordinary program with `fn main`. `lsaca check --all-targets` type-checks the
+  root and every test without building any of them.
 - The whole graph becomes one monomorphized program and one C project.
 
 ## What next

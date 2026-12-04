@@ -286,6 +286,169 @@ fn check_reports_type_errors() {
 }
 
 #[test]
+fn check_all_targets_checks_package_and_tests() {
+    let dir = unique_dir("check-all-targets");
+    let package = dir.join("all_targets");
+    create_package(
+        &package,
+        "[package]\nname = \"all_targets\"\nversion = \"0.1.0\"\n",
+        &[
+            ("src/main.ls", "fn main() {\n    println!(\"root\");\n}\n"),
+            ("tests/ok.ls", "fn main() {\n    println!(\"test\");\n}\n"),
+        ],
+    );
+    let output = lsaca()
+        .args(["check", "--all-targets"])
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "check --all-targets failed: {:?}",
+        stderr
+    );
+    for expected in [
+        "lsaca: package 'all_targets': ok",
+        "lsaca: test 'tests/ok.ls': ok",
+        "lsaca: checked 2 targets: ok",
+    ] {
+        assert!(
+            stderr.contains(expected),
+            "missing {:?} in {:?}",
+            expected,
+            stderr
+        );
+    }
+    assert!(
+        output.stdout.is_empty(),
+        "check --all-targets wrote to stdout: {:?}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+}
+
+#[test]
+fn check_all_targets_reports_every_failing_target() {
+    let dir = unique_dir("check-all-failing");
+    let package = dir.join("broken_package");
+    create_package(
+        &package,
+        "[package]\nname = \"broken_package\"\nversion = \"0.1.0\"\n",
+        &[
+            ("src/main.ls", "fn main() {\n    println!(\"root\");\n}\n"),
+            (
+                "tests/bad.ls",
+                "fn main() {\n    let wrong: bool = 42;\n}\n",
+            ),
+            ("tests/ok.ls", "fn main() {\n    println!(\"test\");\n}\n"),
+        ],
+    );
+    let output = lsaca()
+        .args(["check", "--all-targets"])
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "check --all-targets should fail: {:?}",
+        stderr
+    );
+    for expected in [
+        "lsaca: package 'broken_package': ok",
+        "error[E0308]",
+        "lsaca: test 'tests/bad.ls': FAILED",
+        "lsaca: test 'tests/ok.ls': ok",
+        "lsaca: checked 3 targets: 1 failed",
+    ] {
+        assert!(
+            stderr.contains(expected),
+            "missing {:?} in {:?}",
+            expected,
+            stderr
+        );
+    }
+}
+
+#[test]
+fn check_all_targets_without_tests_checks_the_root_only() {
+    let dir = unique_dir("check-all-no-tests");
+    let package = dir.join("no_tests");
+    create_package(
+        &package,
+        "[package]\nname = \"no_tests\"\nversion = \"0.1.0\"\n",
+        &[("src/main.ls", "fn main() {\n    println!(\"root\");\n}\n")],
+    );
+    let output = lsaca()
+        .args(["check", "--all-targets"])
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "check --all-targets failed: {:?}",
+        stderr
+    );
+    assert!(
+        stderr.contains("lsaca: checked 1 target: ok"),
+        "unexpected summary: {:?}",
+        stderr
+    );
+}
+
+#[test]
+fn check_all_targets_rejects_a_source_file() {
+    let dir = unique_dir("check-all-file");
+    let path = write_program(
+        &dir,
+        "single.ls",
+        "fn main() {\n    println!(\"hello\");\n}\n",
+    );
+    let output = lsaca()
+        .args(["check", "--all-targets"])
+        .arg(&path)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("do not pass a source file"),
+        "unexpected usage error: {:?}",
+        stderr
+    );
+}
+
+#[test]
+fn all_targets_is_only_valid_for_check() {
+    for command in ["run", "build", "emit-c"] {
+        let output = lsaca()
+            .args([command, "--all-targets"])
+            .output()
+            .expect("could not run lsaca");
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "'{} --all-targets' was accepted",
+            command
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains(&format!(
+                "unknown option '--all-targets' for 'lsaca {}'",
+                command
+            )),
+            "unexpected usage error for {}: {:?}",
+            command,
+            stderr
+        );
+    }
+}
+
+#[test]
 fn emit_c_writes_a_cmake_project() {
     let dir = unique_dir("emit");
     let path = write_program(

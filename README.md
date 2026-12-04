@@ -302,7 +302,7 @@ published as a static documentation site, plus
 - **Tested end to end**: 1,036 compiler unit tests, 22 end-to-end test
   functions that compile and run more than 150 programs (single files, the real
   programs under `examples/programs/` checked byte for byte, module trees and
-  packages), 121 robustness tests, 44 CLI tests, a 10,357-check C runtime
+  packages), 121 robustness tests, 49 CLI tests, a 10,357-check C runtime
   suite and a 121-check runtime smoke script; CI runs the test matrix on Linux,
   macOS and Windows, plus AddressSanitizer and UndefinedBehaviorSanitizer jobs.
 
@@ -353,7 +353,7 @@ fn main() {
 lsaca run [FILE.ls] [-- <program args...>]   compile, build (cached) and run
 lsaca build [FILE.ls] [-o <dir>]             build a native executable
 lsaca emit-c [FILE.ls] [-o <dir>]            write the generated C project only
-lsaca check [FILE.ls]                        type-check and report diagnostics
+lsaca check [FILE.ls] [--all-targets]        type-check and report diagnostics
 lsaca test [--filter <text>] [--list] [--no-run] run or compile the package's tests
 lsaca fmt <FILE.ls> [--check] [--stdout]     rewrite a file with canonical indentation
 lsaca new [--lib] <DIR>                      create a package (binary by default)
@@ -368,6 +368,9 @@ When `FILE.ls` is omitted, `run`, `build`, `emit-c` and
 `lsaca.toml` manifest and operate on that package, including its path
 dependencies. `run`, `build` and `emit-c` require a binary
 package with `src/main.ls`; `check` also works on library packages.
+`lsaca check --all-targets` type-checks the package root and every top-level
+`tests/*.ls` program without building or running any of them; it needs a
+package, not a `FILE.ls`.
 `lsaca new [--lib] <DIR>` refuses to overwrite an existing non-empty
 directory; `lsaca init [--lib] [DIR]` writes the same skeleton into an existing
 directory (the current one by default), refuses to overwrite an existing
@@ -1028,7 +1031,7 @@ comparison for compiler changes.
 ## Testing
 
 ```sh
-cargo test --workspace   # 1,036 unit + 22 end-to-end + 121 robustness + 44 CLI tests
+cargo test --workspace   # 1,036 unit + 22 end-to-end + 121 robustness + 49 CLI tests
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps

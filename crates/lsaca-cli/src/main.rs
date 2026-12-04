@@ -172,6 +172,7 @@ struct Options {
     out: Option<PathBuf>,
     keep: bool,
     cmake: bool,
+    all_targets: bool,
     program_args: Vec<String>,
 }
 
@@ -183,6 +184,7 @@ fn parse_options(command: &str, args: &[String]) -> Result<Options, Cli> {
         out: None,
         keep: false,
         cmake: false,
+        all_targets: false,
         program_args: Vec::new(),
     };
     let mut index = 0;
@@ -192,6 +194,15 @@ fn parse_options(command: &str, args: &[String]) -> Result<Options, Cli> {
             "--release" | "-r" => options.release = true,
             "--verbose" | "-v" => options.verbose = true,
             "--keep" => options.keep = true,
+            "--all-targets" => {
+                if command != "check" {
+                    return Err(Cli::Usage(format!(
+                        "unknown option '--all-targets' for 'lsaca {}'",
+                        command
+                    )));
+                }
+                options.all_targets = true;
+            }
             "--cmake" => {
                 if command != "run" && command != "build" {
                     return Err(Cli::Usage(format!(
@@ -329,6 +340,9 @@ fn command_emit_c(args: &[String]) -> CliResult {
 
 fn command_check(args: &[String]) -> CliResult {
     let options = parse_options("check", args)?;
+    if options.all_targets {
+        return check_all_targets(&options);
+    }
     let frontend = load_input(&options)?;
     let description = input_description(&options, &frontend);
     match frontend.check_reporting() {
@@ -343,6 +357,83 @@ fn command_check(args: &[String]) -> CliResult {
                 "{}: could not compile {} due to previous error(s)",
                 description, description
             )))
+        }
+    }
+}
+
+/// Check the package and every top-level tests/*.ls program without building.
+fn check_all_targets(options: &Options) -> CliResult {
+    if options.file.is_some() {
+        return Err(Cli::Usage(String::from(
+            "'--all-targets' checks every target of a package; do not pass a source file",
+        )));
+    }
+    let current_dir = env::current_dir()?;
+    let root = load_input(options)?;
+    let package_dir = match package::discover_manifest(&current_dir) {
+        Ok(Some(manifest)) => manifest
+            .parent()
+            .map_or_else(|| PathBuf::from("."), Path::to_path_buf),
+        Ok(None) => {
+            return Err(Cli::Usage(format!(
+                "no lsaca.toml found in {} or its ancestors",
+                current_dir.display()
+            )));
+        }
+        Err(error) => return Err(Cli::Failure(error.to_string())),
+    };
+    let mut checked = 1usize;
+    let mut failed = 0usize;
+    let root_label = input_description(options, &root);
+    if !check_one_target(&root, &root_label) {
+        failed += 1;
+    }
+    let mut tests = Vec::new();
+    collect_test_files(&package_dir.join("tests"), &mut tests)?;
+    tests.sort();
+    for path in &tests {
+        checked += 1;
+        let relative = path.strip_prefix(&package_dir).unwrap_or(path);
+        let label = format!("test '{}'", relative.to_string_lossy().replace('\\', "/"));
+        match Frontend::load_package_test(&package_dir, path) {
+            Ok(frontend) => {
+                if !check_one_target(&frontend, &label) {
+                    failed += 1;
+                }
+            }
+            Err(LoadError::Io(error)) => {
+                failed += 1;
+                eprintln!("lsaca: {}: cannot read: {}", label, error);
+            }
+            Err(other) => {
+                failed += 1;
+                eprint!("{}", other.render());
+                eprintln!("lsaca: {}: FAILED", label);
+            }
+        }
+    }
+    let noun = if checked == 1 { "target" } else { "targets" };
+    if failed == 0 {
+        eprintln!("lsaca: checked {} {}: ok", checked, noun);
+        Ok(0)
+    } else {
+        eprintln!("lsaca: checked {} {}: {} failed", checked, noun, failed);
+        Ok(1)
+    }
+}
+
+/// Check one loaded target and print its status. Returns whether it passed.
+fn check_one_target(frontend: &Frontend, label: &str) -> bool {
+    match frontend.check_reporting() {
+        Ok((_program, warnings)) => {
+            print_diagnostics(frontend.sources(), &warnings);
+            eprintln!("lsaca: {}: ok", label);
+            true
+        }
+        Err(diagnostics) => {
+            print_diagnostics(frontend.sources(), &diagnostics);
+            eprintln!("lsaca: {}: FAILED", label);
+            false
         }
     }
 }
@@ -514,6 +605,7 @@ fn build_one_test(
         out: None,
         keep: options.keep,
         cmake: false,
+        all_targets: false,
         program_args: Vec::new(),
     };
     let generated = compile_to_c(&frontend, &name, &compile_options)?;
@@ -1575,12 +1667,14 @@ EXIT CODES:
             r#"lsaca check - run the front end and report diagnostics
 
 USAGE:
-    lsaca check [FILE.ls]
+    lsaca check [FILE.ls] [OPTIONS]
 
 Parses and type-checks the given file, or the package found from the current
-directory, without generating C or building anything.
+directory, without generating C or building anything. With --all-targets, the
+package root and every top-level tests/*.ls program are checked.
 
 OPTIONS:
+        --all-targets            check every target of the package (no FILE.ls)
     -h, --help                   print this help
 
 EXIT CODES:

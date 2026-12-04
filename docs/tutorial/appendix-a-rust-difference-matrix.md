@@ -96,6 +96,7 @@ chapter gives the detail.
 | cargo run | lsaca run [FILE] | **Tooling** | With no file, runs the nearest package. |
 | cargo build, --release | lsaca build, -r/--release | **Tooling** | Copies the executable to the current directory or -o. |
 | cargo check | lsaca check | **Same** | Type-check only, no executable. |
+| cargo check --all-targets | lsaca check --all-targets | **Tooling** | Type-checks the package root and every top-level tests/*.ls program without building; there are no separate lib/bin/example/bench targets to select. |
 | cargo clean | lsaca clean | **Tooling** | Removes only sixteen-hex build-cache entries, not a target/ tree and not the runtime object cache. |
 | cargo test | lsaca test [--filter NAME] [--list] | **Different model** | Each top-level tests/*.ls file is an ordinary program with fn main, compiled as its own binary. There are no #[test] attributes; tests see only public items. |
 | cargo test --no-run | lsaca test --no-run | **Tooling** | Compiles and builds every selected test without executing it; the output says compiled instead of passed. |

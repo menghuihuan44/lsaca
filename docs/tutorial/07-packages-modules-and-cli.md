@@ -553,6 +553,7 @@ is much smaller.
 | Initialise a library package | `cargo init --lib` | `lsaca init --lib`, or `lsaca init --lib DIR` |
 | Run | `cargo run -- args` | `lsaca run -- args`, or `lsaca run file.ls` |
 | Check | `cargo check` | `lsaca check`, or `lsaca check file.ls` |
+| Check every target | `cargo check --all-targets` | `lsaca check --all-targets` |
 | Test | `cargo test` | `lsaca test [--filter NAME] [--list]` |
 | Compile tests without running them | `cargo test --no-run` | `lsaca test --no-run` |
 | Release build | `cargo build --release` | `lsaca build -r` |
@@ -614,6 +615,7 @@ build error, `2` usage error, `101` a panic in the compiled program. Cargo uses
 | Create a package | `cargo new`, `cargo new --lib`, `cargo init` | `lsaca new`, `lsaca new --lib`, `lsaca init` | **Tooling.** `--lib` selects the library layout; the directory name determines the package name. |
 | Build model | `rustc` compiles each crate separately | Whole graph lowered to one C program | **Different model.** There are no crate artifacts; the C output is the program. |
 | Tests | `cargo test`; `#[test]` functions in the crate | `lsaca test`; top-level `tests/*.ls` programs | **Different model.** A test is an ordinary program with `fn main`; there are no test attributes, and tests see only public items. `--no-run` compiles without executing. |
+| Check every target | `cargo check --all-targets` | `lsaca check --all-targets` | **Tooling.** Type-checks the package root and every top-level `tests/*.ls` program without building; there are no library, example or benchmark targets to select. |
 | Manifest subset | Cargo's TOML schema | Strict line-oriented subset | **Design tradeoff.** The parser is small and its errors have manifest spans; features and profiles are not planned for this manifest. |
 | Editions | `edition = "2021"` etc. | No edition field | **Design tradeoff.** There is one language version. |
 | Formatter | `cargo fmt`, separate `rustfmt` binary | `lsaca fmt` | **Tooling.** Formatting is a subcommand of the compiler. |
@@ -626,8 +628,9 @@ The everyday experience is close to Cargo until you reach for a feature that
 does not exist. `lsaca new`, `lsaca init`, `lsaca run`, `lsaca check`,
 `lsaca test` and `lsaca build -r` cover most of what `cargo new`, `cargo init`,
 `cargo run`, `cargo check`, `cargo test` and `cargo build --release` do,
-`lsaca clean` clears the build cache, and `lsaca doc` opens the published
-documentation. The gaps are package management, not compilation.
+`lsaca check --all-targets` covers the tests as well as the root, `lsaca clean`
+clears the build cache, and `lsaca doc` opens the published documentation. The
+gaps are package management, not compilation.
 
 ## Summary
 

@@ -364,7 +364,7 @@ package.
 | `lsaca run [FILE.ls] [-- args...]` | Compile, build (using the build cache) and run the program. Arguments after `--` are passed to the program and visible through `args()`. |
 | `lsaca build [FILE.ls]` | Compile and build a native executable in the output directory (default: next to the source). |
 | `lsaca emit-c [FILE.ls]` | Write the generated C project only; do not compile or link it. |
-| `lsaca check [FILE.ls]` | Run the front end only: module loading, lexing, parsing, name resolution and type checking. Fast; useful in editors and CI. |
+| `lsaca check [FILE.ls] [--all-targets]` | Run the front end only: module loading, lexing, parsing, name resolution and type checking. Fast; useful in editors and CI. With `--all-targets`, check the package root and every top-level `tests/*.ls` program without building. |
 | `lsaca test [OPTIONS]` | Run every top-level `tests/*.ls` program of the nearest package; `--no-run` compiles and builds them without running. Each test is an ordinary program with `fn main`; see [Running tests](#running-tests). |
 | `lsaca fmt [PATH] [--check] [--stdout]` | Rewrite one source file with canonical indentation and whitespace, or format every `.ls` module of a package when `PATH` is a directory (or omitted inside a package). `--check` reports files that would change; `--stdout` prints one file. See [Formatting source files](#formatting-source-files). |
 | `lsaca new [--lib] <DIR>` | Create a package in `DIR`: an `lsaca.toml` manifest plus a hello-world `src/main.ls` (binary) or a `pub fn add` starter `src/lib.ls` (`--lib`). `DIR` must not exist yet or must be empty. |
@@ -387,6 +387,7 @@ Options:
 | `--filter <SUBSTRING>` | (test) Only include tests whose file stem contains `SUBSTRING`. |
 | `--list` | (test) List the matching tests without compiling or running them. |
 | `--no-run` | (test) Compile and build every selected test without running it; report each as `compiled`. |
+| `--all-targets` | (check) Type-check the package root and every top-level `tests/*.ls` program. Requires a package, not a `FILE.ls`. |
 | `-h`, `--help` | Print the help text. |
 
 In **file mode** the compile commands take one `FILE.ls` and ignore any
@@ -475,6 +476,11 @@ published documentation site in the default browser, and `lsaca doc --print`
 prints its URL without opening anything. That is useful over SSH, in scripts,
 or when no browser is installed. The URL points at the tutorial, language
 reference and standard library published from this repository.
+`lsaca check --all-targets` type-checks the package root and every top-level
+test in one invocation; like `--cmake`, `--all-targets` is rejected by the
+other commands
+(`lsaca: unknown option '--all-targets' for 'lsaca run'`), and passing a source
+file with it is a usage error.
 
 ### Running tests
 
@@ -531,6 +537,25 @@ test test_strings ... compiled
 
 test result: ok. 2 compiled; 0 failed; 0 ignored; 0 filtered out
 ```
+
+To type-check the package root and every test without building or running
+anything, use `lsaca check --all-targets`. It reports each target separately
+and continues after a failure, so one run shows every broken target:
+
+```console
+$ lsaca check --all-targets
+lsaca: package 'demo': ok
+lsaca: test 'tests/math.ls': ok
+lsaca: test 'tests/strings.ls': ok
+lsaca: checked 3 targets: ok
+```
+
+A failing target prints its diagnostics and `lsaca: test 'tests/bad.ls':
+FAILED`, the run continues with the remaining targets, and the final summary
+says how many failed; the command exits with `1`. The root package is always
+the first target. `--all-targets` needs a package, not a `FILE.ls`: `lsaca
+check --all-targets hello.ls` exits with `2` and explains that it checks every
+target of a package.
 
 A test passes when the process exits with status `0`; a panic (`assert!`,
 `assert_eq!`, `unwrap` on `None`) or any non-zero exit status fails it.
