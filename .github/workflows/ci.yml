@@ -633,6 +633,10 @@ jobs:
         run: python scripts/linkcheck.py 2>&1 | tee target/linkcheck.log
       - name: Check documented version claims
         run: python scripts/prose_check.py --bin ./target/release/lsaca 2>&1 | tee target/prose-check.log
+      # The tutorial promises the same shape in every chapter: runnable
+      # examples, a comparison table, migration notes, a summary and exercises.
+      - name: Check the tutorial structure
+        run: python scripts/check_tutorial.py 2>&1 | tee target/check-tutorial.log
       # Every behavioural claim in docs/language/limitations.md is executed
       # against the release compiler, so a fixed limitation cannot linger and a
       # newly discovered restriction cannot be left unrecorded.

@@ -191,6 +191,18 @@ they pay for themselves.
 | Documentation | cargo doc | lsaca doc, or lsaca doc --print | **Tooling.** Opens the published Markdown documentation; docs are the repository's source of truth, not generated from items. |
 | Diagnostics | rustc codes; cargo error formatting | lsaca error codes; same E-codes where the rule matches | **Same.** Many codes match Rust (E0382, E0498, E0499, E0502); some differ where the model differs. |
 
+### Migrating from Rust
+
+* Read lines with the prelude helper and parse with `parse_i64`;
+  `args()` excludes the program name, unlike `std::env::args()`.
+* Replace the Entry API with `get`/`match`/`insert` or
+  `get_or_insert`, and clone keys before sorting because references
+  cannot be stored in a `Vec` yet.
+* Map `cargo run`, `cargo build`, `cargo check` and `cargo test` to
+  the `lsaca` commands; output goes to the current directory or `-o`.
+* Open the documentation with `lsaca doc`; there is no registry or
+  workspace layer to port.
+
 ## Summary
 
 * read_line() returns Option<String>; while let reads until EOF.

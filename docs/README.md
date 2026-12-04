@@ -80,8 +80,8 @@ The `?` operator returns early from `quarter` when `half` returns `None`. The
 ### Learn
 
 * [The lsaca tutorial](tutorial/README.md) — twelve chapters from the first
-  program to a complete word-count application, each with runnable examples and
-  an lsaca-versus-Rust section, plus a [difference
+  program to a complete word-count application, each with runnable examples, an
+  lsaca-versus-Rust section and a migration checklist, plus a [difference
   matrix](tutorial/appendix-a-rust-difference-matrix.md).
 * [Getting started](language/01-getting-started.md) — the short version:
   requirements, build, run, packages, build profiles and exit codes.

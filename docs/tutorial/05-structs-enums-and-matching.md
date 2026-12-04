@@ -285,6 +285,16 @@ decoration: no attributes, no derive list, no struct update. A Rust programmer
 will miss `#[derive(Debug)]` first; lsaca's `{:?}` formatting is built in, so the
 practical loss is smaller than it looks.
 
+### Migrating from Rust
+
+* Remove derive attributes: `Copy`, `Clone` and `{:?}` formatting are
+  structural or built in.
+* Replace struct update syntax by constructing the value field by field.
+* Match a reference directly instead of using `&` patterns; bindings from
+  the reference are already references.
+* Replace `matches!` with a small `match` returning `bool`, and
+  associated constants with a free `const` or a function.
+
 ## Summary
 
 * Structs group named fields; tuple structs and unit structs cover the other

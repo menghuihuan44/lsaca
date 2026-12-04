@@ -1103,7 +1103,9 @@ are executed against the real compiler by `scripts/docs_verify.py` (every
 `ls`, `ls,compile-fail` and `ls,panic` fence), and
 `scripts/check_bench21.py`, `scripts/linkcheck.py` and
 `scripts/prose_check.py` validate the benchmark page, every relative link and
-anchor, and the prose claims. The complete CI definition is in
+anchor, and the prose claims; `scripts/check_tutorial.py` checks that every
+tutorial chapter keeps its comparison table, migration checklist and runnable
+examples. The complete CI definition is in
 [.github/workflows/ci.yml](.github/workflows/ci.yml).
 
 ### Real example programs
@@ -1423,7 +1425,8 @@ scripts/                 benchmark harness (bench.py), report generator
                          (bench_report.py), oracle verifier (oracles.py), generated-C
                          checker (check_generated_c.py), documentation verifier
                          (docs_verify.py), benchmark-page checker
-                         (check_bench21.py), link and prose checkers, site generator
+                         (check_bench21.py), link and prose checkers, tutorial
+                         structure checker (check_tutorial.py), site generator
                          (docsite.py), standard-library embedder
                          (gen_stdlib_embed.py) and Unicode table generator
 docs/                    the documentation: docs/README.md is the hub, 32 language

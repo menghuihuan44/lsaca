@@ -226,6 +226,16 @@ is also a lesson in Cargo: you add `rand`, Cargo downloads it, and the lockfile
 pins it. lsaca's version is a lesson in a smaller toolchain: the game itself is
 the same, but external code arrives as a path dependency you can read.
 
+### Migrating from Rust
+
+* Use the prelude `read_line()` (returns `Option<String>`, newline
+  stripped) instead of `io::stdin().read_line(&mut buf)`, and treat
+  `None` as end of input.
+* Parse with `parse_i64` or `parse_f64`; the guessing-game secret is an
+  `i64`, so no `u32` conversion is needed.
+* There is no `rand` crate: pass a fixed secret, derive a seed from
+  `std::time`, or add local code as a path dependency.
+
 ## Summary
 
 * `read_line()` returns `Option<String>` and strips the newline.

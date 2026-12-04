@@ -221,6 +221,15 @@ The most important practical difference for a Rust programmer is that
 `cargo build --release`. Everything else in this chapter is close enough that
 your fingers will type the right thing after a day.
 
+### Migrating from Rust
+
+* Replace the Cargo trio with `lsaca new`, `lsaca run` and `lsaca build`;
+  `lsaca run -r` and `lsaca build -r` are the release pair.
+* Expect one `lsaca.toml` and no `Cargo.lock`: the manifest holds the
+  package name, version and path dependencies only.
+* Use `lsaca fmt` instead of `cargo fmt`; the formatter is part of the
+  same binary, not a separate `rustfmt` installation.
+
 ## Summary
 
 * `lsaca run hello.ls` compiles, builds and runs a single file.

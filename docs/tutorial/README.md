@@ -6,10 +6,12 @@ programs: start with one file, build a small game, meet the type system, then
 spend time on ownership and the standard collections.
 
 The tutorial is a companion to the [language reference](../language/README.md),
-not a replacement for it. Each chapter ends with a table that compares the
-feature you just learned with the same feature in Rust, says where the usage
-differs, and explains *why*: a different memory model, a deliberate design
-tradeoff, a feature that is not implemented yet, or a tooling difference.
+not a replacement for it. Each chapter includes an `lsaca and Rust` section
+with a table that compares the feature you just learned with the same feature
+in Rust, says where the usage differs, and explains *why*: a different memory
+model, a deliberate design tradeoff, a feature that is not implemented yet, or
+a tooling difference. A short **Migrating from Rust** checklist turns that
+comparison into concrete steps for porting code.
 
 Every executable example in this tutorial is run against the compiler by
 `scripts/docs_verify.py` before the documentation is published. If you can read

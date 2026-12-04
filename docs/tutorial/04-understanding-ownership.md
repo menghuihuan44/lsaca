@@ -297,6 +297,17 @@ The model difference is concentrated in two places: the borrow checker accepts
 less than Rust's, and the runtime owns more of the memory story (ORC, cycle
 collection, mutable `Rc`). Ordinary ownership code looks the same.
 
+### Migrating from Rust
+
+* Keep moves and borrows, but expect some Rust-accepted borrowing to need
+  restructuring: the checker is a single conservative forward pass.
+* Borrowed containers are not available yet: `Vec<&T>` is rejected, and a
+  reference field must be direct, not wrapped in `Option` or `Result`.
+* Closures capture by value, so clone a value or share an `Rc<T>` instead of
+  capturing `&T`.
+* Use `Rc<T>` directly for shared mutation: there is no `RefCell` or
+  `Weak`, and the ORC collector handles cycles.
+
 ## Summary
 
 * A value has one owner; assignment and calls move move-only values.

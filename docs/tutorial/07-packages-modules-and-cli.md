@@ -669,6 +669,19 @@ does not exist. `lsaca new`, `lsaca init`, `lsaca run`, `lsaca check`,
 graph, `lsaca clean` clears the build cache, and `lsaca doc` opens the published
 documentation. The gaps are package management, not compilation.
 
+### Migrating from Rust
+
+* Map `cargo new`, `cargo init`, `cargo run`, `cargo build`,
+  `cargo check`, `cargo test` and `cargo fmt` to the `lsaca`
+  commands of the same names.
+* Use `lsaca add NAME --path DIR` and `lsaca remove NAME` for path
+  dependencies; there is no registry, version requirement, git source or
+  workspace.
+* Put tests in top-level `tests/*.ls` as ordinary programs with `fn main`;
+  select them with `--filter`, `--exact`, `--skip` and `--no-run`.
+* There is no lockfile or edition field, and `--lib` is chosen when the
+  package is created rather than by a target table.
+
 ## Summary
 
 * Modules are declared with `mod` and reached with paths; items are private

@@ -439,6 +439,19 @@ reference and keep the borrow short.
 | Trait objects | `dyn Trait` anywhere | Behind `Box`, `Rc`, `&` or `&mut` only | **Different model.** Generic bounds are static dispatch; trait objects are a separate, narrower feature. |
 | Generated code | LLVM with monomorphization | One C function per instantiation | **Tooling.** The generated C is readable and names are mangled with crate and module qualifiers. |
 
+### Migrating from Rust
+
+* Put bounds inline instead of in a `where` clause, and replace
+  associated types, associated constants and generic methods with separate
+  traits or free functions.
+* Implement a trait only for a struct or enum defined in the program;
+  foreign and built-in types cannot receive user impls.
+* Write the lifetime explicitly when more than one input reference could
+  flow to the output; elision is deliberately simpler than Rust.
+* Keep reference-typed fields direct until v2.6; `Vec<&T>` and similar
+  containers are rejected. Generic bodies are checked per instantiation, so
+  exercise every instantiation you ship.
+
 ## Summary
 
 * `struct Pair<T>`, `enum Slot<T>` and `fn pair<T>` introduce type parameters;

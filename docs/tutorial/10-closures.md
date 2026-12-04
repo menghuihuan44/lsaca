@@ -312,6 +312,17 @@ the broader reference-in-aggregates work, not to the closure syntax.
 | Shared mutable state | Rc<RefCell<T>> or Arc<Mutex<T>> | Rc<T> is already a mutable cell | **Different model.** No RefCell runtime borrow flag. |
 | Iterator adapters | Closures, same shape | Closures, same shape | **Same.** filter receives a reference in both languages. |
 
+### Migrating from Rust
+
+* Expect a closure to be an ordinary `fn(...) -> ...` value that owns its
+  captured environment; `move` is accepted but changes nothing.
+* Clone or share an `Rc<T>` instead of capturing a reference; capturing
+  `&T` is rejected with `E0498`.
+* There are no `Fn`, `FnMut` or `FnOnce` bounds and no `impl Fn`:
+  store and return `fn(..)` values directly.
+* An aggregate that holds a closure is move-only; use `Rc<T>` for shared
+  mutable state.
+
 ## Summary
 
 * A closure has type fn(Args) -> Ret; annotation is optional.

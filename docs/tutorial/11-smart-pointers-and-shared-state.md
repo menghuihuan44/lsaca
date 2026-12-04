@@ -286,6 +286,17 @@ reached.
 | Accessing a boxed trait object | get/set unavailable through dyn | .get()/.set() rejected with E0001; methods dispatch | **Different model.** The payload is unsized, so only trait methods are reachable. |
 | Drop order in a cycle | Unspecified if leaked; drop order otherwise lexical | Unspecified inside a collected cycle | **Same.** |
 
+### Migrating from Rust
+
+* Replace `*b` and Deref-based access with `b.get()` and `b.set(v)`:
+  `Box<T>` is an ordinary owned value.
+* Replace `Rc<RefCell<T>>` with `Rc<T>` and its `get`/`set` methods;
+  there is no runtime borrow flag.
+* There is no `Weak`, `Arc`, `Send` or `Sync` yet; cycles are
+  reclaimed by the ORC collector rather than by a weak handle.
+* Boxed trait objects dispatch trait methods but reject `get`/`set`, so
+  keep payload access behind methods.
+
 ## Summary
 
 * Box is a move-only heap value: Box::new, .get(), .set(), deep .clone().

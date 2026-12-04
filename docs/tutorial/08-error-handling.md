@@ -443,6 +443,17 @@ conversions.
 | `assert!` / `assert_eq!` / `assert_ne!` | Yes | Yes | **Same.** The macros report the condition and, for equality, both operands. |
 | Try blocks and custom `?` | Yes | No | **Not implemented yet.** Use a helper function instead. |
 
+### Migrating from Rust
+
+* Keep `Option`, `Result` and `?`, but remember that `?` works only on
+  `Result` and converts only through an explicit `impl From`.
+* Make `main` return `()`; use a helper function plus `match`, or
+  `std::process::exit`, when a failure must set the exit code.
+* Print `message()` yourself: source chains and backtraces are not
+  printed or captured.
+* Do not rely on `Drop` during a panic: lsaca panics abort-like with exit
+  code 101 and there is no `catch_unwind`.
+
 ## Summary
 
 * `Option<T>` represents a missing value; `Result<T, E>` represents success or

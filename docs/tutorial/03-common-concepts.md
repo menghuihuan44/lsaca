@@ -294,6 +294,14 @@ an owned `String` unless the context asks for a reference. Both avoid a
 lifetime annotation in ordinary code, but the ownership consequences are
 different, and chapter 4 makes them concrete.
 
+### Migrating from Rust
+
+* Keep the type and control-flow habits; only `for x in array` changes:
+  iterate by index or over a slice until by-value array iteration lands.
+* Treat a string literal as an owned `String` by default; annotate
+  `&str` when a borrowed literal is required.
+* `main` returns `()`; use `std::process::exit` for a failure code.
+
 ## Summary
 
 * `let` is immutable; `mut` opts into mutation, and shadowing creates a new

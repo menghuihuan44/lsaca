@@ -210,6 +210,17 @@ The API surface is close enough that Rust code often compiles after removing
 `use` lines and a few adapters. The two differences that require real rewrites
 are missing `sort_by` and missing `Entry`.
 
+### Migrating from Rust
+
+* Remove `use std::collections::HashMap`: the collections are in the
+  prelude.
+* Replace `sort_by` with `sort` for the supported scalar element types,
+  and remember that HashMap keys are limited to the built-in key set.
+* Replace `entry(k).or_insert(v)` with `get_or_insert(k, v)`; use
+  `get` and `get_mut` for the other entry operations.
+* Replace `cloned()` and `copied()` with an explicit `map` that clones
+  or dereferences.
+
 ## Summary
 
 * `Vec<T>` grows with `push`, sorts with `sort` and borrows with `iter`.
