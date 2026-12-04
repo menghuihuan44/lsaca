@@ -448,7 +448,7 @@ Output:
 1: b
 ```
 
-The `mut` on a loop variable is accepted in 2.2.0; the assignment does not affect
+The `mut` on a loop variable is accepted in 2.5.0; the assignment does not affect
 the sequence of values:
 
 ```ls

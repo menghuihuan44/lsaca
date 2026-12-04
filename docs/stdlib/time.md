@@ -65,7 +65,7 @@ is a `Copy` value, not a handle.
 | `unix_epoch` | `() -> SystemTime` | the Unix epoch (`0` milliseconds) |
 
 Rust spells the epoch as the constant `UNIX_EPOCH`; a lsaca `const` cannot have
-a struct type in 2.2.0, so the standard library provides it as a function:
+a struct type in 2.5.0, so the standard library provides it as a function:
 
 ```rust
 let start: SystemTime = unix_epoch();

@@ -117,7 +117,10 @@ fn help_is_printed_without_a_file() {
         "USAGE:",
         "run [FILE.ls]",
         "check [FILE.ls]",
+        "test [OPTIONS]",
         "new <DIR>",
+        "init [DIR]",
+        "clean",
         "COMMANDS:",
         "EXIT CODES:",
     ] {
@@ -976,5 +979,501 @@ fn fmt_formats_every_module_of_a_package() {
         stderr.contains("whole package"),
         "unexpected usage error: {:?}",
         stderr
+    );
+}
+#[test]
+fn per_command_help_pages_are_focused() {
+    for command in [
+        "run", "build", "emit-c", "check", "test", "fmt", "new", "init", "clean", "version", "help",
+    ] {
+        let output = lsaca()
+            .arg(command)
+            .arg("--help")
+            .output()
+            .expect("could not run lsaca");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success(),
+            "'lsaca {} --help' failed: {:?}",
+            command,
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(
+            stdout.contains("USAGE:"),
+            "'lsaca {} --help' is missing USAGE: {:?}",
+            command,
+            stdout
+        );
+        assert!(
+            stdout.contains(&format!("lsaca {}", command)),
+            "'lsaca {} --help' does not name the command: {:?}",
+            command,
+            stdout
+        );
+    }
+
+    let overview = lsaca().arg("help").output().expect("could not run lsaca");
+    assert!(overview.status.success());
+    let overview_stdout = String::from_utf8_lossy(&overview.stdout);
+    assert!(overview_stdout.contains("COMMANDS:"));
+    assert!(
+        !overview_stdout.contains("lsaca run - compile"),
+        "plain 'help' should print the overview, not a command page: {:?}",
+        overview_stdout
+    );
+
+    let run_page = lsaca()
+        .arg("help")
+        .arg("run")
+        .output()
+        .expect("could not run lsaca");
+    assert!(run_page.status.success());
+    let via_help = String::from_utf8_lossy(&run_page.stdout);
+    let via_flag = lsaca()
+        .arg("run")
+        .arg("--help")
+        .output()
+        .expect("could not run lsaca");
+    assert!(via_flag.status.success());
+    assert_eq!(
+        via_help,
+        String::from_utf8_lossy(&via_flag.stdout),
+        "'help run' and 'run --help' should print the same page"
+    );
+
+    let unknown = lsaca()
+        .arg("help")
+        .arg("frobnicate")
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(unknown.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&unknown.stderr);
+    assert!(
+        stderr.contains("unknown command 'frobnicate'"),
+        "unexpected error: {:?}",
+        stderr
+    );
+}
+
+#[test]
+fn init_creates_a_runnable_package_in_an_existing_directory() {
+    let dir = unique_dir("init-package");
+    let package = dir.join("hello_init");
+    fs::create_dir_all(&package).expect("could not create the package directory");
+    let output = lsaca()
+        .arg("init")
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "lsaca init failed: {:?}",
+        stderr
+    );
+    assert!(
+        stderr.contains("created binary package 'hello_init'"),
+        "expected a creation message, got {:?}",
+        stderr
+    );
+    assert!(
+        stderr.contains("next: lsaca run"),
+        "init inside the package directory should suggest 'lsaca run': {:?}",
+        stderr
+    );
+    let manifest = fs::read_to_string(package.join("lsaca.toml"))
+        .expect("could not read the generated manifest");
+    assert!(
+        manifest.contains("name = \"hello_init\""),
+        "unexpected manifest: {:?}",
+        manifest
+    );
+    assert!(package.join("src/main.ls").is_file());
+
+    let run = lsaca()
+        .arg("run")
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "initialised package failed to run: {:?}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "Hello, world!\n");
+
+    let again = lsaca()
+        .arg("init")
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(again.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&again.stderr);
+    assert!(
+        stderr.contains("already exists"),
+        "unexpected second-init error: {:?}",
+        stderr
+    );
+}
+
+#[test]
+fn init_refuses_a_directory_with_main_source_or_manifest() {
+    let dir = unique_dir("init-refuse");
+    let with_manifest = dir.join("with_manifest");
+    fs::create_dir_all(&with_manifest).expect("could not create the package directory");
+    fs::write(
+        with_manifest.join("lsaca.toml"),
+        "[package]\nname = \"existing\"\nversion = \"0.1.0\"\n",
+    )
+    .expect("could not write the manifest");
+    let manifest_output = lsaca()
+        .arg("init")
+        .current_dir(&with_manifest)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(manifest_output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&manifest_output.stderr);
+    assert!(
+        stderr.contains("lsaca.toml") && stderr.contains("already exists"),
+        "unexpected manifest refusal: {:?}",
+        stderr
+    );
+
+    let with_main = dir.join("with_main");
+    fs::create_dir_all(with_main.join("src")).expect("could not create the source directory");
+    fs::write(with_main.join("src/main.ls"), "fn main() {}\n")
+        .expect("could not write src/main.ls");
+    let main_output = lsaca()
+        .arg("init")
+        .current_dir(&with_main)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(main_output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&main_output.stderr);
+    assert!(
+        stderr.contains("main.ls") && stderr.contains("already exists"),
+        "unexpected source refusal: {:?}",
+        stderr
+    );
+    assert!(
+        !with_main.join("lsaca.toml").exists(),
+        "init should not write a manifest after refusing"
+    );
+
+    let with_extra = dir.join("with_extra");
+    fs::create_dir_all(&with_extra).expect("could not create the directory");
+    fs::write(with_extra.join("notes.txt"), "keep me\n").expect("could not write notes");
+    let extra_output = lsaca()
+        .arg("init")
+        .current_dir(&with_extra)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(
+        extra_output.status.code(),
+        Some(0),
+        "init should accept an existing non-package directory: {:?}",
+        String::from_utf8_lossy(&extra_output.stderr)
+    );
+    assert!(with_extra.join("notes.txt").is_file());
+}
+
+#[test]
+fn clean_without_a_cache_succeeds() {
+    let dir = unique_dir("clean-empty");
+    let cache = dir.join("never-created-cache");
+    let package = dir.join("empty-package");
+    fs::create_dir_all(&package).expect("could not create the directory");
+    let output = lsaca_with_cache(&cache)
+        .arg("clean")
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(output.status.code(), Some(0), "clean failed: {:?}", stdout);
+    assert!(
+        stdout.contains("no build cache found"),
+        "expected a clear no-cache message, got {:?}",
+        stdout
+    );
+    assert!(!cache.exists(), "clean must not create the cache directory");
+}
+
+#[test]
+fn clean_removes_only_build_cache_entries() {
+    let dir = unique_dir("clean-entries");
+    let cache = dir.join("cache");
+    let entry = cache.join("0123456789abcdef");
+    fs::create_dir_all(&entry).expect("could not create the cache entry");
+    fs::write(entry.join("artifact.bin"), b"artifact").expect("could not write a cache file");
+    let short_name = cache.join("0123456789abcde");
+    fs::create_dir_all(&short_name).expect("could not create the short name");
+    let non_hex = cache.join("0123456789abcdeg");
+    fs::create_dir_all(&non_hex).expect("could not create the non-hex name");
+    fs::write(cache.join("keep.txt"), "unrelated\n").expect("could not write keep.txt");
+    let package = dir.join("empty-package");
+    fs::create_dir_all(&package).expect("could not create the directory");
+
+    let output = lsaca_with_cache(&cache)
+        .arg("clean")
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(output.status.code(), Some(0), "clean failed: {:?}", stdout);
+    assert!(
+        stdout.contains("removed 1 build cache entry"),
+        "unexpected clean output: {:?}",
+        stdout
+    );
+    assert!(!entry.exists(), "the hex cache entry was not removed");
+    assert!(short_name.is_dir(), "a short name must be left alone");
+    assert!(non_hex.is_dir(), "a non-hex name must be left alone");
+    assert!(cache.join("keep.txt").is_file(), "keep.txt was removed");
+    assert!(
+        cache.is_dir(),
+        "the cache root should remain when it is not empty"
+    );
+
+    let again = lsaca_with_cache(&cache)
+        .arg("clean")
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    let stdout = String::from_utf8_lossy(&again.stdout);
+    assert_eq!(again.status.code(), Some(0));
+    assert!(
+        stdout.contains("no build cache entries"),
+        "unexpected second-clean output: {:?}",
+        stdout
+    );
+    assert!(cache.join("keep.txt").is_file());
+}
+
+#[test]
+fn test_runs_package_tests_and_imports_the_package() {
+    let dir = unique_dir("test-command");
+    let package = dir.join("test_pkg");
+    create_package(
+        &package,
+        "[package]\nname = \"test_pkg\"\nversion = \"0.1.0\"\n",
+        &[
+            (
+                "src/lib.ls",
+                "pub fn double(value: i64) -> i64 {\n    value * 2\n}\n",
+            ),
+            (
+                "tests/imports_package.ls",
+                "use test_pkg::double;\n\nfn main() {\n    assert_eq!(double(21), 42);\n}\n",
+            ),
+            (
+                "tests/standalone.ls",
+                "fn main() {\n    println!(\"standalone\");\n}\n",
+            ),
+        ],
+    );
+    let output = lsaca()
+        .arg("test")
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "lsaca test failed: stdout={:?} stderr={:?}",
+        stdout,
+        stderr
+    );
+    assert!(
+        stdout.contains("running 2 tests"),
+        "unexpected test output: {:?}",
+        stdout
+    );
+    assert!(
+        stdout.contains("test test_imports_package ... ok"),
+        "the package import test did not run: {:?}",
+        stdout
+    );
+    assert!(
+        stdout.contains("test test_standalone ... ok"),
+        "the standalone test did not run: {:?}",
+        stdout
+    );
+    assert!(
+        stdout.contains("test result: ok. 2 passed; 0 failed"),
+        "unexpected summary: {:?}",
+        stdout
+    );
+}
+
+#[test]
+fn test_reports_failures_and_supports_list_and_filter() {
+    let dir = unique_dir("test-failures");
+    let package = dir.join("failing_pkg");
+    create_package(
+        &package,
+        "[package]\nname = \"failing_pkg\"\nversion = \"0.1.0\"\n",
+        &[
+            ("src/lib.ls", "pub fn one() -> i64 {\n    1\n}\n"),
+            (
+                "tests/passing.ls",
+                "fn main() {\n    assert_eq!(1 + 1, 2);\n}\n",
+            ),
+            (
+                "tests/failing.ls",
+                "fn main() {\n    assert_eq!(1 + 1, 3);\n}\n",
+            ),
+        ],
+    );
+    let output = lsaca()
+        .arg("test")
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "a failing test must exit 1");
+    assert!(
+        stdout.contains("test test_failing ... FAILED"),
+        "unexpected failure output: {:?}",
+        stdout
+    );
+    assert!(
+        stdout.contains("test result: FAILED. 1 passed; 1 failed"),
+        "unexpected summary: {:?}",
+        stdout
+    );
+    assert!(
+        stderr.contains("assertion"),
+        "the failing test output was not reported: {:?}",
+        stderr
+    );
+
+    let filtered = lsaca()
+        .arg("test")
+        .arg("--filter")
+        .arg("passing")
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    let stdout = String::from_utf8_lossy(&filtered.stdout);
+    assert_eq!(filtered.status.code(), Some(0));
+    assert!(
+        stdout.contains("running 1 test"),
+        "unexpected filtered output: {:?}",
+        stdout
+    );
+    assert!(
+        stdout.contains("test test_passing ... ok"),
+        "the matching test did not run: {:?}",
+        stdout
+    );
+    assert!(
+        stdout.contains("1 filtered out"),
+        "the filtered count is missing: {:?}",
+        stdout
+    );
+
+    let listed = lsaca()
+        .arg("test")
+        .arg("--list")
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    let stdout = String::from_utf8_lossy(&listed.stdout);
+    assert_eq!(listed.status.code(), Some(0));
+    assert!(
+        stdout.contains("test_passing: test") && stdout.contains("test_failing: test"),
+        "--list did not list every test: {:?}",
+        stdout
+    );
+    assert!(
+        !stdout.contains("running"),
+        "--list must not compile or run tests: {:?}",
+        stdout
+    );
+}
+
+#[test]
+fn test_without_tests_succeeds_and_without_a_package_is_a_usage_error() {
+    let dir = unique_dir("test-empty");
+    let package = dir.join("empty_pkg");
+    create_package(
+        &package,
+        "[package]\nname = \"empty_pkg\"\nversion = \"0.1.0\"\n",
+        &[("src/main.ls", "fn main() {}\n")],
+    );
+    let output = lsaca()
+        .arg("test")
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "an empty test suite must succeed: {:?}",
+        stdout
+    );
+    assert!(
+        stdout.contains("running 0 tests") && stdout.contains("0 passed; 0 failed"),
+        "unexpected empty-suite output: {:?}",
+        stdout
+    );
+
+    let no_manifest = unique_dir("test-no-manifest");
+    let output = lsaca()
+        .arg("test")
+        .current_dir(&no_manifest)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("no lsaca.toml found"),
+        "expected a package discovery error, got {:?}",
+        stderr
+    );
+}
+
+#[test]
+fn test_command_imports_a_binary_package() {
+    let dir = unique_dir("test-binary-package");
+    let package = dir.join("binary_pkg");
+    create_package(
+        &package,
+        "[package]\nname = \"binary_pkg\"\nversion = \"0.1.0\"\n",
+        &[
+            (
+                "src/main.ls",
+                "pub fn triple(value: i64) -> i64 {\n    value * 3\n}\n\nfn main() {\n    println!(\"{}\", triple(2));\n}\n",
+            ),
+            (
+                "tests/uses_main_items.ls",
+                "use binary_pkg::triple;\n\nfn main() {\n    assert_eq!(triple(4), 12);\n}\n",
+            ),
+        ],
+    );
+    let output = lsaca()
+        .arg("test")
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "a test importing a binary package failed: stdout={:?} stderr={:?}",
+        stdout,
+        stderr
+    );
+    assert!(
+        stdout.contains("test test_uses_main_items ... ok"),
+        "the binary package test did not run: {:?}",
+        stdout
     );
 }

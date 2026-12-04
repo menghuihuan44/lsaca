@@ -204,7 +204,7 @@ impl Frontend {
     /// its dependency graph is resolved, and every package contributes one
     /// crate (root package last, its modules resolved relative to `src/`).
     pub fn load_package(start_dir: &Path) -> Result<Frontend, LoadError> {
-        match run_on_compiler_stack(|| Self::load_package_inner(start_dir)) {
+        match run_on_compiler_stack(|| Self::load_package_inner(start_dir, None)) {
             Ok(result) => result,
             Err(payload) => Err(LoadError::Io(io::Error::other(format!(
                 "internal compiler error while loading the package: {}",
@@ -213,7 +213,32 @@ impl Frontend {
         }
     }
 
-    fn load_package_inner(start_dir: &Path) -> Result<Frontend, LoadError> {
+    /// Load a package test program as the root crate.
+    ///
+    /// The package is resolved exactly like [Frontend::load_package], but the
+    /// package's own crate becomes a dependency of the test crate. A library
+    /// package contributes src/lib.ls; a binary package contributes
+    /// src/main.ls, so its public items are reachable as well. The test file
+    /// must define fn main() and may import the package and its path
+    /// dependencies through the extern prelude, for example
+    /// use my_package::helper;.
+    ///
+    /// Modules declared by the test file resolve relative to the test file's
+    /// directory, not the package's src/ directory.
+    pub fn load_package_test(start_dir: &Path, test_file: &Path) -> Result<Frontend, LoadError> {
+        match run_on_compiler_stack(|| Self::load_package_inner(start_dir, Some(test_file))) {
+            Ok(result) => result,
+            Err(payload) => Err(LoadError::Io(io::Error::other(format!(
+                "internal compiler error while loading the test program: {}",
+                panic_message(payload.as_ref())
+            )))),
+        }
+    }
+
+    fn load_package_inner(
+        start_dir: &Path,
+        test_file: Option<&Path>,
+    ) -> Result<Frontend, LoadError> {
         let mut sources = SourceMap::new();
         let mut diagnostics = Diagnostics::new();
         let manifest = match crate::package::discover_manifest(start_dir) {
@@ -246,9 +271,10 @@ impl Frontend {
         let mut binary_root = false;
         for (index, package) in graph.packages.iter().enumerate() {
             let is_root = index == root_package;
+            let test_root = is_root && test_file.is_some();
             let binary = package.dir.join("src").join("main.ls");
             let library = package.dir.join("src").join("lib.ls");
-            if is_root && binary.is_file() && library.is_file() {
+            if is_root && !test_root && binary.is_file() && library.is_file() {
                 // A package is either a binary or a library; guessing one would
                 // silently ignore the other, so ask the author to pick.
                 diagnostics.push(
@@ -270,10 +296,15 @@ impl Frontend {
                     sources,
                 });
             }
-            if is_root {
+            if is_root && !test_root {
                 binary_root = binary.is_file();
             }
-            let root_file = if is_root && binary.is_file() {
+            // A test target treats the root package as a library dependency.
+            // A library root wins when both roots exist; a binary package
+            // contributes its main.ls so public items remain reachable.
+            let root_file = if test_root {
+                if library.is_file() { library } else { binary }
+            } else if is_root && binary.is_file() {
                 binary
             } else {
                 library
@@ -300,8 +331,37 @@ impl Frontend {
             crates.push(ast::Crate {
                 name: package.name.clone(),
                 program,
-                is_dependency: package.is_dependency,
+                is_dependency: package.is_dependency || test_root,
             });
+        }
+        if let Some(test_file) = test_file {
+            let canonical = match fs::canonicalize(test_file) {
+                Ok(canonical) => canonical,
+                Err(error) => return Err(LoadError::Io(error)),
+            };
+            let contents = match read_source_text(&canonical) {
+                Ok(contents) => contents,
+                Err(error) => return Err(LoadError::Io(error)),
+            };
+            let index_in_sources = sources.add_file(display_source_name(&canonical), contents);
+            let mut program = parse_file(&sources, index_in_sources, &mut diagnostics);
+            let root_dir = canonical.parent().map(Path::to_path_buf);
+            {
+                let mut loader = ModuleLoader {
+                    sources: &mut sources,
+                    diagnostics: &mut diagnostics,
+                    stack: vec![canonical.clone()],
+                };
+                loader.expand_items(&mut program.items, root_dir.as_deref(), 0);
+            }
+            let test_name = format!("test_{}", crate_name_from_path(&canonical));
+            crates.push(ast::Crate {
+                name: test_name,
+                program,
+                is_dependency: false,
+            });
+            // The test program is the binary root, so it must define fn main().
+            binary_root = true;
         }
         add_stdlib_sources(&mut sources);
         // Crate order follows the package graph (dependencies first, root
@@ -1717,6 +1777,28 @@ fn cache_root_candidates() -> Vec<PathBuf> {
     candidates
 }
 
+/// The build cache directory `cache_root` would select if it already exists.
+///
+/// Unlike `cache_root` this never creates a cache: it returns `None` when no
+/// candidate directory exists yet. The candidates and their order are the same,
+/// so the CLI's clean command can remove the exact directory the next build
+/// would use without materialising a cache just to delete it. An explicitly
+/// configured `LSACA_CACHE_DIR` takes priority and is reported only when it is
+/// a directory. This helper exists to support the CLI; the compiler itself only
+/// needs `cache_root`.
+pub fn existing_cache_root() -> io::Result<Option<PathBuf>> {
+    if let Some(configured) = env::var_os("LSACA_CACHE_DIR") {
+        let dir = std::path::absolute(PathBuf::from(configured))?;
+        return Ok(if dir.is_dir() { Some(dir) } else { None });
+    }
+    for candidate in cache_root_candidates() {
+        if candidate.is_dir() && probe_cache_dir(&candidate).is_ok() {
+            return std::path::absolute(&candidate).map(Some);
+        }
+    }
+    Ok(None)
+}
+
 /// Check that `dir` can be created and that new files can be written in it.
 fn probe_cache_dir(dir: &Path) -> io::Result<()> {
     fs::create_dir_all(dir)?;
@@ -2420,6 +2502,50 @@ mod tests {
         assert!(!frontend.has_main());
         assert_eq!(frontend.graph().crates.len(), 1);
         assert_eq!(frontend.graph().root_crate().name, "library_only");
+    }
+
+    #[test]
+    fn loads_a_package_test_program_as_root() {
+        let dir = scratch_dir("package-test");
+        write_scratch(
+            &dir,
+            "lsaca.toml",
+            "[package]\nname = \"math\"\nversion = \"0.1.0\"\n",
+        );
+        write_scratch(
+            &dir,
+            "src/lib.ls",
+            "pub fn double(value: i64) -> i64 {\n    value * 2\n}\n",
+        );
+        write_scratch(
+            &dir,
+            "tests/smoke.ls",
+            "use math::double;\n\nfn main() {\n    assert_eq!(double(2), 4);\n}\n",
+        );
+        let test_file = dir.join("tests/smoke.ls");
+        let frontend =
+            Frontend::load_package_test(&dir, &test_file).expect("the test program should load");
+        let names: Vec<&str> = frontend
+            .graph()
+            .crates
+            .iter()
+            .map(|krate| krate.name.as_str())
+            .collect();
+        assert_eq!(names, vec!["math", "test_smoke"]);
+        assert!(frontend.graph().crates[0].is_dependency);
+        assert!(!frontend.graph().crates[1].is_dependency);
+        assert_eq!(frontend.graph().root, 1);
+        assert_eq!(frontend.graph().root_crate().name, "test_smoke");
+        assert!(frontend.has_main());
+        assert_eq!(
+            user_source_count(&frontend),
+            3,
+            "one manifest, one library root and one test root"
+        );
+        frontend
+            .check()
+            .expect("the test program should type-check against its package");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

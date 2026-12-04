@@ -286,7 +286,7 @@ behave like any other aggregate.
 * There is no runtime-length array; use [`Vec`](15-standard-library.md#vec) when
   the length is not known at compile time.
 * Array-to-slice coercions cover `&array` to `&[T]` and range indexing; a
-  mutable whole-array view is not part of the 2.2.0 surface described here.
+  mutable whole-array view is not part of the 2.5.0 surface described here.
 
 ## Summary
 

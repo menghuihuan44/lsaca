@@ -1,0 +1,36 @@
+# Release history
+
+This page records what each 2.x release added and where the detailed record
+lives. For the rules a release must satisfy, see the contracts in the
+[roadmap](language/16-roadmap.md); for the current release status and test
+tracing, see [STATUS.md](../STATUS.md).
+
+| Version | Theme | Highlights |
+| --- | --- | --- |
+| 2.5.0 | System foundation | `unsafe` blocks and `unsafe fn`, raw pointers, `extern "C"` declarations, `repr(C)` structs and unions, `CString`/`CStr`/`MaybeUninit`, sanitizer and generated-C gates |
+| 2.4.0 | Tool-grade language | Array, slice and `@` patterns; `break value`; collection entry idioms and a denser collection/iterator API; `process::Command`, `SocketAddr`, `UdpSocket`; `pub(super)`/`pub(in path)` and module aliases; package-aware `lsaca fmt` |
+| 2.3.0 | Close the promises | Partial moves; borrowed iteration; HashMap iteration and `from`; `Read`/`Write`/`Seek`/`BufRead` traits and buffered I/O; `Path`/`PathBuf` and directory iteration; Unicode classification; Option/Result completion; diagnostic index, status and docs-drift gates; real-program gate |
+| 2.2.0 | Arrays, labels, lifetimes | Arrays `[T; N]` with repeat literals; labelled loops; direct reference fields with lightweight lifetimes; `From` and `?` conversion; `lsaca fmt` |
+| 2.1.0 | Rust alignment | `i32` as the default integer, `usize` lengths and indices, `&str` text parameters; tuple and unit structs; `mut` parameters; typed `parse` errors; the Rust-shaped standard-library surface |
+| 2.0.0 | Standard library as a crate | `std` moved out of the compiler; `isize`/`usize`; trait objects; slices and `str`; `extern fn` intrinsics; default trait method bodies |
+
+The 1.x series added the core language and its memory model: ownership, moves,
+`Drop` and borrowing (1.4), user-defined generics and traits plus iterators and
+`HashMap` (1.5), `char` and UTF-8 strings (1.6), modules and packages (1.7),
+and the `?` operator, `Box`, formatting and the borrow checker earlier in the
+series.
+
+## Where the numbers live
+
+Each release has a frozen benchmark archive. The current results and the
+methodology are on the [Benchmarks](language/21-benchmarks.md) page; the raw
+tables are in `benchmarks/results/latest.md` and the per-release copies in
+`benchmarks/results/archive/v2.3/`, `v2.4/` and `v2.5/`.
+
+## Compatibility promise
+
+Within a major version, a minor release does not break working programs without
+a deprecation cycle. The one exception is v3.0, where the concurrency decision
+is allowed to break the single-threaded assumptions of 2.x. The exact rules are
+in the [roadmap](language/16-roadmap.md#compatibility) and in
+[Deviations from Rust](language/deviations.md).

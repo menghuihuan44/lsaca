@@ -215,7 +215,7 @@ Output:
 8 13
 ```
 
-One limitation remains in 2.2.0: function values do **not** support `==`, so
+One limitation remains in 2.5.0: function values do **not** support `==`, so
 comparing two of them is an error (`E0369`):
 
 ```ls,compile-fail
@@ -541,7 +541,7 @@ implicitly:
 * `&Box<T>` coerces to `&T`;
 * `&Vec<T>` coerces to `&[T]` and `&mut Vec<T>` to `&mut [T]`;
 * `&String` coerces to `&str` and `&mut String` to `&mut str`;
-* `&array` coerces to `&[T]` (but `&mut array` is not supported in 2.2.0);
+* `&array` coerces to `&[T]` (but `&mut array` is not supported in 2.5.0);
 * a string literal is compiled as a static `&str` where a `&str` is expected.
 
 Reference types may be used as struct, enum or tuple struct fields since

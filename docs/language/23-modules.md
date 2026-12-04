@@ -339,7 +339,7 @@ useSegment = IDENT | "crate" | "self" | "super" ;
 ```
 
 Groups nest and accept a trailing comma. A glob (`use crate::math::*;`) parses
-but the resolver rejects it; version 2.2.0 has no glob imports. An import is
+but the resolver rejects it; version 2.5.0 has no glob imports. An import is
 local to its module: importing a name in the root module does not make it
 visible in a child module.
 

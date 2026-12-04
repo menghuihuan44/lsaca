@@ -1,0 +1,157 @@
+# Appendix A. The Rust difference matrix
+
+Each chapter ends with a table for the feature it taught. This appendix collects
+the differences in one place, so you can check a Rust habit quickly without
+rereading a chapter. The labels are the same five used throughout the tutorial:
+
+* **Same** — no Rust habit needs to change.
+* **Different model** — both languages have the feature, but it works
+  differently because the underlying model is different.
+* **Not implemented yet** — Rust has it, lsaca does not have it yet, and the gap
+  is recorded in [Known limitations](../language/limitations.md) or the
+  [roadmap](../language/16-roadmap.md).
+* **Design tradeoff** — lsaca deliberately keeps the feature smaller or simpler.
+* **Tooling** — the command, manifest or workflow differs.
+
+A row can have more than one cause. The "Why" column names the main one and the
+chapter gives the detail.
+
+## Values, ownership and memory
+
+| Rust | lsaca | Label | Why |
+| --- | --- | --- | --- |
+| Ownership and moves | Ownership and moves | **Same** | One owner; move-only values transfer ownership. |
+| Copy via #[derive(Copy, Clone)] | Copy is structural and automatic | **Design tradeoff** | No derive syntax; a structurally copyable type is Copy. |
+| Clone via #[derive(Clone)] or manual impl | .clone() exists for every type and is derived structurally | **Design tradeoff** | A second, independent value is always an explicit .clone(). |
+| Drop trait | Drop trait | **Same** | Deterministic release at scope exit, reverse declaration order. |
+| Box<T> derefs with * and field access | Box<T> accessed with .get()/.set() | **Different model** | Box stays a value; there is no Deref or deref coercion. |
+| Rc<T> immutable; RefCell<T> for mutation | Rc<T> is a mutable cell with get/set | **Different model** | Sharing and mutation are one type; no runtime borrow flag. |
+| Rc cycles leak unless Weak is used | ORC trial-deletion collector reclaims cycles | **Different model** | The runtime collects candidate subgraphs; there is no Weak. |
+| Arc<T>, Send, Sync, threads | None; 2.x is single-threaded | **Not implemented yet** | The threading model is a v3.0 decision. |
+| String, Vec, Rc, Box are move-only | Same, plus closures and function values | **Same** | Heap-owning values are never copied implicitly. |
+
+## References and lifetimes
+
+| Rust | lsaca | Label | Why |
+| --- | --- | --- | --- |
+| &T and &mut T | &T and &mut T | **Same** | Shared views or one mutable view; no ownership transfer. |
+| Full NLL borrow checker | Single forward pass, conservative | **Different model** | The checker proves aliasing, not memory safety; ORC handles release. Some Rust-accepted programs are rejected. |
+| References in Vec, Option, Result, Box, arrays | error[E0498] until v2.6 | **Not implemented yet** | v2.6 adds references in owned containers; user types carrying refs stay restricted longer. |
+| Reference fields with lifetime parameters | One direct reference field, declared lifetime, then erased | **Different model** | Lifetimes are lightweight: no bounds, variance or outlives relations yet. |
+| Option<&T> and tuple reference fields | Rejected in fields | **Not implemented yet** | The storage rule is narrower than Rust's. |
+| Mutable references to arrays | Rejected | **Not implemented yet** | Use an owning array or restructure the code. |
+| Borrow from a method: fn get(&self) -> &T | Rejected (E0106) | **Not implemented yet** | There is no reference input to borrow from; return an owned value or take the reference as a parameter. |
+| Reference patterns: match &x { &n => ... } | Rejected; match the reference directly | **Different model** | Bindings become references instead of copying through the pattern. |
+| 'static reference fields | Rejected (E0498) | **Not implemented yet** | 'static lifetime support is not part of the 2.x lifetime subset. |
+| Closures borrow their environment | Closures capture by value only | **Different model** | A closure that mentions a reference is E0498; references cannot be stored in the captured environment. |
+
+## Types, traits and generics
+
+| Rust | lsaca | Label | Why |
+| --- | --- | --- | --- |
+| Integer literals default i32 | Integer literals default i32 | **Same** | Lengths and indices are usize. |
+| No implicit numeric promotion | No implicit numeric promotion | **Same** | Use as to convert. |
+| #[derive(...)] attributes | No derive attributes | **Design tradeoff** | Copy, Clone and Debug-style behavior are derived from the type or provided by builtins. |
+| impl Copy/Clone for T | Rejected | **Design tradeoff** | Value semantics follow the structure of the type. |
+| User traits and generic functions | User traits and generic functions | **Same** | Static dispatch is the default. |
+| dyn Trait behind Box/Rc/& | Same four pointer forms | **Same** | Vtable dispatch and object safety have the same shape. |
+| dyn Trait by value | Rejected (E0001) | **Same** | Unsized values must live behind a pointer. |
+| impl Trait in argument and return position | Use a named generic or dyn | **Not implemented yet** | The parser reports "expected type name, found impl"; return-position impl Trait is not in the 2.5 surface. |
+| Associated types and constants in traits | Not declared | **Not implemented yet** | A trait body accepts methods only; type A; and associated constants are parse errors. |
+| Trait methods with self by value | Accepted for static dispatch; not object safe for dyn | **Different model** | Object safety rules are checked when the trait is used as dyn. |
+
+## Collections and iteration
+
+| Rust | lsaca | Label | Why |
+| --- | --- | --- | --- |
+| Vec<T>, String, HashMap<K, V> | Same core types | **Same** | Ownership and mutation rules are the same shape. |
+| Vec::sort_by and sort_by_key | Only Vec::sort | **Not implemented yet** | Sorting is limited to the builtin ordered element types. |
+| HashMap Entry API | get, get_mut, get_or_insert, insert | **Not implemented yet** | Explicit get/match/insert replaces entry. |
+| HashMap keys: any Hash + Eq | i64, u64, isize, usize, bool, char, String | **Design tradeoff** | A fixed key set keeps the builtin map simple; i32 is not a key type. |
+| Iterators: map, filter, collect, fold | Same adapters and terminals | **Same** | filter receives a reference, so dereference the element. |
+| Parenthesized range expression | Write the range directly or bind it first | **Not implemented yet** | The parser does not accept (a..b) as a range yet; the error is "expected ')', found ..". |
+| References cannot be collected into a Vec | E0498 | **Not implemented yet** | Same v2.6 storage limitation; clone owned values when a collection of views is needed. |
+
+## Errors, modules and packages
+
+| Rust | lsaca | Label | Why |
+| --- | --- | --- | --- |
+| Option<T>, Result<T, E> | Option<T>, Result<T, E> | **Same** | Some/None, Ok/Err, unwrap, map, and_then and ? follow the same shape. |
+| ? converts errors with From | ? converts errors with From | **Same** | From is in the core prelude. |
+| Panics and exit 101 | Panics and exit 101 | **Same** | A panic aborts the program in the same way. |
+| Diagnostic codes E0382, E0498, E0499, E0502 | Same codes where the rule matches | **Same** | Codes are part of the error index and are stable enough to search. |
+| Some borrow-checker diagnostics | Different or more conservative | **Different model** | The checker is intentionally simpler; the code still explains the rule. |
+| mod and use | mod and use | **Same** | A module is a file loaded with mod name; use brings items into scope. |
+| Crate root and package layout | src/main.ls or src/lib.ls, lsaca.toml | **Tooling** | There are no crates in the Cargo sense. |
+| Path dependencies with version numbers | Path dependencies only | **Not implemented yet** | No registry, no version solving, no lockfile, no workspace. |
+
+## Command line and tooling
+
+| Rust | lsaca | Label | Why |
+| --- | --- | --- | --- |
+| cargo new | lsaca new DIR | **Tooling** | Creates a binary package skeleton. |
+| cargo init | lsaca init [DIR] | **Tooling** | Adds package files to an existing directory; refuses an existing manifest or src/main.ls and leaves other files alone. |
+| cargo run | lsaca run [FILE] | **Tooling** | With no file, runs the nearest package. |
+| cargo build, --release | lsaca build, -r/--release | **Tooling** | Copies the executable to the current directory or -o. |
+| cargo check | lsaca check | **Same** | Type-check only, no executable. |
+| cargo clean | lsaca clean | **Tooling** | Removes only sixteen-hex build-cache entries, not a target/ tree and not the runtime object cache. |
+| cargo test | lsaca test [--filter NAME] [--list] | **Different model** | Each top-level tests/*.ls file is an ordinary program with fn main, compiled as its own binary. There are no #[test] attributes; tests see only public items. |
+| cargo doc | Markdown docs and scripts/docs_verify.py | **Tooling** | Documentation is written and verified, not generated from items. |
+| cargo fmt | lsaca fmt | **Same** | Formats a file or a package source tree. |
+| cargo help | lsaca help [COMMAND] | **Tooling** | Focused help pages are part of the single binary; the command also accepts --help. |
+| crates.io and Cargo.lock | No registry or lockfile | **Not implemented yet** | Out of scope for 2.x; path dependencies cover the intended use. |
+| rustup toolchains | One installed lsaca binary | **Tooling** | No toolchain manager. |
+| rustc --edition | Edition 2024 manifest field | **Tooling** | The edition is part of the package manifest. |
+
+## Rust habits that do not transfer
+
+These are the mistakes Rust users make most often in lsaca. Each one is a
+five-second check, not a redesign:
+
+1. **Do not write #[derive(Copy, Clone)].** Copy and Clone are structural; the
+   attribute syntax does not exist.
+2. **Do not reach for Rc<RefCell<T>>.** Rc<T> is already mutable; use get and
+   set, and clone the handle when another owner is needed.
+3. **Do not capture a reference in a closure.** Clone the value or capture an Rc
+   handle; the closure cannot hold a reference yet.
+4. **Do not return &T from a method that only takes &self.** Return an owned
+   value, or pass the borrow in as a parameter.
+5. **Do not collect references into a Vec.** Until v2.6, Vec<&T> is E0498; clone
+   the values instead.
+6. **Do not call sort_by or the Entry API.** Use Vec::sort and explicit
+   get/match/insert (or get_or_insert).
+7. **Do not dereference a Box with *.** Use .get() and .set(); Box is not a
+   Deref type.
+8. **Do not expect cargo doc, workspaces or a registry.** Those are tooling
+   gaps, not language semantics; the CLI is deliberately small.
+9. **Do not expect 'static fields or Weak.** Neither is in the 2.x model.
+10. **Do not expect references in HashMap or arrays.** The same v2.6 storage
+    rule applies; use owned keys and values.
+11. **Do not look for #[test] attributes or unit-test modules.** Add a
+    program under tests/ and run lsaca test. A test is an ordinary binary and
+    sees the package through its public API only.
+
+## Where the model is going
+
+The [roadmap](../language/16-roadmap.md) records the direction. For this
+comparison the important points are:
+
+* v2.6 adds references in owned containers (Vec, Box, arrays, Option and Result
+  payloads) and fixes two loan-leak soundness holes. That removes several
+  "not implemented yet" rows above.
+* v2.7 completes the borrow model: HashMap values and Entry, closures that
+  capture references, mutable elements, Rc payload references, user-type
+  composition, variance and outlives relations. That removes the closure and
+  reference-field rows.
+* v3.0 decides the threading model. Arc, Send and Sync would only exist if that
+  decision introduces threads; until then, single-threaded is the contract.
+
+## Reporting a difference
+
+If you find a Rust habit that this matrix does not cover, the useful report is a
+small program plus the two commands you ran, for example lsaca check prog.ls and
+rustc prog.rs. A difference is a documentation bug when the reference page and
+the compiler disagree; it is a feature request when the compiler behaves as
+documented and you want the Rust behaviour. The
+[contributing guide](../README.md#building-the-compiler) explains where the
+language reference, the error index and the tutorial live.

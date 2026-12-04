@@ -18,7 +18,7 @@ lsaca decides at compile time whether a type is Copy. The rule is structural: a 
 | Copy | `i64` and the other integer types, `f64` and the other float types, `bool`, `char`, unit `()`; shared references `&T` and mutable references `&mut T`; tuples, `Option` and `Result` whose parts are all Copy; user structs and enums whose fields are all Copy and that do not implement `Drop` |
 | Move-only | `String`, `Vec<T>`, `Rc<T>`, `Box<T>`; function values and closures; user structs and enums that contain a move-only type or implement `Drop` |
 
-Copy is derived automatically. There is no `impl Copy for ...` syntax in version 2.2.0; writing one is rejected. Move-only is the default for owned data, so the compiler derives move-onlyness the same way: a struct with a `String` field is move-only, while a struct with only `i64` fields is Copy. There are no ownership annotations to write: the type structure decides.
+Copy is derived automatically. There is no `impl Copy for ...` syntax in version 2.5.0; writing one is rejected. Move-only is the default for owned data, so the compiler derives move-onlyness the same way: a struct with a `String` field is move-only, while a struct with only `i64` fields is Copy. There are no ownership annotations to write: the type structure decides.
 
 ### Copy values can be used repeatedly
 
@@ -465,7 +465,7 @@ A value with a Drop impl cannot be moved out of a field, an indexed element or a
 
 ### Drop order and timing
 
-Drop order is deterministic in version 2.2.0. When a value is released:
+Drop order is deterministic in version 2.5.0. When a value is released:
 
 1. The type's own hook runs first (if it has one).
 2. Then the value's fields are released in declaration order, each running its own hook in turn.

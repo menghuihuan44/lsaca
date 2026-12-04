@@ -224,7 +224,7 @@ inside a multi-byte character. The `str` methods are:
 | `to_uppercase` | `String` | Unicode default uppercasing |
 | `to_lowercase` | `String` | Unicode default lowercasing |
 
-The 2.2.0 compiler implements every method in this table, `chars` and `replace`
+The 2.5.0 compiler implements every method in this table, `chars` and `replace`
 included. The read-only text arguments (`contains`, `starts_with`, `ends_with`,
 `find`, `split` and `replace`) take `&str`, so a literal is passed directly and a
 `String` variable as `&owned`.

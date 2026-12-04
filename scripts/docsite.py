@@ -1065,17 +1065,35 @@ class Site:
         parts.append('<li><a href="{0}"{1}>Home</a></li>'.format(html.escape(home_href, quote=True), active))
         parts.append("</ul>")
 
-        language = [
-            page
-            for page in self.pages
-            if page.rel.parts[0] == "language" and re.match(r"^\d+-.*\.md$", page.rel.name)
-        ]
-        language.sort(key=lambda page: page.rel.as_posix())
-        language_rels = set(page.rel.as_posix() for page in language)
-        if language:
-            parts.append('<p class="sidebar-title">Language reference</p>')
+        by_rel = {page.rel.as_posix(): page for page in self.pages}
+        used = set()
+
+        def tutorial_order(page):
+            name = page.rel.name
+            if name == "README.md":
+                return (0, 0, "")
+            match = re.match(r"^(\d+)-", name)
+            return (1, int(match.group(1)) if match else 999, page.rel.as_posix())
+
+        def language_order(page):
+            name = page.rel.name
+            if name == "README.md":
+                return (0, 0, "")
+            if name == "deviations.md":
+                return (2, 0, "")
+            if name == "limitations.md":
+                return (3, 0, "")
+            match = re.match(r"^(\d+)-", name)
+            return (1, int(match.group(1)) if match else 999, page.rel.as_posix())
+
+        def add_group(title, pages):
+            group = [page for page in pages if page.rel.as_posix() in by_rel]
+            if not group:
+                return
+            parts.append('<p class="sidebar-title">{0}</p>'.format(html.escape(title, quote=False)))
             parts.append("<ul>")
-            for page in language:
+            for page in group:
+                used.add(page.rel.as_posix())
                 href = self._href(page.out_rel.as_posix(), current)
                 active = ' class="active" aria-current="page"' if page.source == current.source else ""
                 label = page.title or page.rel.stem
@@ -1086,23 +1104,33 @@ class Site:
                 )
             parts.append("</ul>")
 
+        tutorial = sorted(
+            [page for page in self.pages if page.rel.parts[0] == "tutorial"],
+            key=tutorial_order,
+        )
+        add_group("Tutorial", tutorial)
+
+        language = sorted(
+            [page for page in self.pages if page.rel.parts[0] == "language"],
+            key=language_order,
+        )
+        add_group("Language reference", language)
+
+        stdlib = sorted(
+            [page for page in self.pages if page.rel.parts[0] == "stdlib"],
+            key=lambda page: (0 if page.rel.name == "README.md" else 1, page.rel.as_posix()),
+        )
+        add_group("Standard library", stdlib)
+
+        project_keys = ["releases.md", "status-traceability.md"]
+        project = [by_rel[key] for key in project_keys if key in by_rel]
+        add_group("Project", project)
+
         others = [
-            page for page in self.pages if page.rel.as_posix() != "README.md" and page.rel.as_posix() not in language_rels
+            page for page in sorted(self.pages, key=lambda item: item.rel.as_posix())
+            if page.rel.as_posix() != "README.md" and page.rel.as_posix() not in used
         ]
-        others.sort(key=lambda page: page.rel.as_posix())
-        if others:
-            parts.append('<p class="sidebar-title">More pages</p>')
-            parts.append("<ul>")
-            for page in others:
-                href = self._href(page.out_rel.as_posix(), current)
-                active = ' class="active" aria-current="page"' if page.source == current.source else ""
-                label = page.title or page.rel.stem
-                parts.append(
-                    '<li><a href="{0}"{1}>{2}</a></li>'.format(
-                        html.escape(href, quote=True), active, html.escape(label, quote=False)
-                    )
-                )
-            parts.append("</ul>")
+        add_group("More pages", others)
         return "\n".join(parts)
 
     def render_page(self, page):
@@ -1135,11 +1163,10 @@ class Site:
             '<a class="site-title" href="{0}">{1}</a>'.format(
                 html.escape(home_href, quote=True), html.escape(self.site_title or "lsaca", quote=False)
             ),
-            '<span class="site-subtitle">Language reference manual</span>',
+            '<span class="site-subtitle">Tutorial, language reference, and standard library</span>',
             "</header>",
             '<div class="layout">',
-            '<nav class="sidebar" aria-label="Manual">',
-            '<p class="sidebar-title">Sections</p>',
+            '<nav class="sidebar" aria-label="Documentation">',
             self.render_sidebar(page),
             "</nav>",
             '<main id="content" class="content">',
@@ -1249,19 +1276,23 @@ CSS = """
   --muted: #59636e;
   --border: #d1d9e0;
   --accent: #0969da;
+  --accent-soft: #ddf4ff;
   --code-bg: #f6f8fa;
+  --sidebar-bg: #fbfcfd;
+  --content-width: 52rem;
 }
 
 * { box-sizing: border-box; }
 
-html { font-size: 16px; }
+html { font-size: 16px; scroll-behavior: smooth; }
 
 body {
   margin: 0;
   background: var(--bg);
   color: var(--fg);
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
-  line-height: 1.6;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
 }
 
 .skip-link {
@@ -1340,7 +1371,13 @@ body {
   color: var(--muted);
 }
 
-.content { flex: 1 1 auto; min-width: 0; padding: 1.5rem 0 3rem 2rem; }
+.content {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  max-width: calc(var(--content-width) + 4rem);
+  padding: 1.5rem 0 3rem 2.5rem;
+}
 
 .content h1,
 .content h2,
@@ -1349,9 +1386,12 @@ body {
 .content h5,
 .content h6 { line-height: 1.25; margin: 1.75rem 0 0.75rem; scroll-margin-top: 1rem; }
 
-.content h1 { font-size: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0.4rem; }
-.content h2 { font-size: 1.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
-.content a { color: var(--accent); }
+.content h1 { font-size: 2.1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.45rem; margin-top: 0; }
+.content h2 { font-size: 1.48rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+.content h3 { font-size: 1.18rem; }
+.content a { color: var(--accent); text-underline-offset: 0.15em; }
+.content a:hover { text-decoration-thickness: 2px; }
+.content p, .content ul, .content ol { max-width: 68ch; }
 
 .content code {
   font-family: ui-monospace, SFMono-Regular, "Cascadia Code", Consolas, monospace;
@@ -1406,11 +1446,13 @@ hr { border: none; border-top: 1px solid var(--border); margin: 2rem 0; }
 
 .table-wrap { overflow-x: auto; margin: 1rem 0 1.5rem; }
 
-table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+table { border-collapse: collapse; width: 100%; font-size: 0.94rem; }
 
-th, td { border: 1px solid var(--border); padding: 0.4rem 0.75rem; text-align: left; vertical-align: top; }
+th, td { border: 1px solid var(--border); padding: 0.45rem 0.75rem; text-align: left; vertical-align: top; }
 
-thead th { background: var(--code-bg); }
+thead th { background: var(--code-bg); font-weight: 650; }
+
+tbody tr:nth-child(even) { background: #fbfcfd; }
 
 .content img { max-width: 100%; height: auto; }
 

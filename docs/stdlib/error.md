@@ -53,7 +53,7 @@ carries an `ErrorKind` and a message and works without dynamic dispatch.
 conversion between error types, so a function that propagates several error types
 still needs one concrete error type whose `From` implementations cover them.
 Error chaining is manual (override `source` and walk it yourself) and
-heterogeneous error vectors are not part of 2.2.0.
+heterogeneous error vectors are not part of 2.5.0.
 
 ## See also
 

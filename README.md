@@ -294,15 +294,15 @@ locations name the real file and line. The
   profile and shared by every program.
 - **Pure Rust compiler, no third-party crates**: the compiler uses only the Rust
   standard library and forbids unsafe code. The runtime is plain C17.
-- **Documented and measured**: a detailed 30-chapter language manual and a
-  standard-library reference under [docs/](docs/README.md), published as a
-  static documentation site, plus
+- **Documented and measured**: a 32-chapter language manual, a hands-on
+tutorial and a standard-library reference under [docs/](docs/README.md),
+published as a static documentation site, plus
   cross-language benchmarks (compile time, runtime and peak memory) against C,
   Rust, Python and Node.js with the raw data checked in.
-- **Tested end to end**: more than 960 compiler unit tests, 21 end-to-end test
+- **Tested end to end**: 1,036 compiler unit tests, 22 end-to-end test
   functions that compile and run more than 150 programs (single files, the real
   programs under `examples/programs/` checked byte for byte, module trees and
-  packages), 120 robustness tests, 27 CLI tests, a 10,357-check C runtime
+  packages), 121 robustness tests, 37 CLI tests, a 10,357-check C runtime
   suite and a 121-check runtime smoke script; CI runs the test matrix on Linux,
   macOS and Windows, plus AddressSanitizer and UndefinedBehaviorSanitizer jobs.
 
@@ -354,9 +354,12 @@ lsaca run [FILE.ls] [-- <program args...>]   compile, build (cached) and run
 lsaca build [FILE.ls] [-o <dir>]             build a native executable
 lsaca emit-c [FILE.ls] [-o <dir>]            write the generated C project only
 lsaca check [FILE.ls]                        type-check and report diagnostics
+lsaca test [--filter <text>] [--list]        run the package's tests/*.ls programs
 lsaca fmt <FILE.ls> [--check] [--stdout]     rewrite a file with canonical indentation
 lsaca new <DIR>                              create a binary package
-lsaca version | help
+lsaca init [DIR]                             set up a package in an existing directory
+lsaca clean [-v]                             remove the compiler build cache
+lsaca version | help [COMMAND]               print the version or help
 ```
 
 When `FILE.ls` is omitted, `run`, `build`, `emit-c` and
@@ -364,7 +367,25 @@ When `FILE.ls` is omitted, `run`, `build`, `emit-c` and
 `lsaca.toml` manifest and operate on that package, including its path
 dependencies. `run`, `build` and `emit-c` require a binary
 package with `src/main.ls`; `check` also works on library packages.
-`lsaca new` refuses to overwrite an existing non-empty directory.
+`lsaca new` refuses to overwrite an existing non-empty directory; `lsaca init [DIR]`
+writes the same skeleton into an existing directory (the current one by
+default), refuses to overwrite an existing `lsaca.toml` or `src/main.ls`, and
+leaves other files alone. `lsaca help <COMMAND>` and `lsaca <COMMAND> --help`
+print a focused page for each command.
+
+`lsaca test` runs the package's top-level `tests/*.ls` programs. Each test is
+an ordinary program with `fn main`, compiled as its own binary against the
+package and its dependencies; it passes when it exits with status `0` and fails
+on a panic, a non-zero status or a compile/build error. `--filter <SUBSTRING>`
+selects tests by file stem, `--list` prints the selection without compiling,
+and `-r`, `-v` and `--keep` work as they do for `lsaca build`. Tests are
+integration-style: they see the package's public items, not its private ones.
+
+`lsaca clean` removes the compiler build cache. It deletes only entries whose
+names are sixteen lowercase hexadecimal digits, leaves unrelated files and the
+separate runtime object cache alone, and refuses to delete a filesystem root, a
+directory that contains the current directory, or a directory that looks like a
+package. `-v` prints each removed path.
 
 Global option `--cmake` makes `run` and `build` go through the generated CMake
 project instead of the built-in direct C backend; without it the compiler needs
@@ -384,7 +405,7 @@ is idempotent. It refuses to rewrite a file that has syntax errors, `--check`
 reports the files that would change (exit code `1`) without writing, and
 `--stdout` prints the result instead of rewriting.
 
-Exit codes: `0` success, `1` compile or build error, `2` command line usage
+Exit codes: `0` success, `1` compile, build or test error, `2` command line usage
 error, `101` a panic inside the compiled program.
 
 ## How compilation works
@@ -998,13 +1019,13 @@ comparison for compiler changes.
 ## Testing
 
 ```sh
-cargo test --workspace   # more than 1,030 unit + 22 end-to-end + 121 robustness + 28 CLI tests
+cargo test --workspace   # 1,036 unit + 22 end-to-end + 121 robustness + 37 CLI tests
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 ```
 
-`cargo test --workspace` runs more than 1,030 unit tests across the compiler
+`cargo test --workspace` runs 1,036 unit tests across the compiler
 library - including the lexer, parser, type checker, borrow checker, move
 checker, C code generator and the embedded standard library loader - plus 22
 end-to-end test functions that compile and run more than 160 programs: single
@@ -1355,8 +1376,8 @@ scripts/                 benchmark harness (bench.py), report generator
                          (check_bench21.py), link and prose checkers, site generator
                          (docsite.py), standard-library embedder
                          (gen_stdlib_embed.py) and Unicode table generator
-docs/                    the manual: docs/README.md is the hub, 26 language chapters
-                         plus the standard-library reference under docs/stdlib/
+docs/                    the documentation: docs/README.md is the hub, 32 language
+                         chapters, the tutorial and the standard-library reference
 .github/workflows/       CI, benchmark smoke, benchmark matrix and GitHub Pages
 ```
 

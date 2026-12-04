@@ -36,7 +36,7 @@ cargo build --release
 Expected output:
 
 ```text
-lsaca 2.2.0
+lsaca 2.5.0
 ```
 
 The compiler is a single binary at `target/release/lsaca` (`lsaca.exe` on
@@ -101,7 +101,7 @@ without lsaca.
 ## A slightly larger tour
 
 The following program uses a struct, an `impl` block, a `Box<T>`, an `Rc<T>`
-cell, the `?` operator and a format specifier, all verified to work in 2.2.0:
+cell, the `?` operator and a format specifier, all verified to work in 2.5.0:
 
 ```ls
 struct Point {
@@ -340,8 +340,9 @@ runtime defines.
 
 `lsaca` takes one command. The compile commands `run`, `build`, `emit-c` and
 `check` take an optional `FILE.ls`; with no file they operate on the nearest
-package. `fmt` takes an optional file or directory; with no path it works on the
-nearest package.
+package. `test` also operates on the nearest package and takes no file. `fmt`
+takes an optional file or directory; with no path it works on the nearest
+package.
 
 | Command | Description |
 | --- | --- |
@@ -349,10 +350,13 @@ nearest package.
 | `lsaca build [FILE.ls]` | Compile and build a native executable in the output directory (default: next to the source). |
 | `lsaca emit-c [FILE.ls]` | Write the generated C project only; do not compile or link it. |
 | `lsaca check [FILE.ls]` | Run the front end only: module loading, lexing, parsing, name resolution and type checking. Fast; useful in editors and CI. |
+| `lsaca test [OPTIONS]` | Run every top-level `tests/*.ls` program of the nearest package. Each test is an ordinary program with `fn main`; see [Running tests](#running-tests). |
 | `lsaca fmt [PATH] [--check] [--stdout]` | Rewrite one source file with canonical indentation and whitespace, or format every `.ls` module of a package when `PATH` is a directory (or omitted inside a package). `--check` reports files that would change; `--stdout` prints one file. See [Formatting source files](#formatting-source-files). |
-| `lsaca new <DIR>` | Create a new binary package in `DIR`: an `lsaca.toml` manifest and a hello-world `src/main.ls`. |
+| `lsaca new <DIR>` | Create a new binary package in `DIR`: an `lsaca.toml` manifest and a hello-world `src/main.ls`. `DIR` must not exist yet or must be empty. |
+| `lsaca init [DIR]` | Set up a binary package in an existing directory (default: the current directory). It writes the same manifest and hello-world source as `new`, and refuses to overwrite an existing `lsaca.toml` or `src/main.ls`. |
+| `lsaca clean [-v]` | Remove the compiler build cache for this machine. Only sixteen-digit hexadecimal cache entries are removed; unrelated files are left alone, and the runtime object cache is not touched. |
 | `lsaca version` | Print the compiler version. |
-| `lsaca help` | Print the help text. |
+| `lsaca help [COMMAND]` | Print the help overview, or a focused page for one command. `lsaca <COMMAND> --help` prints the same page. |
 
 Options:
 
@@ -363,6 +367,8 @@ Options:
 | `-v`, `--verbose` | Print the commands executed by the build (the C compiler invocations, or CMake when `--cmake` is used). |
 | `--keep` | Print the temporary build-tree location instead of deleting it. |
 | `--cmake` | Build through the generated CMake project instead of the built-in direct C compiler backend. Requires CMake 3.16+ and a generator (Ninja or MinGW Makefiles). |
+| `--filter <SUBSTRING>` | (test) Run only tests whose file stem contains `SUBSTRING`. |
+| `--list` | (test) List the matching tests without compiling or running them. |
 | `-h`, `--help` | Print the help text. |
 
 In **file mode** the compile commands take one `FILE.ls` and ignore any
@@ -370,8 +376,9 @@ manifest. In **package mode** (no `FILE.ls`) they find the nearest
 `lsaca.toml` by walking up from the current directory, and every package in
 its dependency graph is checked and compiled together. A command that needs a
 package but finds no manifest exits with code `2` and
-`lsaca: no lsaca.toml found in this directory or any parent directory`;
-`lsaca new` is the only command that always needs an explicit directory.
+`lsaca: no lsaca.toml found in this directory or any parent directory`.
+`lsaca new` is the only command that always needs an explicit directory;
+`lsaca init` adopts an existing directory (the current one by default).
 
 The complete help text of version 2.5.0:
 
@@ -386,14 +393,25 @@ COMMANDS:
     build [FILE.ls]              compile and build a native executable
     emit-c [FILE.ls]             write the generated C project only
     check [FILE.ls]              run the front end and report diagnostics
+    test [OPTIONS]               run every tests/*.ls program of the package
     fmt [FILE.ls|DIR] [--check]  format one file or every module of a package
     new <DIR>                    create a new binary package
+    init [DIR]                   set up a binary package in an existing directory
+    clean                        remove the compiler build cache
     version                      print the compiler version
-    help                         print this help
+    help [COMMAND]               print this overview or one command's help
+
+Run 'lsaca help <COMMAND>' or 'lsaca <COMMAND> --help' for a focused page.
 
 When no FILE.ls is given, run/build/emit-c/check operate on the package whose
 lsaca.toml is the nearest one walking up from the current directory. Package
 dependencies declared in [dependencies] with a path are compiled together.
+
+'lsaca test' runs every top-level tests/*.ls program of the package found from
+the current directory. A test is an ordinary program with fn main(); it exits
+successfully when main returns normally, and fails when it panics or exits
+with a non-zero status. Test programs may import the package and its
+dependencies.
 
 'lsaca fmt' formats a single file, or - when given a directory (or no path at
 all inside a package) - every module file under that package's src directory.
@@ -410,7 +428,7 @@ OPTIONS:
 
 EXIT CODES:
     0   success
-    1   compile or build error
+    1   compile, build or test error
     2   command line usage error
     101 a panic inside the compiled program (propagated from the child)
 ```
@@ -422,12 +440,72 @@ applies to the build commands is accepted only by the commands that build:
 `--cmake` is valid for `run` and `build`; `lsaca check --cmake hello.ls`
 and `lsaca emit-c --cmake hello.ls` fail with
 `lsaca: unknown option '--cmake' for 'lsaca check'` (respectively
-`'--cmake' for 'lsaca emit-c'`) and exit with `2`. `version` and `help`
-take no arguments at all; `lsaca version --cmake` and `lsaca help --cmake`
-fail with `lsaca: unexpected argument '--cmake' for 'lsaca version'`
-(respectively `'--cmake' for 'lsaca help'`) and exit with `2`. A bare argument that
-ends in `.ls` is treated as `lsaca run <file>`; `lsaca new` takes exactly one
-directory and no other options.
+`'--cmake' for 'lsaca emit-c'`) and exit with `2`. `version` takes no arguments;
+`help` takes at most one command name and no options. `lsaca version --cmake`
+and `lsaca help --cmake` fail with
+`lsaca: unexpected argument '--cmake' for 'lsaca version'` (respectively
+`'--cmake' for 'lsaca help'`) and exit with `2`. A bare argument that ends in
+`.ls` is treated as `lsaca run <file>`; `lsaca new` takes exactly one directory
+and no other options, while `lsaca init` takes an optional directory.
+`lsaca help <COMMAND>` and `lsaca <COMMAND> --help` print the focused page for
+that command; an unknown command exits with `2`.
+
+### Running tests
+
+`lsaca test` runs the executable test programs of the nearest package. It
+looks for top-level `tests/*.ls` files, sorts them by file name, compiles each
+one as its own binary, and runs it. A test is not a special kind of item: it is
+an ordinary program with a `fn main`, so the language needs no `#[test]`
+attribute, test crate or test-only macro. The package's own crate and its path
+dependencies are importable, but only through their public items, exactly as in
+a normal dependent package.
+
+```text
+demo/
+├── lsaca.toml
+├── src/
+│   └── lib.ls
+└── tests/
+    ├── math.ls
+    └── strings.ls
+```
+
+`tests/math.ls` might be:
+
+```text
+use demo::double;
+
+fn main() {
+    assert_eq!(double(21), 42);
+}
+```
+
+Running the package's tests prints one line per test and a summary:
+
+```console
+$ lsaca test
+running 2 tests
+
+test test_math ... ok
+test test_strings ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 filtered out
+```
+
+A test passes when the process exits with status `0`; a panic (`assert!`,
+`assert_eq!`, `unwrap` on `None`) or any non-zero exit status fails it.
+Captured standard output and standard error are printed only for a failing
+test. A compile or build error in a test is a test failure too, and the whole
+command exits with `1`. The command exits with `0` when every selected test
+passes, including when the package has no `tests` directory; it exits with `2`
+when there is no package.
+
+Only files directly under `tests/` are discovered; subdirectories are ignored.
+The test's name is `test_` plus the file stem, with characters outside ASCII
+letters, digits and `_` replaced by `_`; each test runs in its own process. `--filter <SUBSTRING>` selects tests whose file stem contains the
+substring, `--list` prints the selected names without compiling them, and
+`-r`/`--release`, `-v`/`--verbose` and `--keep` have the same meaning as for
+`lsaca build`.
 
 ### Formatting source files
 
@@ -517,7 +595,7 @@ The CLI and the compiled programs share a small, predictable set of exit codes:
 | Code | Produced by | Meaning |
 | --- | --- | --- |
 | `0` | CLI / program | Success. |
-| `1` | CLI | A compile or build error (diagnostics were printed). |
+| `1` | CLI | A compile, build or test error (diagnostics were printed). |
 | `2` | CLI | Command line usage error: missing command, unknown command, missing file argument, unknown option, or no package manifest found in package mode. |
 | `101` | program | The program panicked. `lsaca run` propagates the child's status, so the CLI also exits 101. |
 | other | program | Whatever the program passes to `exit(n)`, or returns on a normal path. |

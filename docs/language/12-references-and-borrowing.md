@@ -1290,7 +1290,7 @@ error[E0498]: references cannot be captured by closures
 lsaca: example-45.ls: could not compile example-45.ls due to previous error(s)
 ```
 
-Mutable references to owned heap types are supported in version 2.2.0: a
+Mutable references to owned heap types are supported in version 2.5.0: a
 `&mut String`, `&mut Vec<T>`, `&mut Rc<T>` or `&mut Box<T>` can be a parameter, a
 local binding or a return value, and the callee mutates the payload in place:
 
@@ -1537,7 +1537,7 @@ them, and 1.5.0 added `==` between references. The current restrictions are:
   tuple-typed fields are rejected with `E0498`. They can be
   compared with `==` since 1.5.0 (the comparison reads the pointed-to values).
   Mutable references to `String`, `Vec`, `Rc` and `Box` *are* allowed as
-  parameters, locals and return values in version 2.2.0.
+  parameters, locals and return values in version 2.5.0.
 
 ## What next
 

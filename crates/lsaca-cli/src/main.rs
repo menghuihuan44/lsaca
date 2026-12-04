@@ -3,7 +3,7 @@
 
 use std::env;
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
@@ -19,8 +19,11 @@ fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     match dispatch(&args) {
         Ok(code) => ExitCode::from(code),
-        Err(Cli::Help) => {
-            print_help();
+        Err(Cli::Help(topic)) => {
+            match topic {
+                Some(topic) => print_command_help(topic),
+                None => print_help(),
+            }
             ExitCode::from(0)
         }
         Err(Cli::Usage(message)) => {
@@ -37,11 +40,12 @@ fn main() -> ExitCode {
 
 /// Errors that end a command early.
 enum Cli {
-    /// Print the usage text and exit successfully (--help).
-    Help,
+    /// Print help and exit successfully: the overview for None, or the focused
+    /// page for a command name (--help, or 'help <command>').
+    Help(Option<&'static str>),
     /// Bad usage: exit code 2.
     Usage(String),
-    /// Compile or build failure: exit code 1.
+    /// Compile, build or test failure: exit code 1.
     Failure(String),
 }
 
@@ -63,14 +67,14 @@ fn dispatch(args: &[String]) -> CliResult {
         "build" => command_build(&args[1..]),
         "emit-c" => command_emit_c(&args[1..]),
         "check" => command_check(&args[1..]),
+        "test" => command_test(&args[1..]),
         "fmt" => command_fmt(&args[1..]),
         "new" => command_new(&args[1..]),
-        "version" | "--version" | "-V" => {
-            reject_extra_args("version", &args[1..])?;
-            println!("lsaca {}", VERSION);
-            Ok(0)
-        }
-        "help" | "--help" | "-h" => {
+        "init" => command_init(&args[1..]),
+        "clean" => command_clean(&args[1..]),
+        "version" | "--version" | "-V" => command_version(&args[1..]),
+        "help" => command_help(&args[1..]),
+        "--help" | "-h" => {
             reject_extra_args("help", &args[1..])?;
             print_help();
             Ok(0)
@@ -89,6 +93,66 @@ fn reject_extra_args(command: &str, args: &[String]) -> Result<(), Cli> {
         )));
     }
     Ok(())
+}
+
+/// Canonical help topic for a command name, or None for an unknown command.
+fn help_topic(command: &str) -> Option<&'static str> {
+    match command {
+        "run" => Some("run"),
+        "build" => Some("build"),
+        "emit-c" => Some("emit-c"),
+        "check" => Some("check"),
+        "test" => Some("test"),
+        "fmt" => Some("fmt"),
+        "new" => Some("new"),
+        "init" => Some("init"),
+        "clean" => Some("clean"),
+        "version" => Some("version"),
+        "help" => Some("help"),
+        _ => None,
+    }
+}
+
+/// Print the version, or the focused help page when --help is given.
+fn command_version(args: &[String]) -> CliResult {
+    if args.len() == 1 && matches!(args[0].as_str(), "--help" | "-h") {
+        print_command_help("version");
+        return Ok(0);
+    }
+    reject_extra_args("version", args)?;
+    println!("lsaca {}", VERSION);
+    Ok(0)
+}
+
+/// Print the overview, or the focused page for one command.
+fn command_help(args: &[String]) -> CliResult {
+    if let Some(extra) = args.get(1) {
+        return Err(Cli::Usage(format!(
+            "unexpected argument '{}' for 'lsaca help'",
+            extra
+        )));
+    }
+    match args.first().map(String::as_str) {
+        None => {
+            print_help();
+            Ok(0)
+        }
+        Some("--help" | "-h") => {
+            print_command_help("help");
+            Ok(0)
+        }
+        Some(argument) if argument.starts_with('-') => Err(Cli::Usage(format!(
+            "unexpected argument '{}' for 'lsaca help'",
+            argument
+        ))),
+        Some(command) => match help_topic(command) {
+            Some(topic) => {
+                print_command_help(topic);
+                Ok(0)
+            }
+            None => Err(Cli::Usage(format!("unknown command '{}'", command))),
+        },
+    }
 }
 
 /// Parsed command line options shared by every command.
@@ -132,7 +196,7 @@ fn parse_options(command: &str, args: &[String]) -> Result<Options, Cli> {
                 }
                 options.cmake = true;
             }
-            "--help" | "-h" => return Err(Cli::Help),
+            "--help" | "-h" => return Err(Cli::Help(help_topic(command))),
             "-o" | "--out-dir" => {
                 index += 1;
                 let Some(value) = args.get(index) else {
@@ -278,6 +342,212 @@ fn command_check(args: &[String]) -> CliResult {
     }
 }
 
+/// Parsed command line options for 'lsaca test'.
+struct TestOptions {
+    release: bool,
+    verbose: bool,
+    keep: bool,
+    filter: Option<String>,
+    list: bool,
+}
+
+fn parse_test_options(args: &[String]) -> Result<TestOptions, Cli> {
+    let mut options = TestOptions {
+        release: false,
+        verbose: false,
+        keep: false,
+        filter: None,
+        list: false,
+    };
+    let mut index = 0;
+    while index < args.len() {
+        let arg = &args[index];
+        if let Some(value) = arg.strip_prefix("--filter=") {
+            options.filter = Some(value.to_string());
+            index += 1;
+            continue;
+        }
+        match arg.as_str() {
+            "--release" | "-r" => options.release = true,
+            "--verbose" | "-v" => options.verbose = true,
+            "--keep" => options.keep = true,
+            "--list" => options.list = true,
+            "--help" | "-h" => return Err(Cli::Help(Some("test"))),
+            "--filter" => {
+                index += 1;
+                let Some(value) = args.get(index) else {
+                    return Err(Cli::Usage(String::from("missing value after '--filter'")));
+                };
+                options.filter = Some(value.clone());
+            }
+            other if other.starts_with('-') && other != "-" => {
+                return Err(Cli::Usage(format!(
+                    "unknown option '{}' for 'lsaca test'",
+                    other
+                )));
+            }
+            other => {
+                return Err(Cli::Usage(format!(
+                    "unexpected argument '{}': 'lsaca test' takes no source file; tests live in tests/*.ls",
+                    other
+                )));
+            }
+        }
+        index += 1;
+    }
+    Ok(options)
+}
+
+/// Run every top-level tests/*.ls program of the package found from the
+/// current directory.
+fn command_test(args: &[String]) -> CliResult {
+    let options = parse_test_options(args)?;
+    let current_dir = env::current_dir()?;
+    let manifest = match package::discover_manifest(&current_dir) {
+        Ok(Some(manifest)) => manifest,
+        Ok(None) => {
+            return Err(Cli::Usage(format!(
+                "'lsaca test' needs a package: no lsaca.toml found in {} or its ancestors",
+                current_dir.display()
+            )));
+        }
+        Err(error) => return Err(Cli::Failure(error.to_string())),
+    };
+    let package_dir = manifest
+        .parent()
+        .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+    let tests_dir = package_dir.join("tests");
+    let mut tests = Vec::new();
+    collect_test_files(&tests_dir, &mut tests)?;
+    tests.sort();
+    let discovered = tests.len();
+    if let Some(filter) = &options.filter {
+        tests.retain(|path| test_stem(path).contains(filter.as_str()));
+    }
+    let filtered = discovered - tests.len();
+    if options.list {
+        for path in &tests {
+            println!("{}: test", test_name(path));
+        }
+        return Ok(0);
+    }
+    let total = tests.len();
+    let noun = if total == 1 { "test" } else { "tests" };
+    println!("running {} {}", total, noun);
+    println!();
+    let mut passed = 0usize;
+    let mut failed = 0usize;
+    for path in &tests {
+        let name = test_name(path);
+        print!("test {} ... ", name);
+        io::stdout().flush()?;
+        match run_one_test(&package_dir, path, &options) {
+            Ok(()) => {
+                println!("ok");
+                passed += 1;
+            }
+            Err(Cli::Failure(message)) => {
+                println!("FAILED");
+                eprintln!("lsaca: {}", message);
+                failed += 1;
+            }
+            Err(other) => return Err(other),
+        }
+    }
+    let status = if failed == 0 { "ok" } else { "FAILED" };
+    println!();
+    println!(
+        "test result: {}. {} passed; {} failed; 0 ignored; {} filtered out",
+        status, passed, failed, filtered
+    );
+    Ok(if failed == 0 { 0 } else { 1 })
+}
+
+/// Compile, build and execute one test program, capturing its output.
+fn run_one_test(package_dir: &Path, test_file: &Path, options: &TestOptions) -> Result<(), Cli> {
+    let frontend =
+        Frontend::load_package_test(package_dir, test_file).map_err(|error| match &error {
+            LoadError::Io(io_error) => {
+                Cli::Failure(format!("cannot read {}: {}", test_file.display(), io_error))
+            }
+            other => Cli::Failure(other.render().trim_end().to_string()),
+        })?;
+    let name = test_name(test_file);
+    let compile_options = Options {
+        file: Some(test_file.to_path_buf()),
+        release: options.release,
+        verbose: options.verbose,
+        out: None,
+        keep: options.keep,
+        cmake: false,
+        program_args: Vec::new(),
+    };
+    let generated = compile_to_c(&frontend, &name, &compile_options)?;
+    let cache_root = build_cache(&compile_options, &frontend)?;
+    let build = BuildOptions::new(name.clone())
+        .release(options.release)
+        .verbose(options.verbose);
+    let built = driver::build_with_cache(&generated, &build, &cache_root).map_err(|error| {
+        Cli::Failure(format!(
+            "failed to build {}: {}",
+            test_file.display(),
+            error
+        ))
+    })?;
+    if options.verbose || options.keep {
+        eprintln!("lsaca: build tree: {}", built.build_dir.display());
+    }
+    let output = Command::new(&built.executable)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| {
+            Cli::Failure(format!(
+                "failed to run {}: {}",
+                built.executable.display(),
+                error
+            ))
+        })?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let mut message = format!("test {} failed with {}", name, output.status);
+    if !output.stdout.is_empty() {
+        message.push_str("\nstdout:\n");
+        message.push_str(&String::from_utf8_lossy(&output.stdout));
+    }
+    if !output.stderr.is_empty() {
+        message.push_str("\nstderr:\n");
+        message.push_str(&String::from_utf8_lossy(&output.stderr));
+    }
+    Err(Cli::Failure(message))
+}
+
+/// Collect the .ls files directly inside a package's tests directory.
+fn collect_test_files(directory: &Path, files: &mut Vec<PathBuf>) -> Result<(), Cli> {
+    let entries = match fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(Cli::from(error)),
+    };
+    for entry in entries {
+        let path = entry.map_err(Cli::from)?.path();
+        if path.is_file() && path.extension().is_some_and(|extension| extension == "ls") {
+            files.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn test_stem(path: &Path) -> String {
+    path.file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_else(|| String::from("test"))
+}
+
+fn test_name(path: &Path) -> String {
+    sanitize_program_name(&format!("test_{}", test_stem(path)))
+}
+
 /// Parsed command line options for 'lsaca fmt'.
 struct FmtOptions {
     /// File or directory to format; the current directory when absent.
@@ -292,7 +562,7 @@ fn parse_fmt_options(args: &[String]) -> Result<FmtOptions, Cli> {
     let mut stdout = false;
     for arg in args {
         match arg.as_str() {
-            "-h" | "--help" => return Err(Cli::Help),
+            "-h" | "--help" => return Err(Cli::Help(Some("fmt"))),
             "--check" => check = true,
             "--stdout" => stdout = true,
             other if other.starts_with('-') && other != "-" => {
@@ -496,7 +766,7 @@ fn command_new(args: &[String]) -> CliResult {
     let mut destination: Option<PathBuf> = None;
     for arg in args {
         match arg.as_str() {
-            "--help" | "-h" => return Err(Cli::Help),
+            "--help" | "-h" => return Err(Cli::Help(Some("new"))),
             other if other.starts_with('-') && other != "-" => {
                 return Err(Cli::Usage(format!(
                     "unknown option '{}' for 'lsaca new'",
@@ -549,6 +819,108 @@ fn create_package(destination: &Path) -> Result<(), Cli> {
             ))
         })?;
     let name = package_identifier(&raw_name)?;
+    write_package_files(destination, &name)?;
+    eprintln!(
+        "lsaca: created binary package '{}' in {}",
+        name,
+        destination.display()
+    );
+    eprintln!("lsaca: next: cd {} && lsaca run", destination.display());
+    Ok(())
+}
+
+/// Create a binary package skeleton in an existing directory.
+fn command_init(args: &[String]) -> CliResult {
+    let mut destination: Option<PathBuf> = None;
+    for arg in args {
+        match arg.as_str() {
+            "--help" | "-h" => return Err(Cli::Help(Some("init"))),
+            other if other.starts_with('-') && other != "-" => {
+                return Err(Cli::Usage(format!(
+                    "unknown option '{}' for 'lsaca init'",
+                    other
+                )));
+            }
+            other => {
+                if destination.is_some() {
+                    return Err(Cli::Usage(format!(
+                        "unexpected argument '{}': 'lsaca init' takes one directory",
+                        other
+                    )));
+                }
+                destination = Some(PathBuf::from(other));
+            }
+        }
+    }
+    let destination = match destination {
+        Some(destination) => destination,
+        None => env::current_dir().map_err(|error| {
+            Cli::Failure(format!("cannot determine the current directory: {}", error))
+        })?,
+    };
+    init_package(&destination)?;
+    Ok(0)
+}
+
+fn init_package(destination: &Path) -> Result<(), Cli> {
+    if !destination.is_dir() {
+        return Err(Cli::Failure(format!(
+            "cannot initialise a package in {}: the path does not exist or is not a directory",
+            destination.display()
+        )));
+    }
+    let manifest = destination.join("lsaca.toml");
+    if manifest.exists() {
+        return Err(Cli::Failure(format!(
+            "cannot initialise a package in {}: {} already exists",
+            destination.display(),
+            manifest.display()
+        )));
+    }
+    let main_source = destination.join("src").join("main.ls");
+    if main_source.exists() {
+        return Err(Cli::Failure(format!(
+            "cannot initialise a package in {}: {} already exists",
+            destination.display(),
+            main_source.display()
+        )));
+    }
+    let absolute = fs::canonicalize(destination).map_err(|error| {
+        Cli::Failure(format!(
+            "cannot resolve {}: {}",
+            destination.display(),
+            error
+        ))
+    })?;
+    let raw_name = absolute
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .ok_or_else(|| {
+            Cli::Failure(format!(
+                "cannot derive a package name from {}",
+                destination.display()
+            ))
+        })?;
+    let name = package_identifier(&raw_name)?;
+    write_package_files(destination, &name)?;
+    eprintln!(
+        "lsaca: created binary package '{}' in {}",
+        name,
+        destination.display()
+    );
+    let cwd = env::current_dir()
+        .ok()
+        .and_then(|cwd| fs::canonicalize(cwd).ok());
+    if cwd.as_deref() == Some(absolute.as_path()) {
+        eprintln!("lsaca: next: lsaca run");
+    } else {
+        eprintln!("lsaca: next: cd {} && lsaca run", destination.display());
+    }
+    Ok(())
+}
+
+/// Write the manifest and main source shared by 'new' and 'init'.
+fn write_package_files(destination: &Path, name: &str) -> Result<(), Cli> {
     let source_dir = destination.join("src");
     fs::create_dir_all(&source_dir).map_err(|error| {
         Cli::Failure(format!(
@@ -563,12 +935,151 @@ fn create_package(destination: &Path) -> Result<(), Cli> {
         .map_err(|error| Cli::Failure(format!("cannot write lsaca.toml: {}", error)))?;
     fs::write(source_dir.join("main.ls"), main_source)
         .map_err(|error| Cli::Failure(format!("cannot write src/main.ls: {}", error)))?;
-    eprintln!(
-        "lsaca: created binary package '{}' in {}",
-        name,
-        destination.display()
-    );
-    eprintln!("lsaca: next: cd {} && lsaca run", destination.display());
+    Ok(())
+}
+
+/// Remove the compiler build cache used for this machine.
+fn command_clean(args: &[String]) -> CliResult {
+    let mut verbose = false;
+    for arg in args {
+        match arg.as_str() {
+            "--help" | "-h" => return Err(Cli::Help(Some("clean"))),
+            "--verbose" | "-v" => verbose = true,
+            other if other.starts_with('-') && other != "-" => {
+                return Err(Cli::Usage(format!(
+                    "unknown option '{}' for 'lsaca clean'",
+                    other
+                )));
+            }
+            other => {
+                return Err(Cli::Usage(format!(
+                    "unexpected argument '{}': 'lsaca clean' takes no directory",
+                    other
+                )));
+            }
+        }
+    }
+    let Some(cache) = driver::existing_cache_root().map_err(Cli::from)? else {
+        println!("lsaca: no build cache found; nothing to remove");
+        return Ok(0);
+    };
+    ensure_cleanable(&cache)?;
+    if verbose {
+        eprintln!("lsaca: build cache: {}", cache.display());
+    }
+    let mut removed = 0usize;
+    let entries = fs::read_dir(&cache).map_err(|error| {
+        Cli::Failure(format!(
+            "cannot read build cache {}: {}",
+            cache.display(),
+            error
+        ))
+    })?;
+    for entry in entries {
+        let entry = entry.map_err(|error| {
+            Cli::Failure(format!(
+                "cannot read build cache {}: {}",
+                cache.display(),
+                error
+            ))
+        })?;
+        if !is_cache_entry_name(&entry.file_name()) {
+            continue;
+        }
+        let path = entry.path();
+        if verbose {
+            eprintln!("lsaca: removing {}", path.display());
+        }
+        let result = if path.is_dir() {
+            fs::remove_dir_all(&path)
+        } else {
+            fs::remove_file(&path)
+        };
+        result.map_err(|error| {
+            Cli::Failure(format!("cannot remove {}: {}", path.display(), error))
+        })?;
+        removed += 1;
+    }
+    if removed == 0 {
+        println!(
+            "lsaca: no build cache entries found in {}; nothing to remove",
+            cache.display()
+        );
+    } else {
+        let noun = if removed == 1 { "entry" } else { "entries" };
+        println!(
+            "lsaca: removed {} build cache {} from {}",
+            removed,
+            noun,
+            cache.display()
+        );
+    }
+    // Only remove the root itself when nothing else is left in it.
+    match fs::remove_dir(&cache) {
+        Ok(()) => {
+            if verbose {
+                eprintln!("lsaca: removed empty cache directory {}", cache.display());
+            }
+        }
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::DirectoryNotEmpty | io::ErrorKind::NotFound
+            ) => {}
+        Err(error) => {
+            return Err(Cli::Failure(format!(
+                "cannot remove build cache directory {}: {}",
+                cache.display(),
+                error
+            )));
+        }
+    }
+    Ok(0)
+}
+
+/// A build cache entry is one sixteen-character lowercase hex directory name.
+fn is_cache_entry_name(name: &std::ffi::OsStr) -> bool {
+    let Some(name) = name.to_str() else {
+        return false;
+    };
+    name.len() == 16
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+/// Refuse to remove a directory that could contain sources or the package.
+fn ensure_cleanable(cache: &Path) -> Result<(), Cli> {
+    let cache = fs::canonicalize(cache).map_err(|error| {
+        Cli::Failure(format!(
+            "cannot resolve build cache {}: {}",
+            cache.display(),
+            error
+        ))
+    })?;
+    if cache.parent().is_none() {
+        return Err(Cli::Failure(format!(
+            "refusing to remove {}: it is a filesystem root",
+            cache.display()
+        )));
+    }
+    let cwd = env::current_dir()
+        .ok()
+        .and_then(|cwd| fs::canonicalize(cwd).ok());
+    if let Some(cwd) = cwd
+        && cwd.starts_with(&cache)
+    {
+        return Err(Cli::Failure(format!(
+            "refusing to remove build cache {}: it contains the current directory",
+            cache.display()
+        )));
+    }
+    if cache.join("lsaca.toml").exists() || cache.join("src").is_dir() {
+        return Err(Cli::Failure(format!(
+            "refusing to remove {}: it looks like a package directory, not a build cache",
+            cache.display()
+        )));
+    }
     Ok(())
 }
 
@@ -777,14 +1288,25 @@ COMMANDS:
     build [FILE.ls]              compile and build a native executable
     emit-c [FILE.ls]             write the generated C project only
     check [FILE.ls]              run the front end and report diagnostics
+    test [OPTIONS]               run every tests/*.ls program of the package
     fmt [FILE.ls|DIR] [--check]  format one file or every module of a package
     new <DIR>                    create a new binary package
+    init [DIR]                   set up a binary package in an existing directory
+    clean                        remove the compiler build cache
     version                      print the compiler version
-    help                         print this help
+    help [COMMAND]               print this overview or one command's help
+
+Run 'lsaca help <COMMAND>' or 'lsaca <COMMAND> --help' for a focused page.
 
 When no FILE.ls is given, run/build/emit-c/check operate on the package whose
 lsaca.toml is the nearest one walking up from the current directory. Package
 dependencies declared in [dependencies] with a path are compiled together.
+
+'lsaca test' runs every top-level tests/*.ls program of the package found from
+the current directory. A test is an ordinary program with fn main(); it exits
+successfully when main returns normally, and fails when it panics or exits
+with a non-zero status. Test programs may import the package and its
+dependencies.
 
 'lsaca fmt' formats a single file, or - when given a directory (or no path at
 all inside a package) - every module file under that package's src directory.
@@ -801,10 +1323,248 @@ OPTIONS:
 
 EXIT CODES:
     0   success
-    1   compile or build error
+    1   compile, build or test error
     2   command line usage error
     101 a panic inside the compiled program (propagated from the child)
 "#,
         VERSION
     );
+}
+
+/// Print the focused usage page for one command.
+fn print_command_help(topic: &str) {
+    let page = match topic {
+        "run" => {
+            r#"lsaca run - compile, build (cached) and run the program
+
+USAGE:
+    lsaca run [FILE.ls] [OPTIONS] [-- args...]
+
+Compiles the given file, or the package found from the current directory,
+builds it through the content-addressed cache, and runs the result. Any
+arguments after '--' are passed to the compiled program.
+
+OPTIONS:
+    -r, --release                build with optimizations and wrapping arithmetic
+    -v, --verbose                print the commands executed by the build
+        --keep                   print the temporary build tree location
+        --cmake                  build via the generated CMake project instead
+                                 of the built-in direct C compiler back end
+    -h, --help                   print this help
+
+EXIT CODES:
+    0   success
+    1   compile or build error
+    2   command line usage error
+    101 a panic inside the compiled program (propagated from the child)
+"#
+        }
+        "build" => {
+            r#"lsaca build - compile and build a native executable
+
+USAGE:
+    lsaca build [FILE.ls] [OPTIONS]
+
+Compiles the given file, or the package found from the current directory, and
+copies the resulting executable to the output directory.
+
+OPTIONS:
+    -r, --release                build with optimizations and wrapping arithmetic
+    -o, --out-dir <DIR>          directory for the executable (default: .)
+    -v, --verbose                print the commands executed by the build
+        --keep                   print the temporary build tree location
+        --cmake                  build via the generated CMake project instead
+                                 of the built-in direct C compiler back end
+    -h, --help                   print this help
+
+EXIT CODES:
+    0   success
+    1   compile or build error
+    2   command line usage error
+"#
+        }
+        "emit-c" => {
+            r#"lsaca emit-c - write the generated C project only
+
+USAGE:
+    lsaca emit-c [FILE.ls] [OPTIONS]
+
+Runs the compiler and writes the generated C sources and CMake project instead
+of building them. The default output directory is '<program>_c'.
+
+OPTIONS:
+    -o, --out-dir <DIR>          directory for the generated C project
+    -v, --verbose                print the commands executed by the compiler
+    -h, --help                   print this help
+
+EXIT CODES:
+    0   success
+    1   compile error
+    2   command line usage error
+"#
+        }
+        "check" => {
+            r#"lsaca check - run the front end and report diagnostics
+
+USAGE:
+    lsaca check [FILE.ls]
+
+Parses and type-checks the given file, or the package found from the current
+directory, without generating C or building anything.
+
+OPTIONS:
+    -h, --help                   print this help
+
+EXIT CODES:
+    0   success
+    1   compile error
+    2   command line usage error
+"#
+        }
+        "test" => {
+            r#"lsaca test - run the package's test programs
+
+USAGE:
+    lsaca test [OPTIONS]
+
+Runs every top-level tests/*.ls file of the package found from the current
+directory, sorted by name. A test is an ordinary program with fn main(); it
+passes when main returns normally and fails when it panics or exits with a
+non-zero status. Each test is compiled as its own binary and can import the
+package and its dependencies.
+
+OPTIONS:
+        --filter <SUBSTRING>     only run tests whose file stem contains it
+        --list                   list matching tests without running them
+    -r, --release                build tests with optimizations
+    -v, --verbose                print the commands executed by the build
+        --keep                   print the temporary build tree location
+    -h, --help                   print this help
+
+EXIT CODES:
+    0   all tests passed (or there are no tests)
+    1   a test failed to compile, build or run
+    2   command line usage error
+"#
+        }
+        "fmt" => {
+            r#"lsaca fmt - format one file or every module of a package
+
+USAGE:
+    lsaca fmt [FILE.ls|DIR] [--check|--stdout]
+
+Formats a single file, or - when given a directory (or no path at all inside a
+package) - every module file under that package's src directory. A file with
+syntax errors is never rewritten.
+
+OPTIONS:
+        --check                  report files that would change and exit 1
+        --stdout                 print the formatted file instead of writing it
+    -h, --help                   print this help
+
+EXIT CODES:
+    0   success (or nothing to format)
+    1   a file would change with --check, or a compile error
+    2   command line usage error
+"#
+        }
+        "new" => {
+            r#"lsaca new - create a new binary package
+
+USAGE:
+    lsaca new <DIR>
+
+Creates lsaca.toml and src/main.ls in a new directory. The directory must not
+exist yet, or must be empty.
+
+OPTIONS:
+    -h, --help                   print this help
+
+EXIT CODES:
+    0   success
+    1   the package could not be created
+    2   command line usage error
+"#
+        }
+        "init" => {
+            r#"lsaca init - set up a binary package in an existing directory
+
+USAGE:
+    lsaca init [DIR]
+
+Creates lsaca.toml and src/main.ls in an existing directory, by default the
+current directory. Refuses to run when lsaca.toml or src/main.ls already exist.
+
+OPTIONS:
+    -h, --help                   print this help
+
+EXIT CODES:
+    0   success
+    1   the directory is missing or already contains a package
+    2   command line usage error
+"#
+        }
+        "clean" => {
+            r#"lsaca clean - remove the compiler build cache
+
+USAGE:
+    lsaca clean [--verbose]
+
+Removes the content-addressed entries of the compiler build cache used for
+this machine: only entries whose names are sixteen hexadecimal digits are
+deleted, and unrelated files in the cache directory are left alone. The
+separate runtime object cache (.lsaca-runtime-cache or lsaca-runtime-cache)
+is not removed. When no cache exists this command succeeds without doing
+anything.
+
+OPTIONS:
+    -v, --verbose                print the cache directory before removing it
+    -h, --help                   print this help
+
+EXIT CODES:
+    0   success (including when there is no cache)
+    1   the cache could not be removed
+    2   command line usage error
+"#
+        }
+        "version" => {
+            r#"lsaca version - print the compiler version
+
+USAGE:
+    lsaca version
+
+OPTIONS:
+    -h, --help                   print this help
+
+EXIT CODES:
+    0   success
+    2   command line usage error
+"#
+        }
+        "help" => {
+            r#"lsaca help - print the overview or one command's help
+
+USAGE:
+    lsaca help [COMMAND]
+
+With no command, prints the overview. With a command name, prints that
+command's focused usage page. Unknown commands are a usage error.
+
+COMMANDS:
+    run, build, emit-c, check, test, fmt, new, init, clean, version, help
+
+OPTIONS:
+    -h, --help                   print this help
+
+EXIT CODES:
+    0   success
+    2   unknown command or command line usage error
+"#
+        }
+        _ => {
+            print_help();
+            return;
+        }
+    };
+    print!("{}", page);
 }

@@ -327,6 +327,9 @@ def collect_pages(page_filter):
         collections = stdlib / "collections"
         if collections.is_dir():
             pages.extend(sorted(collections.glob("*.md")))
+    tutorial = DOCS / "tutorial"
+    if tutorial.is_dir():
+        pages.extend(sorted(tutorial.glob("*.md")))
     if page_filter:
         pages = [page for page in pages if page_filter in page.relative_to(REPO_ROOT).as_posix()]
     return pages

@@ -11,7 +11,7 @@ dynamic dispatch through trait objects as well — `Box<dyn Trait>`, `Rc<dyn
 Trait>` and `&dyn Trait` — but that is a separate mechanism, covered on
 [Trait objects](25-trait-objects.md); generics themselves stay static.
 
-The rules on this page describe lsaca 2.2.0.
+The rules on this page describe lsaca 2.5.0.
 
 ## Generic structs
 
@@ -205,7 +205,7 @@ create monomorphic instantiations, never change a type's layout and are not
 counted as type arguments for inference. An `impl` block repeats them:
 `impl<'a> View<'a> { … }`.
 
-Only reference fields use a lifetime parameter in 2.2.0, and every reference field
+Only reference fields use a lifetime parameter in 2.5.0, and every reference field
 must name a declared parameter; an unused lifetime parameter is `E0392`, and a
 field with an elided reference lifetime is `E0106`. A struct type path may omit
 the lifetime argument, as in `fn first(view: View) -> i64`; the omitted

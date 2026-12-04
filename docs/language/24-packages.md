@@ -7,8 +7,8 @@ other packages by path, and the compiler builds the whole dependency graph
 into one native program.
 
 This chapter covers the package layout, the manifest format, path
-dependencies, the `lsaca new` command, and the package mode of the existing
-commands. Modules themselves are described in [Modules](23-modules.md).
+dependencies, the `lsaca new` command, package tests, and the package mode of
+the existing commands. Modules themselves are described in [Modules](23-modules.md).
 
 ## What a package is
 
@@ -290,6 +290,98 @@ Rules for `lsaca new`:
   exists as a file;
 - it takes exactly one directory argument and has no other options.
 
+`lsaca init [DIR]` does the same for a directory that already exists. With no
+argument it uses the current directory:
+
+```console
+$ mkdir app
+$ lsaca init app
+lsaca: created binary package 'app' in app
+lsaca: next: cd app && lsaca run
+```
+
+`init` writes the same manifest and `src/main.ls` as `new`, and derives the
+package name the same way. The differences follow from adopting a directory
+that may already contain work:
+
+- the directory must already exist; `init` does not create its parents;
+- it refuses to overwrite an existing `lsaca.toml` or `src/main.ls` and exits
+  with code `1`; other files are left untouched, so a directory does not have
+  to be empty;
+- it takes an optional directory and no other options; `--lib` is not
+  supported, and a library package is still written by hand.
+
+`lsaca new` and `lsaca init` are the only commands that create package files;
+neither touches an existing source tree beyond refusing a conflict.
+
+## Tests
+
+`lsaca test` runs the package's test programs. A test is a top-level
+`tests/*.ls` file containing an ordinary `fn main`; the command compiles each
+one as its own binary against the package and runs it. There is no `#[test]`
+attribute and no separate test crate: the language does not need a test harness
+for a program that already has an entry point.
+
+```text
+demo/
+├── lsaca.toml
+├── src/
+│   └── lib.ls
+└── tests/
+    ├── math.ls
+    └── strings.ls
+```
+
+If `src/lib.ls` declares `pub fn double`, a test can use it through the package
+name:
+
+```text
+use demo::double;
+
+fn main() {
+    assert_eq!(double(21), 42);
+}
+```
+
+From the package directory:
+
+```console
+$ lsaca test
+running 2 tests
+
+test test_math ... ok
+test test_strings ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 filtered out
+```
+
+A test passes when the process exits with status `0`; a panic or any non-zero
+status fails it. Compile and build errors are failures too. Standard output and
+standard error are captured and printed only for a failed test, after the
+`test <name> failed with <status>` line. The command exits with `0` when every
+selected test passes (or there are none), `1` when any test fails, and `2`
+when no package is found.
+
+Tests are integration-style. A test binary is a separate crate, so it can use
+the package's public items and the public items of its dependencies, but it
+cannot see private items inside the package. To test a private helper, test the
+public behaviour that uses it, or move the helper behind a public function that
+is worth having anyway.
+
+The test file name defines the test name: `tests/math.ls` becomes
+`test_math`, and characters outside ASCII letters, digits and `_` become `_`.
+Only files directly under `tests/` are discovered, in sorted
+order; subdirectories are ignored. Each test runs in its own process, so a
+panic stops only that test. `--filter <SUBSTRING>` selects tests whose file stem
+contains the substring, and `--list` prints the selected names without
+compiling them. `-r`/`--release`, `-v`/`--verbose` and `--keep` have the same
+meaning as for `lsaca build`.
+
+A library package can be tested: the test binary imports the library by its
+package name. A binary package can be tested too; its `src/main.ls` items are
+available through the package name, and the test binary supplies its own entry
+point.
+
 ## Package mode for run, build, check and emit-c
 
 When no `FILE.ls` argument is given, the four main commands operate on a
@@ -364,7 +456,7 @@ directly, and `check` reports `E0601` at the manifest.
 The options `-r`/`--release`, `-o`/`--out-dir DIR`, `-v`/`--verbose`,
 `--keep` and `--cmake` keep their meaning in package mode. `lsaca run`
 forwards arguments after `--` to the program. Exit codes are unchanged:
-0 success, 1 compile or build error, 2 usage error, 101 a panic inside the
+0 success, 1 compile, build or test error, 2 usage error, 101 a panic inside the
 compiled program.
 
 `lsaca build` names the executable after the package (`demo.exe` on Windows,
@@ -389,7 +481,7 @@ so a function `pub fn triple` in the package `util` is emitted as
 The generated C program has one entry point, the `fn main` of the root
 package's root module. A library package contributes no entry point.
 
-## Known limitations in 2.2.0
+## Known limitations in 2.5.0
 
 - Only path dependencies; no registry, git dependencies, version selection,
   lockfile or workspaces.
@@ -408,6 +500,9 @@ package's root module. A library package contributes no entry point.
   and `run`, `build` and `emit-c` report the missing entry point.
 - Dependency cycles are rejected, including cycles that go through a
   dev-dependency-like structure.
+- Tests are top-level `tests/*.ls` programs only. There are no `#[test]`
+  attributes, no unit tests with access to private items, no test fixtures,
+  setup hooks, expected-failure markers or ignore markers.
 - There is no separate compilation and no per-crate incremental cache: every
   build checks the entire graph again.
 - Package versions are metadata only and never affect resolution.
@@ -425,7 +520,10 @@ package's root module. A library package contributes no entry point.
   module of every crate; visibility applies across crates.
 - With no `FILE.ls` argument, `run`, `build`, `check` and `emit-c` work on
   the nearest package found walking up from the current directory.
-- `lsaca new <DIR>` creates a binary package skeleton.
+- `lsaca new <DIR>` creates a binary package skeleton; `lsaca init [DIR]` writes
+  the same files into an existing directory after checking for conflicts.
+- `lsaca test` compiles each top-level `tests/*.ls` program as its own binary
+  and runs it; a test is an ordinary program with `fn main`.
 - The whole graph becomes one monomorphized program and one C project.
 
 ## What next
@@ -435,4 +533,4 @@ package's root module. A library package contributes no entry point.
   a quick start for multi-file and package projects.
 - [Program structure](02-program-structure.md) — the item kinds and the
   grammar.
-- [Roadmap and deviations from Rust](16-roadmap.md) — what comes after 2.2.0.
+- [Roadmap and deviations from Rust](16-roadmap.md) — what comes after 2.5.0.

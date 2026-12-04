@@ -639,7 +639,7 @@ The rules are:
   parameter; a lifetime the type does not declare is `E0261`.
 * An unused lifetime parameter is `E0392` ("lifetime parameter `'a` is never
   used"), unlike unused type parameters, which are accepted.
-* The `'static` lifetime is not a supported field lifetime in 2.2.0:
+* The `'static` lifetime is not a supported field lifetime in 2.5.0:
   `struct View<'a> { text: &'static str }` is `E0498` ("the 'static lifetime
   is not supported yet"). Declare a named parameter and use it instead.
 * An `impl` block repeats the parameter: `impl<'a> View<'a> { fn first(&self)
