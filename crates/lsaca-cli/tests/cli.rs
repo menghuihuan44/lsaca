@@ -1023,6 +1023,75 @@ fn explicit_package_names_are_not_rewritten() {
 }
 
 #[test]
+fn package_name_rules_match_the_compiler() {
+    fn message_after<'a>(stderr: &'a str, marker: &str) -> &'a str {
+        stderr
+            .lines()
+            .find_map(|line| line.split_once(marker).map(|(_, rest)| rest.trim()))
+            .unwrap_or_else(|| panic!("no {:?} in {:?}", marker, stderr))
+    }
+
+    let dir = unique_dir("package-name-parity");
+    let package = dir.join("parity_pkg");
+    create_package(
+        &package,
+        "[package]\nname = \"parity_pkg\"\nversion = \"0.1.0\"\n",
+        &[("src/main.ls", "fn main() {}\n")],
+    );
+    for (index, name) in ["Foo", "my-app", "match", "std", "_"]
+        .into_iter()
+        .enumerate()
+    {
+        fs::write(
+            package.join("lsaca.toml"),
+            format!("[package]\nname = \"{}\"\nversion = \"0.1.0\"\n", name),
+        )
+        .expect("could not write the manifest");
+        let compiler = lsaca()
+            .arg("check")
+            .current_dir(&package)
+            .output()
+            .expect("could not run lsaca");
+        assert_eq!(
+            compiler.status.code(),
+            Some(1),
+            "the compiler accepted the package name {:?}",
+            name
+        );
+        let compiler_stderr = String::from_utf8_lossy(&compiler.stderr);
+        let compiler_message = message_after(&compiler_stderr, "error[E0001]: ");
+
+        let destination = dir.join(format!("new-{}", index));
+        let cli = lsaca()
+            .arg("new")
+            .arg("--name")
+            .arg(name)
+            .arg(&destination)
+            .output()
+            .expect("could not run lsaca");
+        assert_eq!(
+            cli.status.code(),
+            Some(2),
+            "'lsaca new --name {}' was accepted: {:?}",
+            name,
+            String::from_utf8_lossy(&cli.stderr)
+        );
+        let cli_stderr = String::from_utf8_lossy(&cli.stderr);
+        let cli_message = message_after(&cli_stderr, "lsaca: ");
+        assert_eq!(
+            cli_message, compiler_message,
+            "the CLI and compiler disagree about the package name {:?}",
+            name
+        );
+        assert!(
+            !destination.exists(),
+            "a rejected name must not create {}",
+            destination.display()
+        );
+    }
+}
+
+#[test]
 fn name_option_requires_a_value_and_is_documented() {
     for command in ["new", "init"] {
         let output = lsaca()
@@ -2040,6 +2109,137 @@ fn test_reports_failures_and_supports_list_and_filter() {
         !stdout.contains("running"),
         "--list must not compile or run tests: {:?}",
         stdout
+    );
+}
+
+#[test]
+fn test_skip_and_exact_narrow_the_selection() {
+    fn list(package: &Path, args: &[&str]) -> String {
+        let mut command = lsaca();
+        command.arg("test").arg("--list");
+        for arg in args {
+            command.arg(arg);
+        }
+        let output = command
+            .current_dir(package)
+            .output()
+            .expect("could not run lsaca");
+        assert!(
+            output.status.success(),
+            "'lsaca test --list {:?}' failed: {:?}",
+            args,
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    }
+
+    let dir = unique_dir("test-skip-exact");
+    let package = dir.join("selection_pkg");
+    create_package(
+        &package,
+        "[package]\nname = \"selection_pkg\"\nversion = \"0.1.0\"\n",
+        &[
+            ("src/lib.ls", "pub fn one() -> i64 {\n    1\n}\n"),
+            ("tests/alpha.ls", "fn main() {}\n"),
+            ("tests/alpha_extra.ls", "fn main() {}\n"),
+            ("tests/beta.ls", "fn main() {}\n"),
+        ],
+    );
+
+    let filtered = list(&package, &["--filter", "alpha"]);
+    assert!(
+        filtered.contains("test_alpha: test") && filtered.contains("test_alpha_extra: test"),
+        "--filter did not select both alpha tests: {:?}",
+        filtered
+    );
+    assert!(
+        !filtered.contains("test_beta: test"),
+        "--filter selected a non-matching test: {:?}",
+        filtered
+    );
+
+    let exact = list(&package, &["--filter", "alpha", "--exact"]);
+    assert!(
+        exact.contains("test_alpha: test"),
+        "--exact dropped the exact match: {:?}",
+        exact
+    );
+    assert!(
+        !exact.contains("test_alpha_extra: test"),
+        "--exact kept a substring match: {:?}",
+        exact
+    );
+
+    let skipped = list(&package, &["--filter", "alpha", "--skip", "extra"]);
+    assert!(
+        skipped.contains("test_alpha: test"),
+        "--skip dropped a test it should keep: {:?}",
+        skipped
+    );
+    assert!(
+        !skipped.contains("test_alpha_extra: test"),
+        "--skip kept the excluded test: {:?}",
+        skipped
+    );
+
+    let repeated = list(&package, &["--skip=alpha", "--skip", "beta"]);
+    assert!(
+        repeated.trim().is_empty(),
+        "repeated --skip did not exclude every test: {:?}",
+        repeated
+    );
+
+    let run = lsaca()
+        .args(["test", "--filter", "alpha", "--skip", "extra"])
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    let stdout = String::from_utf8_lossy(&run.stdout);
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "the selected test should pass: stdout={:?} stderr={:?}",
+        stdout,
+        stderr
+    );
+    assert!(
+        stdout.contains("running 1 test"),
+        "the skip count is wrong: {:?}",
+        stdout
+    );
+    assert!(
+        stdout.contains("test test_alpha ... ok"),
+        "the selected test did not run: {:?}",
+        stdout
+    );
+    assert!(
+        stdout.contains("0 failed; 0 ignored; 2 filtered out"),
+        "the filtered-out count is wrong: {:?}",
+        stdout
+    );
+
+    let missing = lsaca()
+        .args(["test", "--skip"])
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(missing.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&missing.stderr).contains("missing value after '--skip'"),
+        "unexpected missing-value error: {:?}",
+        String::from_utf8_lossy(&missing.stderr)
+    );
+
+    let help = lsaca()
+        .args(["help", "test"])
+        .output()
+        .expect("could not run lsaca");
+    let help = String::from_utf8_lossy(&help.stdout);
+    assert!(
+        help.contains("--skip <SUBSTRING>") && help.contains("--exact"),
+        "'lsaca help test' does not document the new options: {:?}",
+        help
     );
 }
 

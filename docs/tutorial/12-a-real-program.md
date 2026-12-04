@@ -184,7 +184,7 @@ they pay for themselves.
 | Build output | target/debug or target/release | current directory, or -o DIR | **Tooling.** No workspace layout to navigate. |
 | Optimization flag | cargo run --release | lsaca run -r | **Tooling.** Same meaning, shorter spelling. |
 | Check only | cargo check | lsaca check | **Same.** |
-| Tests | `cargo test`; `cargo test --no-run` | `lsaca test`; `lsaca test --no-run` | **Different model.** Tests are ordinary programs under `tests/` with `fn main`; there are no `#[test]` attributes, and tests see only public items. `--no-run` compiles and builds without executing. |
+| Tests | `cargo test`; `cargo test --no-run` | `lsaca test`; `lsaca test --no-run` | **Different model.** Tests are ordinary programs under `tests/` with `fn main`; there are no `#[test]` attributes, and tests see only public items. `--filter`, `--exact` and `--skip` select tests; `--no-run` compiles and builds without executing. |
 | Dependencies | crates.io, Cargo.lock, workspaces | path dependencies in lsaca.toml; no registry | **Not implemented yet.** Deliberately out of scope for 2.x. |
 | Documentation | cargo doc | lsaca doc, or lsaca doc --print | **Tooling.** Opens the published Markdown documentation; docs are the repository's source of truth, not generated from items. |
 | Diagnostics | rustc codes; cargo error formatting | lsaca error codes; same E-codes where the rule matches | **Same.** Many codes match Rust (E0382, E0498, E0499, E0502); some differ where the model differs. |

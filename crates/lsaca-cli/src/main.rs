@@ -444,6 +444,8 @@ struct TestOptions {
     verbose: bool,
     keep: bool,
     filter: Option<String>,
+    skip: Vec<String>,
+    exact: bool,
     list: bool,
     no_run: bool,
 }
@@ -454,6 +456,8 @@ fn parse_test_options(args: &[String]) -> Result<TestOptions, Cli> {
         verbose: false,
         keep: false,
         filter: None,
+        skip: Vec::new(),
+        exact: false,
         list: false,
         no_run: false,
     };
@@ -465,12 +469,18 @@ fn parse_test_options(args: &[String]) -> Result<TestOptions, Cli> {
             index += 1;
             continue;
         }
+        if let Some(value) = arg.strip_prefix("--skip=") {
+            options.skip.push(value.to_string());
+            index += 1;
+            continue;
+        }
         match arg.as_str() {
             "--release" | "-r" => options.release = true,
             "--verbose" | "-v" => options.verbose = true,
             "--keep" => options.keep = true,
             "--list" => options.list = true,
             "--no-run" => options.no_run = true,
+            "--exact" => options.exact = true,
             "--help" | "-h" => return Err(Cli::Help(Some("test"))),
             "--filter" => {
                 index += 1;
@@ -478,6 +488,13 @@ fn parse_test_options(args: &[String]) -> Result<TestOptions, Cli> {
                     return Err(Cli::Usage(String::from("missing value after '--filter'")));
                 };
                 options.filter = Some(value.clone());
+            }
+            "--skip" => {
+                index += 1;
+                let Some(value) = args.get(index) else {
+                    return Err(Cli::Usage(String::from("missing value after '--skip'")));
+                };
+                options.skip.push(value.clone());
             }
             other if other.starts_with('-') && other != "-" => {
                 return Err(Cli::Usage(format!(
@@ -520,9 +537,21 @@ fn command_test(args: &[String]) -> CliResult {
     collect_test_files(&tests_dir, &mut tests)?;
     tests.sort();
     let discovered = tests.len();
-    if let Some(filter) = &options.filter {
-        tests.retain(|path| test_stem(path).contains(filter.as_str()));
-    }
+    let filter = options.filter.as_deref();
+    tests.retain(|path| {
+        let stem = test_stem(path);
+        let selected = match filter {
+            Some(filter) => {
+                if options.exact {
+                    stem == filter
+                } else {
+                    stem.contains(filter)
+                }
+            }
+            None => true,
+        };
+        selected && !options.skip.iter().any(|skip| stem.contains(skip.as_str()))
+    });
     let filtered = discovered - tests.len();
     if options.list {
         for path in &tests {
@@ -1626,8 +1655,9 @@ dependencies declared in [dependencies] with a path are compiled together.
 the current directory. A test is an ordinary program with fn main(); it exits
 successfully when main returns normally, and fails when it panics or exits
 with a non-zero status. Test programs may import the package and its
-dependencies. With --no-run, every selected test is compiled and built but not
-executed.
+dependencies. --filter narrows by substring, --exact makes it match the whole
+file stem, --skip drops matching tests, and --no-run compiles and builds every
+selected test without executing it.
 
 'lsaca new' and 'lsaca init' derive the package name from the directory name;
 --name NAME sets it explicitly instead and must be a valid package name.
@@ -1761,6 +1791,9 @@ package and its dependencies.
 
 OPTIONS:
         --filter <SUBSTRING>     only include tests whose file stem contains it
+        --exact                  match --filter against the whole file stem
+        --skip <SUBSTRING>       exclude tests whose file stem contains it
+                                 (may be given more than once)
         --list                   list matching tests without compiling or running
         --no-run                 compile and build tests without running them
     -r, --release                build tests with optimizations

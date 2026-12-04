@@ -100,7 +100,7 @@ chapter gives the detail.
 | cargo check | lsaca check | **Same** | Type-check only, no executable. |
 | cargo check --all-targets | lsaca check --all-targets | **Tooling** | Type-checks the package root and every top-level tests/*.ls program without building; there are no separate lib/bin/example/bench targets to select. |
 | cargo clean | lsaca clean | **Tooling** | Removes only sixteen-hex build-cache entries, not a target/ tree and not the runtime object cache. |
-| cargo test | lsaca test [--filter NAME] [--list] | **Different model** | Each top-level tests/*.ls file is an ordinary program with fn main, compiled as its own binary. There are no #[test] attributes; tests see only public items. |
+| cargo test | lsaca test [--filter NAME] [--exact] [--skip NAME] [--list] | **Different model** | Each top-level tests/*.ls file is an ordinary program with fn main, compiled as its own binary. There are no #[test] attributes; tests see only public items. --filter/--exact and --skip select tests, as in Cargo. |
 | cargo test --no-run | lsaca test --no-run | **Tooling** | Compiles and builds every selected test without executing it; the output says compiled instead of passed. |
 | cargo doc | lsaca doc [--print] | **Tooling** | Opens the published Markdown tutorial and reference; no API pages are generated from items. --print prints the URL without opening a browser. |
 | cargo fmt | lsaca fmt | **Same** | Formats a file or a package source tree. |
@@ -138,7 +138,8 @@ five-second check, not a redesign:
 11. **Do not look for #[test] attributes or unit-test modules.** Add a
     program under tests/ and run lsaca test. A test is an ordinary binary and
     sees the package through its public API only. Use lsaca test --no-run to
-    compile it without running.
+    compile it without running, and --filter, --exact or --skip to narrow the
+    selection.
 
 ## Where the model is going
 

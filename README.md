@@ -302,7 +302,7 @@ published as a static documentation site, plus
 - **Tested end to end**: 1,036 compiler unit tests, 22 end-to-end test
   functions that compile and run more than 150 programs (single files, the real
   programs under `examples/programs/` checked byte for byte, module trees and
-  packages), 121 robustness tests, 53 CLI tests, a 10,357-check C runtime
+  packages), 121 robustness tests, 55 CLI tests, a 10,357-check C runtime
   suite and a 121-check runtime smoke script; CI runs the test matrix on Linux,
   macOS and Windows, plus AddressSanitizer and UndefinedBehaviorSanitizer jobs.
 
@@ -354,7 +354,7 @@ lsaca run [FILE.ls] [-- <program args...>]   compile, build (cached) and run
 lsaca build [FILE.ls] [-o <dir>]             build a native executable
 lsaca emit-c [FILE.ls] [-o <dir>]            write the generated C project only
 lsaca check [FILE.ls] [--all-targets]        type-check and report diagnostics
-lsaca test [--filter <text>] [--list] [--no-run] run or compile the package's tests
+lsaca test [--filter <text>] [--skip <text>] [--exact] [--list] [--no-run] run or compile the package's tests
 lsaca fmt <FILE.ls> [--check] [--stdout]     rewrite a file with canonical indentation
 lsaca new [--lib] [--name <NAME>] <DIR>      create a package (binary by default)
 lsaca init [--lib] [--name <NAME>] [DIR]     set up a package in an existing directory
@@ -392,8 +392,10 @@ which is useful over SSH or in scripts.
 an ordinary program with `fn main`, compiled as its own binary against the
 package and its dependencies; it passes when it exits with status `0` and fails
 on a panic, a non-zero status or a compile/build error. `--filter <SUBSTRING>`
-selects tests by file stem, `--list` prints the selection without compiling,
-and `--no-run` compiles and builds every selected test without running it, so
+selects tests whose file stem contains the text; `--exact` requires the whole
+stem to match the filter. `--skip <SUBSTRING>` excludes matching tests and may
+be repeated. `--list` prints the final selection without compiling, and
+`--no-run` compiles and builds every selected test without running it, so
 the command still exits `0` when a test that would fail at runtime compiles and
 builds; only a compile or build error makes it fail. `-r`, `-v` and `--keep`
 work as they do for `lsaca build`. Tests are
@@ -1037,7 +1039,7 @@ comparison for compiler changes.
 ## Testing
 
 ```sh
-cargo test --workspace   # 1,036 unit + 22 end-to-end + 121 robustness + 53 CLI tests
+cargo test --workspace   # 1,036 unit + 22 end-to-end + 121 robustness + 55 CLI tests
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps

@@ -435,10 +435,12 @@ The test file name defines the test name: `tests/math.ls` becomes
 Only files directly under `tests/` are discovered, in sorted
 order; subdirectories are ignored. Each test runs in its own process, so a
 panic stops only that test. `--filter <SUBSTRING>` selects tests whose file stem
-contains the substring, `--list` prints the selected names without compiling
-them, and `--no-run` compiles and builds the selected tests without running
-them. `-r`/`--release`, `-v`/`--verbose` and `--keep` have the same meaning as
-for `lsaca build`.
+contains the substring and `--exact` requires the whole stem to match it;
+`--skip <SUBSTRING>` excludes matching tests and may be repeated. Tests removed
+by either option are counted as filtered out. `--list` prints the final
+selection without compiling it, and `--no-run` compiles and builds the selected
+tests without running them. `-r`/`--release`, `-v`/`--verbose` and `--keep` have
+the same meaning as for `lsaca build`.
 
 A library package can be tested: the test binary imports the library by its
 package name. A binary package can be tested too; its `src/main.ls` items are

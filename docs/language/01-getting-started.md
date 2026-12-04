@@ -371,7 +371,7 @@ package.
 | `lsaca build [FILE.ls]` | Compile and build a native executable in the output directory (default: next to the source). |
 | `lsaca emit-c [FILE.ls]` | Write the generated C project only; do not compile or link it. |
 | `lsaca check [FILE.ls] [--all-targets]` | Run the front end only: module loading, lexing, parsing, name resolution and type checking. Fast; useful in editors and CI. With `--all-targets`, check the package root and every top-level `tests/*.ls` program without building. |
-| `lsaca test [OPTIONS]` | Run every top-level `tests/*.ls` program of the nearest package; `--no-run` compiles and builds them without running. Each test is an ordinary program with `fn main`; see [Running tests](#running-tests). |
+| `lsaca test [OPTIONS]` | Run every top-level `tests/*.ls` program of the nearest package; `--filter`, `--exact` and `--skip` select tests, and `--no-run` compiles and builds them without running. Each test is an ordinary program with `fn main`; see [Running tests](#running-tests). |
 | `lsaca fmt [PATH] [--check] [--stdout]` | Rewrite one source file with canonical indentation and whitespace, or format every `.ls` module of a package when `PATH` is a directory (or omitted inside a package). `--check` reports files that would change; `--stdout` prints one file. See [Formatting source files](#formatting-source-files). |
 | `lsaca new [--lib] [--name NAME] <DIR>` | Create a package in `DIR`: an `lsaca.toml` manifest plus a hello-world `src/main.ls` (binary) or a `pub fn add` starter `src/lib.ls` (`--lib`). `DIR` must not exist yet or must be empty. The package name defaults to the directory name made into an identifier; `--name` sets it explicitly. |
 | `lsaca init [--lib] [--name NAME] [DIR]` | Set up a package in an existing directory (default: the current directory). It writes the same manifest and source as `new`, and refuses to overwrite an existing `lsaca.toml`, `src/main.ls` or `src/lib.ls`. |
@@ -391,7 +391,9 @@ Options:
 | `-v`, `--verbose` | Print the commands executed by the build (the C compiler invocations, or CMake when `--cmake` is used). |
 | `--keep` | Print the temporary build-tree location instead of deleting it. |
 | `--cmake` | Build through the generated CMake project instead of the built-in direct C compiler backend. Requires CMake 3.16+ and a generator (Ninja or MinGW Makefiles). |
-| `--filter <SUBSTRING>` | (test) Only include tests whose file stem contains `SUBSTRING`. |
+| `--filter <SUBSTRING>` | (test) Only include tests whose file stem contains `SUBSTRING`. With `--exact`, the whole stem must match. |
+| `--exact` | (test) Make `--filter` match the whole file stem instead of a substring; no effect without `--filter`. |
+| `--skip <SUBSTRING>` | (test) Exclude tests whose file stem contains `SUBSTRING`; may be repeated. |
 | `--list` | (test) List the matching tests without compiling or running them. |
 | `--no-run` | (test) Compile and build every selected test without running it; report each as `compiled`. |
 | `--all-targets` | (check) Type-check the package root and every top-level `tests/*.ls` program. Requires a package, not a `FILE.ls`. |
@@ -441,8 +443,9 @@ dependencies declared in [dependencies] with a path are compiled together.
 the current directory. A test is an ordinary program with fn main(); it exits
 successfully when main returns normally, and fails when it panics or exits
 with a non-zero status. Test programs may import the package and its
-dependencies. With --no-run, every selected test is compiled and built but not
-executed.
+dependencies. --filter narrows by substring, --exact makes it match the whole
+file stem, --skip drops matching tests, and --no-run compiles and builds every
+selected test without executing it.
 
 'lsaca new' and 'lsaca init' derive the package name from the directory name;
 --name NAME sets it explicitly instead and must be a valid package name.
@@ -581,9 +584,12 @@ there is no package.
 Only files directly under `tests/` are discovered; subdirectories are ignored.
 The test's name is `test_` plus the file stem, with characters outside ASCII
 letters, digits and `_` replaced by `_`; each test runs in its own process.
-`--filter <SUBSTRING>` selects tests whose file stem contains the substring,
-`--list` prints the selected names without compiling them, `--no-run` compiles
-and builds the selected tests without running them, and `-r`/`--release`,
+`--filter <SUBSTRING>` selects tests whose file stem contains the substring and
+`--exact` requires the whole stem to match it. `--skip <SUBSTRING>` excludes
+matching tests and may be repeated. Tests removed by either option are counted
+as filtered out, even when both match the same test. `--list` prints the final
+selection without compiling it, `--no-run` compiles and builds the selected
+tests without running them, and `-r`/`--release`,
 `-v`/`--verbose` and `--keep` have the same meaning as for `lsaca build`.
 
 ### Formatting source files
