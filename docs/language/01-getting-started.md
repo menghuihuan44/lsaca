@@ -377,7 +377,7 @@ package.
 | `lsaca init [--lib] [--name NAME] [DIR]` | Set up a package in an existing directory (default: the current directory). It writes the same manifest and source as `new`, and refuses to overwrite an existing `lsaca.toml`, `src/main.ls` or `src/lib.ls`. |
 | `lsaca add <NAME> --path <DIR>` | Add a path dependency to the nearest `lsaca.toml`. `NAME` must match the dependency package's own name, because imports use that name; `DIR` must be an existing library package containing `lsaca.toml` and `src/lib.ls`. The path is stored relative to the manifest, comments are preserved, and an existing name is accepted only when it points at the same directory. |
 | `lsaca remove <NAME>` | Remove the named path dependency from the nearest `lsaca.toml`. Only that declaration line is deleted; comments, blank lines and other entries stay. |
-| `lsaca tree` | Print the resolved package dependency tree of the nearest package: name, version and directory relative to the root package for every package in the graph. Nothing is built or changed. |
+| `lsaca tree [--depth N]` | Print the resolved package dependency tree of the nearest package: name, version and directory relative to the root package for every package in the graph. `--depth N` stops after N levels below the root (`0` prints only the root); nothing is built or changed. |
 | `lsaca clean [-v]` | Remove the compiler build cache for this machine. Only sixteen-digit hexadecimal cache entries are removed; unrelated files are left alone, and the runtime object cache is not touched. |
 | `lsaca version` | Print the compiler version. |
 | `lsaca help [COMMAND]` | Print the help overview, or a focused page for one command. `lsaca <COMMAND> --help` prints the same page. |
@@ -392,6 +392,7 @@ Options:
 | `--lib` | (new, init) Create a library package with `src/lib.ls` instead of a binary package with `src/main.ls`. |
 | `--name NAME` | (new, init) Set the package name explicitly. The name is validated, not rewritten; it must use lowercase ASCII letters, digits and `_`, and cannot be a keyword or `std`. |
 | `--path DIR` | (add) Directory of the dependency package; it must already exist and contain `lsaca.toml` and `src/lib.ls`. |
+| `--depth N` | (tree) Stop after N levels of dependencies below the root package; `0` prints only the root. The default is unlimited. |
 | `-v`, `--verbose` | Print the commands executed by the build (the C compiler invocations, or CMake when `--cmake` is used). |
 | `--keep` | Print the temporary build-tree location instead of deleting it. |
 | `--cmake` | Build through the generated CMake project instead of the built-in direct C compiler backend. Requires CMake 3.16+ and a generator (Ninja or MinGW Makefiles). |
@@ -428,7 +429,10 @@ form to add.
 line shows the package name, its version and its directory relative to the root
 package; dependencies appear in manifest declaration order, and a package
 reached through several paths is expanded once and marked `(*)` afterwards. It
-reads the manifests only and does not build or modify anything.
+reads the manifests only and does not build or modify anything. `--depth N`
+stops after N levels below the root package: `--depth 0` prints only the root,
+`--depth 1` prints its direct dependencies, and the default is unlimited. A
+missing, non-numeric or repeated depth exits with code `2`.
 
 The complete help text of version 2.5.0:
 

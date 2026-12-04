@@ -590,7 +590,7 @@ is much smaller.
 | Clean build cache | `cargo clean` | `lsaca clean` |
 | Add a dependency | `cargo add NAME` or edit `Cargo.toml` | `lsaca add NAME --path DIR`, or edit `lsaca.toml` |
 | Remove a dependency | `cargo remove NAME` | `lsaca remove NAME` |
-| Print the dependency tree | `cargo tree` | `lsaca tree` |
+| Print the dependency tree | `cargo tree [--depth N]` | `lsaca tree [--depth N]` |
 | Registry | crates.io | None |
 | Git dependencies | Yes | No; path dependencies only |
 | Lockfile | `Cargo.lock` | None |
@@ -644,7 +644,7 @@ build error, `2` usage error, `101` a panic in the compiled program. Cargo uses
 | Visibility | `pub`, `pub(crate)`, `pub(super)`, `pub(in path)` | The same four forms | **Same.** Struct fields have independent visibility in both languages. |
 | Package manifest | `Cargo.toml` plus `Cargo.lock` | `lsaca.toml`; no lockfile | **Tooling.** One strict manifest with `[package]` and path `[dependencies]`. |
 | Add or remove a path dependency | `cargo add` / `cargo remove`, with registries, versions and git support | `lsaca add NAME --path DIR` / `lsaca remove NAME`, path only | **Tooling.** The commands edit the manifest only; only path dependencies exist, with no registry, version solver, rename syntax or git source. NAME must equal the dependency package name. |
-| Dependency tree | `cargo tree` prints the resolved graph with features and target filters | `lsaca tree` prints name, version and relative path for every package | **Tooling.** It reads manifests only and has no registry, feature or target selection to show; a shared dependency is expanded once and marked `(*)` afterwards. |
+| Dependency tree | `cargo tree` prints the resolved graph with features and target filters; `--depth N` limits its depth | `lsaca tree [--depth N]` prints name, version and relative path for every package | **Tooling.** It reads manifests only and has no registry, feature or target selection to show; a shared dependency is expanded once and marked `(*)` afterwards. `--depth 0` prints only the root and the default is unlimited. |
 | Registry and git dependencies | crates.io, git, version requirements | Path dependencies only | **Not implemented yet.** There is no network client and no version solver. |
 | Workspaces | `[workspace]` and `--workspace` | None | **Not implemented yet.** Use path dependencies between separate packages. |
 | Create a package | `cargo new`, `cargo new --lib`, `cargo init` | `lsaca new`, `lsaca new --lib`, `lsaca init` | **Tooling.** `--lib` selects the library layout; `--name` overrides the directory-derived name, with stricter validation than Cargo. |

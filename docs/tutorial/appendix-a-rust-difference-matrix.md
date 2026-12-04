@@ -108,7 +108,7 @@ chapter gives the detail.
 | cargo help | lsaca help [COMMAND] | **Tooling** | Focused help pages are part of the single binary; the command also accepts --help. |
 | `cargo add NAME` | `lsaca add NAME --path DIR` | **Tooling** | Records a path dependency in the nearest `lsaca.toml`. There is no registry, version requirement, git source or rename syntax; `NAME` must equal the dependency package name, and `DIR` must be a library package with `src/lib.ls`. Comments and other entries are preserved. |
 | `cargo remove NAME` | `lsaca remove NAME` | **Tooling** | Deletes the dependency declaration line and leaves the (possibly empty) `[dependencies]` table in place. Removing an undeclared name is an error. |
-| `cargo tree` | `lsaca tree` | **Tooling** | Prints the resolved path-dependency tree with each package's name, version and directory relative to the root. A shared dependency is expanded once and marked `(*)` on later appearances; the command never builds or changes anything. |
+| `cargo tree`, `cargo tree --depth N` | `lsaca tree [--depth N]` | **Tooling** | Prints the resolved path-dependency tree with each package's name, version and directory relative to the root. A shared dependency is expanded once and marked `(*)` on later appearances; `--depth N` stops N levels below the root (`0` prints only the root), and the command never builds or changes anything. |
 | crates.io and Cargo.lock | No registry or lockfile | **Not implemented yet** | Out of scope for 2.x; path dependencies cover the intended use. |
 | rustup toolchains | One installed lsaca binary | **Tooling** | No toolchain manager. |
 | rustc --edition | Edition 2024 manifest field | **Tooling** | The edition is part of the package manifest. |

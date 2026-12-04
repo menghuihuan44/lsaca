@@ -119,6 +119,106 @@ version = "0.1.0"
 }
 
 #[test]
+fn tree_depth_limits_expansion() {
+    let dir = unique_dir("tree-depth");
+    let app = dir.join("app");
+    create_package(
+        &app,
+        r#"[package]
+name = "app"
+version = "0.1.0"
+
+[dependencies]
+dep = { path = "../dep" }
+"#,
+        &[("src/main.ls", "fn main() {}\n")],
+    );
+    create_package(
+        &dir.join("dep"),
+        r#"[package]
+name = "dep"
+version = "0.1.0"
+
+[dependencies]
+leaf = { path = "../leaf" }
+"#,
+        &[("src/lib.ls", "")],
+    );
+    create_package(
+        &dir.join("leaf"),
+        r#"[package]
+name = "leaf"
+version = "0.1.0"
+"#,
+        &[("src/lib.ls", "")],
+    );
+
+    let output = lsaca()
+        .args(["tree", "--depth", "0"])
+        .current_dir(&app)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "app v0.1.0 (.)\n");
+
+    let output = lsaca()
+        .args(["tree", "--depth", "1"])
+        .current_dir(&app)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "app v0.1.0 (.)\n\\-- dep v0.1.0 (../dep)\n"
+    );
+
+    let output = lsaca()
+        .args(["tree", "--depth=2"])
+        .current_dir(&app)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "app v0.1.0 (.)\n\\-- dep v0.1.0 (../dep)\n    \\-- leaf v0.1.0 (../leaf)\n"
+    );
+}
+
+#[test]
+fn tree_rejects_invalid_depth() {
+    let dir = unique_dir("tree-depth-errors");
+    let app = dir.join("app");
+    create_package(
+        &app,
+        r#"[package]
+name = "app"
+version = "0.1.0"
+"#,
+        &[("src/main.ls", "fn main() {}\n")],
+    );
+
+    for args in [
+        vec!["tree", "--depth"],
+        vec!["tree", "--depth", "x"],
+        vec!["tree", "--depth", "-1"],
+        vec!["tree", "--depth", "1", "--depth", "2"],
+    ] {
+        let output = lsaca()
+            .args(&args)
+            .current_dir(&app)
+            .output()
+            .expect("could not run lsaca");
+        assert_eq!(output.status.code(), Some(2), "args: {:?}", args);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("--depth"),
+            "depth error is missing the option name: {:?}",
+            stderr
+        );
+    }
+}
+
+#[test]
 fn tree_reports_usage_and_resolution_errors() {
     let dir = unique_dir("tree-errors");
     let app = dir.join("app");
@@ -163,7 +263,7 @@ missing = { path = "../missing" }
     assert_eq!(output.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains("'lsaca tree' takes no arguments"),
+        stderr.contains("'lsaca tree' takes only '--depth <N>'"),
         "unexpected argument error: {:?}",
         stderr
     );

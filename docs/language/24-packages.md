@@ -405,7 +405,9 @@ problem.
 ## Inspecting the dependency tree
 
 `lsaca tree` prints the resolved graph of the nearest package without building
-or changing anything:
+or changing anything. `--depth N` limits the output to N levels below the root,
+so `--depth 0` prints only the root package and `--depth 1` prints its direct
+dependencies. Omit the option for the whole tree:
 
 ```console
 $ lsaca tree
@@ -423,7 +425,8 @@ is reachable through several dependencies is expanded in full once and marked
 subtree. The command reads manifests only: there is no registry, version solver
 or feature selection to display, and it never builds or modifies a package. It
 exits with `1` when a manifest cannot be read or resolved and with `2` when no
-package is found or an argument is passed.
+package is found or the arguments are invalid (an unknown option, a missing
+depth value, a non-numeric depth, or the same option twice).
 
 ## Tests
 
@@ -679,8 +682,8 @@ package's root module. A library package contributes no entry point.
   comments and other entries. `NAME` must equal the dependency package's name,
   and `DIR` must be a library package with `src/lib.ls`.
 - `lsaca tree` prints that resolved graph, expanding a shared dependency once
-  and marking later appearances with `(*)`; it never builds or modifies a
-  package.
+  and marking later appearances with `(*)`; `--depth N` stops N levels below
+  the root, and it never builds or modifies a package.
 - The whole graph becomes one monomorphized program and one C project.
 
 ## What next

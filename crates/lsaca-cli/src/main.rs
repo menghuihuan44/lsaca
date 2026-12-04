@@ -1459,17 +1459,7 @@ fn command_remove(args: &[String]) -> CliResult {
 
 /// Print the resolved package dependency tree.
 fn command_tree(args: &[String]) -> CliResult {
-    if let Some(arg) = args.first() {
-        match arg.as_str() {
-            "--help" | "-h" => return Err(Cli::Help(Some("tree"))),
-            other => {
-                return Err(Cli::Usage(format!(
-                    "unexpected argument '{}': 'lsaca tree' takes no arguments",
-                    other
-                )));
-            }
-        }
-    }
+    let depth = parse_tree_depth(args)?;
     let manifest_path = dependency_manifest("tree")?;
     let mut sources = SourceMap::new();
     let mut diagnostics = Diagnostics::new();
@@ -1484,9 +1474,56 @@ fn command_tree(args: &[String]) -> CliResult {
     let mut output = format!("{} v{} (.)\n", root.name, root.version);
     let mut expanded = HashSet::new();
     expanded.insert(graph.root);
-    append_tree_children(&graph, graph.root, "", &mut expanded, &mut output);
+    if depth != Some(0) {
+        append_tree_children(&graph, graph.root, "", depth, &mut expanded, &mut output);
+    }
     print!("{}", output);
     Ok(0)
+}
+
+/// Parse the arguments of `lsaca tree`.
+///
+/// The only option is `--depth <N>`, written separately or as `--depth=N`.
+/// It limits how many dependency levels below the root are printed.
+fn parse_tree_depth(args: &[String]) -> Result<Option<usize>, Cli> {
+    let mut depth = None;
+    let mut index = 0;
+    while index < args.len() {
+        let argument = &args[index];
+        if argument == "--help" || argument == "-h" {
+            return Err(Cli::Help(Some("tree")));
+        }
+        let value = if argument == "--depth" {
+            let Some(value) = args.get(index + 1) else {
+                return Err(Cli::Usage(String::from("'--depth' needs a value")));
+            };
+            index += 2;
+            value
+        } else if let Some(value) = argument.strip_prefix("--depth=") {
+            index += 1;
+            value
+        } else {
+            return Err(Cli::Usage(format!(
+                "unexpected argument '{}': 'lsaca tree' takes only '--depth <N>'",
+                argument
+            )));
+        };
+        if depth.is_some() {
+            return Err(Cli::Usage(String::from("'--depth' may only be given once")));
+        }
+        depth = Some(parse_tree_depth_value(value)?);
+    }
+    Ok(depth)
+}
+
+/// Parse a non-negative depth for `lsaca tree --depth`.
+fn parse_tree_depth_value(value: &str) -> Result<usize, Cli> {
+    value.parse().map_err(|_| {
+        Cli::Usage(format!(
+            "invalid value '{}' for '--depth': expected a non-negative integer",
+            value
+        ))
+    })
 }
 
 /// Append one package's dependencies to a dependency tree.
@@ -1494,11 +1531,13 @@ fn command_tree(args: &[String]) -> CliResult {
 /// `expanded` holds packages whose children were already printed. A package
 /// reachable by several paths is printed in full once and marked with (*) on
 /// later appearances, so shared dependencies do not repeat their whole
-/// subtree.
+/// subtree. `depth` is the number of levels still allowed below the current
+/// package; `None` means unlimited.
 fn append_tree_children(
     graph: &package::PackageGraph,
     index: usize,
     prefix: &str,
+    depth: Option<usize>,
     expanded: &mut HashSet<usize>,
     output: &mut String,
 ) {
@@ -1516,7 +1555,16 @@ fn append_tree_children(
         ));
         if !repeated {
             let next_prefix = format!("{}{}", prefix, if last { "    " } else { "|   " });
-            append_tree_children(graph, child, &next_prefix, expanded, output);
+            if depth.is_none_or(|remaining| remaining > 1) {
+                append_tree_children(
+                    graph,
+                    child,
+                    &next_prefix,
+                    depth.map(|remaining| remaining - 1),
+                    expanded,
+                    output,
+                );
+            }
         }
     }
 }
@@ -2608,7 +2656,7 @@ EXIT CODES:
             r#"lsaca tree - print the package dependency tree
 
 USAGE:
-    lsaca tree
+    lsaca tree [--depth <N>]
 
 Finds the nearest lsaca.toml walking up from the current directory, resolves
 every path dependency, and prints the tree rooted at that package. Each line
@@ -2622,6 +2670,7 @@ version solver or feature selection for this command to show, and it never
 builds or modifies anything.
 
 OPTIONS:
+    --depth <N>                  stop after N levels below the root (0 = root only)
     -h, --help                   print this help
 
 EXIT CODES:
