@@ -184,7 +184,7 @@ they pay for themselves.
 | Build output | target/debug or target/release | current directory, or -o DIR | **Tooling.** No workspace layout to navigate. |
 | Optimization flag | cargo run --release | lsaca run -r | **Tooling.** Same meaning, shorter spelling. |
 | Check only | cargo check | lsaca check | **Same.** |
-| Tests | `cargo test` | `lsaca test` | **Different model.** Tests are ordinary programs under `tests/` with `fn main`; there are no `#[test]` attributes, and tests see only public items. |
+| Tests | `cargo test`; `cargo test --no-run` | `lsaca test`; `lsaca test --no-run` | **Different model.** Tests are ordinary programs under `tests/` with `fn main`; there are no `#[test]` attributes, and tests see only public items. `--no-run` compiles and builds without executing. |
 | Dependencies | crates.io, Cargo.lock, workspaces | path dependencies in lsaca.toml; no registry | **Not implemented yet.** Deliberately out of scope for 2.x. |
 | Documentation | cargo doc | lsaca doc, or lsaca doc --print | **Tooling.** Opens the published Markdown documentation; docs are the repository's source of truth, not generated from items. |
 | Diagnostics | rustc codes; cargo error formatting | lsaca error codes; same E-codes where the rule matches | **Same.** Many codes match Rust (E0382, E0498, E0499, E0502); some differ where the model differs. |
@@ -197,9 +197,10 @@ they pay for themselves.
 * References cannot go in a Vec yet, so clone keys before sorting them.
 * The workflow is lsaca check, lsaca build [-r], lsaca run and lsaca test; exit
   codes are 0 success, 1 failure, 2 usage, 101 panic.
-* `lsaca test` compiles and runs top-level `tests/*.ls` programs; `lsaca doc`
-  opens the published documentation, and there is no registry in 2.5. Those are
-  tooling gaps, not language gaps.
+* `lsaca test` compiles and runs top-level `tests/*.ls` programs; with
+  `--no-run` it compiles and builds them without running. `lsaca doc` opens the
+  published documentation, and there is no registry in 2.5. Those are tooling
+  gaps, not language gaps.
 
 ## Exercises
 

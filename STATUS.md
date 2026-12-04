@@ -81,8 +81,8 @@ A row may mix states; the state column records the weakest applicable one.
 ## Test baseline at 2.5.0
 
 * 1,036 library unit tests, 22 end-to-end tests, 2 module audits, 121 robustness
-  tests, 1 v2.3 feature test, 1 v2.4 feature test, 1 v2.5 feature test and 42 CLI
-  tests, 1,226 in the workspace;
+  tests, 1 v2.3 feature test, 1 v2.4 feature test, 1 v2.5 feature test and 44 CLI
+  tests, 1,228 in the workspace;
 * the C runtime smoke suite, 121 checks;
 * the FFI acceptance suite in crates/lsaca/tests/programs/cffi/ (6 positive
   programs with golden output, 11 negative programs), also run under

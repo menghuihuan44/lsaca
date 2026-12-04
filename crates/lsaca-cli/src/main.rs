@@ -354,6 +354,7 @@ struct TestOptions {
     keep: bool,
     filter: Option<String>,
     list: bool,
+    no_run: bool,
 }
 
 fn parse_test_options(args: &[String]) -> Result<TestOptions, Cli> {
@@ -363,6 +364,7 @@ fn parse_test_options(args: &[String]) -> Result<TestOptions, Cli> {
         keep: false,
         filter: None,
         list: false,
+        no_run: false,
     };
     let mut index = 0;
     while index < args.len() {
@@ -377,6 +379,7 @@ fn parse_test_options(args: &[String]) -> Result<TestOptions, Cli> {
             "--verbose" | "-v" => options.verbose = true,
             "--keep" => options.keep = true,
             "--list" => options.list = true,
+            "--no-run" => options.no_run = true,
             "--help" | "-h" => return Err(Cli::Help(Some("test"))),
             "--filter" => {
                 index += 1;
@@ -438,18 +441,33 @@ fn command_test(args: &[String]) -> CliResult {
     }
     let total = tests.len();
     let noun = if total == 1 { "test" } else { "tests" };
-    println!("running {} {}", total, noun);
+    if options.no_run {
+        println!("compiling {} {}", total, noun);
+    } else {
+        println!("running {} {}", total, noun);
+    }
     println!();
     let mut passed = 0usize;
+    let mut compiled = 0usize;
     let mut failed = 0usize;
     for path in &tests {
         let name = test_name(path);
         print!("test {} ... ", name);
         io::stdout().flush()?;
-        match run_one_test(&package_dir, path, &options) {
+        let outcome = if options.no_run {
+            build_one_test(&package_dir, path, &options).map(|_| ())
+        } else {
+            run_one_test(&package_dir, path, &options)
+        };
+        match outcome {
             Ok(()) => {
-                println!("ok");
-                passed += 1;
+                if options.no_run {
+                    println!("compiled");
+                    compiled += 1;
+                } else {
+                    println!("ok");
+                    passed += 1;
+                }
             }
             Err(Cli::Failure(message)) => {
                 println!("FAILED");
@@ -461,15 +479,26 @@ fn command_test(args: &[String]) -> CliResult {
     }
     let status = if failed == 0 { "ok" } else { "FAILED" };
     println!();
-    println!(
-        "test result: {}. {} passed; {} failed; 0 ignored; {} filtered out",
-        status, passed, failed, filtered
-    );
+    if options.no_run {
+        println!(
+            "test result: {}. {} compiled; {} failed; 0 ignored; {} filtered out",
+            status, compiled, failed, filtered
+        );
+    } else {
+        println!(
+            "test result: {}. {} passed; {} failed; 0 ignored; {} filtered out",
+            status, passed, failed, filtered
+        );
+    }
     Ok(if failed == 0 { 0 } else { 1 })
 }
 
-/// Compile, build and execute one test program, capturing its output.
-fn run_one_test(package_dir: &Path, test_file: &Path, options: &TestOptions) -> Result<(), Cli> {
+/// Compile and build one test program, returning its executable.
+fn build_one_test(
+    package_dir: &Path,
+    test_file: &Path,
+    options: &TestOptions,
+) -> Result<PathBuf, Cli> {
     let frontend =
         Frontend::load_package_test(package_dir, test_file).map_err(|error| match &error {
             LoadError::Io(io_error) => {
@@ -502,15 +531,18 @@ fn run_one_test(package_dir: &Path, test_file: &Path, options: &TestOptions) -> 
     if options.verbose || options.keep {
         eprintln!("lsaca: build tree: {}", built.build_dir.display());
     }
-    let output = Command::new(&built.executable)
+    Ok(built.executable)
+}
+
+/// Compile, build and execute one test program, capturing its output.
+fn run_one_test(package_dir: &Path, test_file: &Path, options: &TestOptions) -> Result<(), Cli> {
+    let name = test_name(test_file);
+    let executable = build_one_test(package_dir, test_file, options)?;
+    let output = Command::new(&executable)
         .stdin(Stdio::null())
         .output()
         .map_err(|error| {
-            Cli::Failure(format!(
-                "failed to run {}: {}",
-                built.executable.display(),
-                error
-            ))
+            Cli::Failure(format!("failed to run {}: {}", executable.display(), error))
         })?;
     if output.status.success() {
         return Ok(());
@@ -1422,7 +1454,7 @@ COMMANDS:
     build [FILE.ls]              compile and build a native executable
     emit-c [FILE.ls]             write the generated C project only
     check [FILE.ls]              run the front end and report diagnostics
-    test [OPTIONS]               run every tests/*.ls program of the package
+    test [OPTIONS]               run the package's tests (or compile with --no-run)
     fmt [FILE.ls|DIR] [--check]  format one file or every module of a package
     new [--lib] <DIR>            create a new package (binary by default)
     init [--lib] [DIR]           set up a package in an existing directory
@@ -1441,7 +1473,8 @@ dependencies declared in [dependencies] with a path are compiled together.
 the current directory. A test is an ordinary program with fn main(); it exits
 successfully when main returns normally, and fails when it panics or exits
 with a non-zero status. Test programs may import the package and its
-dependencies.
+dependencies. With --no-run, every selected test is compiled and built but not
+executed.
 
 'lsaca fmt' formats a single file, or - when given a directory (or no path at
 all inside a package) - every module file under that package's src directory.
@@ -1569,15 +1602,16 @@ non-zero status. Each test is compiled as its own binary and can import the
 package and its dependencies.
 
 OPTIONS:
-        --filter <SUBSTRING>     only run tests whose file stem contains it
-        --list                   list matching tests without running them
+        --filter <SUBSTRING>     only include tests whose file stem contains it
+        --list                   list matching tests without compiling or running
+        --no-run                 compile and build tests without running them
     -r, --release                build tests with optimizations
     -v, --verbose                print the commands executed by the build
         --keep                   print the temporary build tree location
     -h, --help                   print this help
 
 EXIT CODES:
-    0   all tests passed (or there are no tests)
+    0   all tests passed (or compiled with --no-run, or there are no tests)
     1   a test failed to compile, build or run
     2   command line usage error
 "#

@@ -386,12 +386,26 @@ test test_strings ... ok
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 filtered out
 ```
 
+With `--no-run`, the command compiles and builds every selected test but does
+not execute it. The per-test line says `compiled`, and the summary counts
+compiled tests:
+
+```console
+$ lsaca test --no-run
+compiling 2 tests
+
+test test_math ... compiled
+test test_strings ... compiled
+
+test result: ok. 2 compiled; 0 failed; 0 ignored; 0 filtered out
+```
+
 A test passes when the process exits with status `0`; a panic or any non-zero
 status fails it. Compile and build errors are failures too. Standard output and
 standard error are captured and printed only for a failed test, after the
 `test <name> failed with <status>` line. The command exits with `0` when every
-selected test passes (or there are none), `1` when any test fails, and `2`
-when no package is found.
+selected test passes (with `--no-run`: compiles and builds), or when there are
+none, `1` when any test fails, and `2` when no package is found.
 
 Tests are integration-style. A test binary is a separate crate, so it can use
 the package's public items and the public items of its dependencies, but it
@@ -404,9 +418,10 @@ The test file name defines the test name: `tests/math.ls` becomes
 Only files directly under `tests/` are discovered, in sorted
 order; subdirectories are ignored. Each test runs in its own process, so a
 panic stops only that test. `--filter <SUBSTRING>` selects tests whose file stem
-contains the substring, and `--list` prints the selected names without
-compiling them. `-r`/`--release`, `-v`/`--verbose` and `--keep` have the same
-meaning as for `lsaca build`.
+contains the substring, `--list` prints the selected names without compiling
+them, and `--no-run` compiles and builds the selected tests without running
+them. `-r`/`--release`, `-v`/`--verbose` and `--keep` have the same meaning as
+for `lsaca build`.
 
 A library package can be tested: the test binary imports the library by its
 package name. A binary package can be tested too; its `src/main.ls` items are
@@ -555,7 +570,8 @@ package's root module. A library package contributes no entry point.
   a library with `--lib`; `lsaca init [--lib] [DIR]` writes the same files into
   an existing directory after checking for conflicts.
 - `lsaca test` compiles each top-level `tests/*.ls` program as its own binary
-  and runs it; a test is an ordinary program with `fn main`.
+  and runs it; `--no-run` compiles and builds without running. A test is an
+  ordinary program with `fn main`.
 - The whole graph becomes one monomorphized program and one C project.
 
 ## What next

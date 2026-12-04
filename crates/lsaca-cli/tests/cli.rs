@@ -1491,6 +1491,121 @@ fn test_runs_package_tests_and_imports_the_package() {
 }
 
 #[test]
+fn test_no_run_compiles_without_executing() {
+    let dir = unique_dir("test-no-run");
+    let package = dir.join("no_run_pkg");
+    create_package(
+        &package,
+        "[package]\nname = \"no_run_pkg\"\nversion = \"0.1.0\"\n",
+        &[
+            ("src/lib.ls", "pub fn one() -> i64 {\n    1\n}\n"),
+            (
+                "tests/would_fail.ls",
+                "fn main() {\n    assert_eq!(1 + 1, 3);\n}\n",
+            ),
+        ],
+    );
+    let output = lsaca()
+        .args(["test", "--no-run"])
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "lsaca test --no-run must not execute the test: stdout={:?} stderr={:?}",
+        stdout,
+        stderr
+    );
+    assert!(
+        stdout.contains("compiling 1 test"),
+        "unexpected no-run output: {:?}",
+        stdout
+    );
+    assert!(
+        stdout.contains("test test_would_fail ... compiled"),
+        "the test was not reported as compiled: {:?}",
+        stdout
+    );
+    assert!(
+        stdout.contains("test result: ok. 1 compiled; 0 failed"),
+        "unexpected no-run summary: {:?}",
+        stdout
+    );
+    assert!(
+        !stdout.contains("FAILED") && !stdout.contains("passed"),
+        "no-run output must not claim tests ran: {:?}",
+        stdout
+    );
+
+    let run = lsaca()
+        .arg("test")
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    let run_stdout = String::from_utf8_lossy(&run.stdout);
+    assert_eq!(
+        run.status.code(),
+        Some(1),
+        "the test should fail when it is actually executed: {:?}",
+        run_stdout
+    );
+    assert!(
+        run_stdout.contains("test test_would_fail ... FAILED"),
+        "normal test output did not run the test: {:?}",
+        run_stdout
+    );
+}
+
+#[test]
+fn test_no_run_reports_compile_failures() {
+    let dir = unique_dir("test-no-run-broken");
+    let package = dir.join("broken_no_run_pkg");
+    create_package(
+        &package,
+        "[package]\nname = \"broken_no_run_pkg\"\nversion = \"0.1.0\"\n",
+        &[
+            ("src/main.ls", "fn main() {}\n"),
+            (
+                "tests/broken.ls",
+                "fn main() {\n    let value: i64 = \"not an integer\";\n}\n",
+            ),
+        ],
+    );
+    let output = lsaca()
+        .args(["test", "--no-run"])
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "a compile failure must exit 1: stdout={:?} stderr={:?}",
+        stdout,
+        stderr
+    );
+    assert!(
+        stdout.contains("test test_broken ... FAILED"),
+        "the compile failure was not reported: {:?}",
+        stdout
+    );
+    assert!(
+        stdout.contains("test result: FAILED. 0 compiled; 1 failed"),
+        "unexpected compile-failure summary: {:?}",
+        stdout
+    );
+    assert!(
+        stderr.contains("error["),
+        "the compiler diagnostic is missing: {:?}",
+        stderr
+    );
+}
+
+#[test]
 fn test_reports_failures_and_supports_list_and_filter() {
     let dir = unique_dir("test-failures");
     let package = dir.join("failing_pkg");

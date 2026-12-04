@@ -365,7 +365,7 @@ package.
 | `lsaca build [FILE.ls]` | Compile and build a native executable in the output directory (default: next to the source). |
 | `lsaca emit-c [FILE.ls]` | Write the generated C project only; do not compile or link it. |
 | `lsaca check [FILE.ls]` | Run the front end only: module loading, lexing, parsing, name resolution and type checking. Fast; useful in editors and CI. |
-| `lsaca test [OPTIONS]` | Run every top-level `tests/*.ls` program of the nearest package. Each test is an ordinary program with `fn main`; see [Running tests](#running-tests). |
+| `lsaca test [OPTIONS]` | Run every top-level `tests/*.ls` program of the nearest package; `--no-run` compiles and builds them without running. Each test is an ordinary program with `fn main`; see [Running tests](#running-tests). |
 | `lsaca fmt [PATH] [--check] [--stdout]` | Rewrite one source file with canonical indentation and whitespace, or format every `.ls` module of a package when `PATH` is a directory (or omitted inside a package). `--check` reports files that would change; `--stdout` prints one file. See [Formatting source files](#formatting-source-files). |
 | `lsaca new [--lib] <DIR>` | Create a package in `DIR`: an `lsaca.toml` manifest plus a hello-world `src/main.ls` (binary) or a `pub fn add` starter `src/lib.ls` (`--lib`). `DIR` must not exist yet or must be empty. |
 | `lsaca init [--lib] [DIR]` | Set up a package in an existing directory (default: the current directory). It writes the same manifest and source as `new`, and refuses to overwrite an existing `lsaca.toml`, `src/main.ls` or `src/lib.ls`. |
@@ -384,8 +384,9 @@ Options:
 | `-v`, `--verbose` | Print the commands executed by the build (the C compiler invocations, or CMake when `--cmake` is used). |
 | `--keep` | Print the temporary build-tree location instead of deleting it. |
 | `--cmake` | Build through the generated CMake project instead of the built-in direct C compiler backend. Requires CMake 3.16+ and a generator (Ninja or MinGW Makefiles). |
-| `--filter <SUBSTRING>` | (test) Run only tests whose file stem contains `SUBSTRING`. |
+| `--filter <SUBSTRING>` | (test) Only include tests whose file stem contains `SUBSTRING`. |
 | `--list` | (test) List the matching tests without compiling or running them. |
+| `--no-run` | (test) Compile and build every selected test without running it; report each as `compiled`. |
 | `-h`, `--help` | Print the help text. |
 
 In **file mode** the compile commands take one `FILE.ls` and ignore any
@@ -411,7 +412,7 @@ COMMANDS:
     build [FILE.ls]              compile and build a native executable
     emit-c [FILE.ls]             write the generated C project only
     check [FILE.ls]              run the front end and report diagnostics
-    test [OPTIONS]               run every tests/*.ls program of the package
+    test [OPTIONS]               run the package's tests (or compile with --no-run)
     fmt [FILE.ls|DIR] [--check]  format one file or every module of a package
     new [--lib] <DIR>            create a new package (binary by default)
     init [--lib] [DIR]           set up a package in an existing directory
@@ -430,7 +431,8 @@ dependencies declared in [dependencies] with a path are compiled together.
 the current directory. A test is an ordinary program with fn main(); it exits
 successfully when main returns normally, and fails when it panics or exits
 with a non-zero status. Test programs may import the package and its
-dependencies.
+dependencies. With --no-run, every selected test is compiled and built but not
+executed.
 
 'lsaca fmt' formats a single file, or - when given a directory (or no path at
 all inside a package) - every module file under that package's src directory.
@@ -516,20 +518,36 @@ test test_strings ... ok
 test result: ok. 2 passed; 0 failed; 0 ignored; 0 filtered out
 ```
 
+To check that every test compiles and builds without executing it, pass
+`--no-run`. The per-test line says `compiled`, and the summary counts compiled
+tests:
+
+```console
+$ lsaca test --no-run
+compiling 2 tests
+
+test test_math ... compiled
+test test_strings ... compiled
+
+test result: ok. 2 compiled; 0 failed; 0 ignored; 0 filtered out
+```
+
 A test passes when the process exits with status `0`; a panic (`assert!`,
 `assert_eq!`, `unwrap` on `None`) or any non-zero exit status fails it.
 Captured standard output and standard error are printed only for a failing
 test. A compile or build error in a test is a test failure too, and the whole
 command exits with `1`. The command exits with `0` when every selected test
-passes, including when the package has no `tests` directory; it exits with `2`
-when there is no package.
+passes (or, with `--no-run`, when every selected test compiles and builds),
+including when the package has no `tests` directory; it exits with `2` when
+there is no package.
 
 Only files directly under `tests/` are discovered; subdirectories are ignored.
 The test's name is `test_` plus the file stem, with characters outside ASCII
-letters, digits and `_` replaced by `_`; each test runs in its own process. `--filter <SUBSTRING>` selects tests whose file stem contains the
-substring, `--list` prints the selected names without compiling them, and
-`-r`/`--release`, `-v`/`--verbose` and `--keep` have the same meaning as for
-`lsaca build`.
+letters, digits and `_` replaced by `_`; each test runs in its own process.
+`--filter <SUBSTRING>` selects tests whose file stem contains the substring,
+`--list` prints the selected names without compiling them, `--no-run` compiles
+and builds the selected tests without running them, and `-r`/`--release`,
+`-v`/`--verbose` and `--keep` have the same meaning as for `lsaca build`.
 
 ### Formatting source files
 

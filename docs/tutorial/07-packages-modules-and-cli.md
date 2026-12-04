@@ -505,15 +505,29 @@ test test_math ... ok
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 filtered out
 ```
 
-The process exit status is the verdict: `0` passes, a panic or any non-zero
-status fails, and a compile or build error is a failure too. The test name is
-`test_` plus the file stem (`tests/math.ls` prints as `test_math`; characters
-outside ASCII letters, digits and `_` become `_`), and only files directly
-under `tests/` are discovered. Tests are separate crates, so they see the package's public items
-but not its private ones. `--filter <SUBSTRING>` runs a subset, `--list` prints
-the names without compiling, and `-r` builds optimized tests. A package with no
-`tests` directory has zero tests and exits `0`; running the command outside a
-package is a usage error (`2`).
+Passing `--no-run` compiles and builds the selected tests without executing
+them. This is the quickest way to check that a test still compiles when it
+would be slow or destructive to run:
+
+```console
+$ lsaca test --no-run
+compiling 1 test
+
+test test_math ... compiled
+
+test result: ok. 1 compiled; 0 failed; 0 ignored; 0 filtered out
+```
+
+When tests run, the process exit status is the verdict: `0` passes, a panic or
+any non-zero status fails, and a compile or build error is a failure too. The
+test name is `test_` plus the file stem (`tests/math.ls` prints as `test_math`;
+characters outside ASCII letters, digits and `_` become `_`), and only files
+directly under `tests/` are discovered. Tests are separate crates, so they see
+the package's public items but not its private ones. `--filter <SUBSTRING>` runs a subset, `--list` prints
+the names without compiling, `--no-run` compiles and builds without running,
+and `-r` builds optimized tests. A package with no `tests` directory has zero
+tests and exits `0`; running the command outside a package is a usage error
+(`2`).
 
 ```console
 $ lsaca test --filter math
@@ -540,6 +554,7 @@ is much smaller.
 | Run | `cargo run -- args` | `lsaca run -- args`, or `lsaca run file.ls` |
 | Check | `cargo check` | `lsaca check`, or `lsaca check file.ls` |
 | Test | `cargo test` | `lsaca test [--filter NAME] [--list]` |
+| Compile tests without running them | `cargo test --no-run` | `lsaca test --no-run` |
 | Release build | `cargo build --release` | `lsaca build -r` |
 | Build output | `target/debug`, `target/release` | Current directory or `-o DIR` |
 | Clean build cache | `cargo clean` | `lsaca clean` |
@@ -598,7 +613,7 @@ build error, `2` usage error, `101` a panic in the compiled program. Cargo uses
 | Workspaces | `[workspace]` and `--workspace` | None | **Not implemented yet.** Use path dependencies between separate packages. |
 | Create a package | `cargo new`, `cargo new --lib`, `cargo init` | `lsaca new`, `lsaca new --lib`, `lsaca init` | **Tooling.** `--lib` selects the library layout; the directory name determines the package name. |
 | Build model | `rustc` compiles each crate separately | Whole graph lowered to one C program | **Different model.** There are no crate artifacts; the C output is the program. |
-| Tests | `cargo test`; `#[test]` functions in the crate | `lsaca test`; top-level `tests/*.ls` programs | **Different model.** A test is an ordinary program with `fn main`; there are no test attributes, and tests see only public items. |
+| Tests | `cargo test`; `#[test]` functions in the crate | `lsaca test`; top-level `tests/*.ls` programs | **Different model.** A test is an ordinary program with `fn main`; there are no test attributes, and tests see only public items. `--no-run` compiles without executing. |
 | Manifest subset | Cargo's TOML schema | Strict line-oriented subset | **Design tradeoff.** The parser is small and its errors have manifest spans; features and profiles are not planned for this manifest. |
 | Editions | `edition = "2021"` etc. | No edition field | **Design tradeoff.** There is one language version. |
 | Formatter | `cargo fmt`, separate `rustfmt` binary | `lsaca fmt` | **Tooling.** Formatting is a subcommand of the compiler. |
@@ -630,7 +645,8 @@ documentation. The gaps are package management, not compilation.
   `lsaca init` create binary packages by default, and `--lib` gives the library
   layout instead.
 * `lsaca test` runs top-level `tests/*.ls` programs; each is an ordinary
-  program with `fn main`, so there are no `#[test]` attributes.
+  program with `fn main`, so there are no `#[test]` attributes. `--no-run`
+  compiles and builds them without executing.
 * `lsaca help <command>` and `lsaca <command> --help` print focused help;
   `lsaca doc` opens the published documentation and `lsaca clean` removes only
   the compiler build cache.
@@ -646,7 +662,7 @@ documentation. The gaps are package management, not compilation.
 4. Try a glob import. Read the `E0432` diagnostic, then rewrite the import as
    a group with explicit names.
 5. Add a `tests/` directory with one passing and one failing test. Run
-   `lsaca test`, then `lsaca test --filter` and `--list`. Which exit codes do you
-   see?
+   `lsaca test`, then `lsaca test --filter`, `--list` and `--no-run`. Which exit
+   codes do you see?
 
 Next: [8. Error handling](08-error-handling.md).
