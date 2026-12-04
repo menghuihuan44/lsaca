@@ -98,7 +98,7 @@ chapter gives the detail.
 | cargo check | lsaca check | **Same** | Type-check only, no executable. |
 | cargo clean | lsaca clean | **Tooling** | Removes only sixteen-hex build-cache entries, not a target/ tree and not the runtime object cache. |
 | cargo test | lsaca test [--filter NAME] [--list] | **Different model** | Each top-level tests/*.ls file is an ordinary program with fn main, compiled as its own binary. There are no #[test] attributes; tests see only public items. |
-| cargo doc | Markdown docs and scripts/docs_verify.py | **Tooling** | Documentation is written and verified, not generated from items. |
+| cargo doc | lsaca doc [--print] | **Tooling** | Opens the published Markdown tutorial and reference; no API pages are generated from items. --print prints the URL without opening a browser. |
 | cargo fmt | lsaca fmt | **Same** | Formats a file or a package source tree. |
 | cargo help | lsaca help [COMMAND] | **Tooling** | Focused help pages are part of the single binary; the command also accepts --help. |
 | crates.io and Cargo.lock | No registry or lockfile | **Not implemented yet** | Out of scope for 2.x; path dependencies cover the intended use. |
@@ -124,8 +124,10 @@ five-second check, not a redesign:
    get/match/insert (or get_or_insert).
 7. **Do not dereference a Box with *.** Use .get() and .set(); Box is not a
    Deref type.
-8. **Do not expect cargo doc, workspaces or a registry.** Those are tooling
-   gaps, not language semantics; the CLI is deliberately small.
+8. **Do not expect cargo doc-style API pages, workspaces or a registry.** The
+   documentation is published Markdown that `lsaca doc` opens, not pages
+   generated from items. Those are tooling gaps, not language semantics; the
+   CLI is deliberately small.
 9. **Do not expect 'static fields or Weak.** Neither is in the 2.x model.
 10. **Do not expect references in HashMap or arrays.** The same v2.6 storage
     rule applies; use owned keys and values.

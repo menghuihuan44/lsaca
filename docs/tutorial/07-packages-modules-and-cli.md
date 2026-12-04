@@ -552,6 +552,7 @@ is much smaller.
 | Manifest format | Full TOML subset of Cargo's schema | Strict line-oriented `[package]` and `[dependencies]` only |
 | Formatter | `cargo fmt` / `rustfmt` | `lsaca fmt` |
 | Focused help | `cargo build --help` | `lsaca build --help` or `lsaca help build` |
+| Documentation | `cargo doc` | `lsaca doc [--print]` |
 | Emit C | No standard equivalent | `lsaca emit-c` |
 
 Two practical differences follow from this table. First, `lsaca run` with no
@@ -602,15 +603,16 @@ build error, `2` usage error, `101` a panic in the compiled program. Cargo uses
 | Editions | `edition = "2021"` etc. | No edition field | **Design tradeoff.** There is one language version. |
 | Formatter | `cargo fmt`, separate `rustfmt` binary | `lsaca fmt` | **Tooling.** Formatting is a subcommand of the compiler. |
 | Focused help | `cargo <command> --help` | `lsaca help <command>`, `lsaca <command> --help` | **Same.** Both print per-command usage; lsaca also has a standalone `help` command. |
+| Documentation | `cargo doc` opens generated API docs | `lsaca doc` opens the published Markdown documentation | **Tooling.** The site is written and verified as Markdown; no API pages are generated from items. `--print` prints the URL without opening a browser. |
 | Build cache cleanup | `cargo clean` | `lsaca clean` | **Tooling.** Removes content-addressed cache entries only, leaving unrelated files and the runtime object cache. |
 | Emit C | No standard equivalent | `lsaca emit-c` | **Tooling.** The generated C project is a first-class output. |
 
 The everyday experience is close to Cargo until you reach for a feature that
 does not exist. `lsaca new`, `lsaca init`, `lsaca run`, `lsaca check`,
 `lsaca test` and `lsaca build -r` cover most of what `cargo new`, `cargo init`,
-`cargo run`, `cargo check`, `cargo test` and `cargo build --release` do, and
-`lsaca clean` clears the build cache. The gaps are package management, not
-compilation.
+`cargo run`, `cargo check`, `cargo test` and `cargo build --release` do,
+`lsaca clean` clears the build cache, and `lsaca doc` opens the published
+documentation. The gaps are package management, not compilation.
 
 ## Summary
 
@@ -630,7 +632,8 @@ compilation.
 * `lsaca test` runs top-level `tests/*.ls` programs; each is an ordinary
   program with `fn main`, so there are no `#[test]` attributes.
 * `lsaca help <command>` and `lsaca <command> --help` print focused help;
-  `lsaca clean` removes only the compiler build cache.
+  `lsaca doc` opens the published documentation and `lsaca clean` removes only
+  the compiler build cache.
 
 ## Exercises
 

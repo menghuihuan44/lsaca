@@ -15,6 +15,9 @@ use lsaca::span::{SourceFile, SourceMap};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// Published documentation site for this version of the language.
+const DOCS_URL: &str = "https://menghuihuan44.github.io/lsaca/";
+
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     match dispatch(&args) {
@@ -72,6 +75,7 @@ fn dispatch(args: &[String]) -> CliResult {
         "new" => command_new(&args[1..]),
         "init" => command_init(&args[1..]),
         "clean" => command_clean(&args[1..]),
+        "doc" => command_doc(&args[1..]),
         "version" | "--version" | "-V" => command_version(&args[1..]),
         "help" => command_help(&args[1..]),
         "--help" | "-h" => {
@@ -107,6 +111,7 @@ fn help_topic(command: &str) -> Option<&'static str> {
         "new" => Some("new"),
         "init" => Some("init"),
         "clean" => Some("clean"),
+        "doc" => Some("doc"),
         "version" => Some("version"),
         "help" => Some("help"),
         _ => None,
@@ -1092,6 +1097,80 @@ fn command_clean(args: &[String]) -> CliResult {
     Ok(0)
 }
 
+/// Open the published language documentation in the default browser.
+fn command_doc(args: &[String]) -> CliResult {
+    let mut print_only = false;
+    for arg in args {
+        match arg.as_str() {
+            "--help" | "-h" => return Err(Cli::Help(Some("doc"))),
+            "--print" => print_only = true,
+            other if other.starts_with('-') && other != "-" => {
+                return Err(Cli::Usage(format!(
+                    "unknown option '{}' for 'lsaca doc'",
+                    other
+                )));
+            }
+            other => {
+                return Err(Cli::Usage(format!(
+                    "unexpected argument '{}' for 'lsaca doc'",
+                    other
+                )));
+            }
+        }
+    }
+    if print_only {
+        println!("{}", DOCS_URL);
+        return Ok(0);
+    }
+    println!("lsaca doc: opening {}", DOCS_URL);
+    match open_browser(DOCS_URL) {
+        Ok(()) => Ok(0),
+        Err(error) => Err(Cli::Failure(format!(
+            "could not open the documentation at {}: {}; visit the URL manually",
+            DOCS_URL, error
+        ))),
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn open_browser(url: &str) -> io::Result<()> {
+    let status = Command::new("cmd")
+        .args(["/C", "start", "", url])
+        .status()?;
+    check_browser_status(status)
+}
+
+#[cfg(target_os = "macos")]
+fn open_browser(url: &str) -> io::Result<()> {
+    let status = Command::new("open").arg(url).status()?;
+    check_browser_status(status)
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn open_browser(url: &str) -> io::Result<()> {
+    let status = Command::new("xdg-open").arg(url).status()?;
+    check_browser_status(status)
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos", unix)))]
+fn open_browser(_url: &str) -> io::Result<()> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "opening a browser is not supported on this platform",
+    ))
+}
+
+fn check_browser_status(status: std::process::ExitStatus) -> io::Result<()> {
+    if status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!(
+            "the browser launcher exited with {}",
+            status
+        )))
+    }
+}
+
 /// A build cache entry is one sixteen-character lowercase hex directory name.
 fn is_cache_entry_name(name: &std::ffi::OsStr) -> bool {
     let Some(name) = name.to_str() else {
@@ -1348,6 +1427,7 @@ COMMANDS:
     new [--lib] <DIR>            create a new package (binary by default)
     init [--lib] [DIR]           set up a package in an existing directory
     clean                        remove the compiler build cache
+    doc                          open the language documentation
     version                      print the compiler version
     help [COMMAND]               print this overview or one command's help
 
@@ -1585,6 +1665,28 @@ EXIT CODES:
     2   command line usage error
 "#
         }
+
+        "doc" => {
+            r#"lsaca doc - open the language documentation
+
+USAGE:
+    lsaca doc [--print]
+
+Opens the published lsaca documentation in your default browser. The site is
+the tutorial, the language reference and the standard library published from
+this repository. With --print, prints the URL and exits instead; this is useful
+over SSH or in scripts that want to check or bookmark it.
+
+OPTIONS:
+        --print                  print the documentation URL without opening it
+    -h, --help                   print this help
+
+EXIT CODES:
+    0   success
+    1   the browser could not be opened
+    2   command line usage error
+"#
+        }
         "version" => {
             r#"lsaca version - print the compiler version
 
@@ -1609,7 +1711,7 @@ With no command, prints the overview. With a command name, prints that
 command's focused usage page. Unknown commands are a usage error.
 
 COMMANDS:
-    run, build, emit-c, check, test, fmt, new, init, clean, version, help
+    run, build, emit-c, check, test, fmt, new, init, clean, doc, version, help
 
 OPTIONS:
     -h, --help                   print this help

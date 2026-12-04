@@ -302,7 +302,7 @@ published as a static documentation site, plus
 - **Tested end to end**: 1,036 compiler unit tests, 22 end-to-end test
   functions that compile and run more than 150 programs (single files, the real
   programs under `examples/programs/` checked byte for byte, module trees and
-  packages), 121 robustness tests, 39 CLI tests, a 10,357-check C runtime
+  packages), 121 robustness tests, 42 CLI tests, a 10,357-check C runtime
   suite and a 121-check runtime smoke script; CI runs the test matrix on Linux,
   macOS and Windows, plus AddressSanitizer and UndefinedBehaviorSanitizer jobs.
 
@@ -359,6 +359,7 @@ lsaca fmt <FILE.ls> [--check] [--stdout]     rewrite a file with canonical inden
 lsaca new [--lib] <DIR>                      create a package (binary by default)
 lsaca init [--lib] [DIR]                     set up a package in an existing directory
 lsaca clean [-v]                             remove the compiler build cache
+lsaca doc [--print]                          open the language documentation
 lsaca version | help [COMMAND]               print the version or help
 ```
 
@@ -374,7 +375,9 @@ directory (the current one by default), refuses to overwrite an existing
 creates a library package instead: a `src/lib.ls` root with a `pub fn add`
 starter, no `src/main.ls`, and a suggested next command of `lsaca check`.
 `lsaca help <COMMAND>` and `lsaca <COMMAND> --help` print a focused page for
-each command.
+each command. `lsaca doc` opens the published tutorial, language reference and
+standard library in your browser; `--print` prints the URL without opening it,
+which is useful over SSH or in scripts.
 
 `lsaca test` runs the package's top-level `tests/*.ls` programs. Each test is
 an ordinary program with `fn main`, compiled as its own binary against the
@@ -1022,7 +1025,7 @@ comparison for compiler changes.
 ## Testing
 
 ```sh
-cargo test --workspace   # 1,036 unit + 22 end-to-end + 121 robustness + 39 CLI tests
+cargo test --workspace   # 1,036 unit + 22 end-to-end + 121 robustness + 42 CLI tests
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps

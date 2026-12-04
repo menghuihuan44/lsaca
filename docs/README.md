@@ -21,6 +21,7 @@ compiler by the documentation gates.
 | --- | --- |
 | Learn lsaca from the beginning | [The lsaca tutorial](tutorial/README.md) |
 | Install the compiler and run one file | [Getting started](language/01-getting-started.md) |
+| Open this documentation from a terminal | `lsaca doc`, or `lsaca doc --print` |
 | Look up a rule or a diagnostic | [The language reference](language/README.md) |
 | Browse the standard library API | [Standard library reference](stdlib/README.md) |
 | Know what is missing and why | [Known limitations](language/limitations.md) and [Deviations from Rust](language/deviations.md) |

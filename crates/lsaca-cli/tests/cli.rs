@@ -63,6 +63,61 @@ fn write_program(dir: &Path, name: &str, source: &str) -> PathBuf {
 }
 
 #[test]
+fn doc_prints_the_documentation_url() {
+    let output = lsaca()
+        .args(["doc", "--print"])
+        .output()
+        .expect("could not run lsaca");
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(stdout, "https://menghuihuan44.github.io/lsaca/\n");
+    assert!(
+        output.stderr.is_empty(),
+        "doc --print wrote to stderr: {:?}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn doc_help_is_focused() {
+    let output = lsaca()
+        .args(["doc", "--help"])
+        .output()
+        .expect("could not run lsaca");
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    for expected in [
+        "lsaca doc - open the language documentation",
+        "lsaca doc [--print]",
+        "--print",
+        "EXIT CODES:",
+    ] {
+        assert!(
+            stdout.contains(expected),
+            "doc help is missing {:?}: {:?}",
+            expected,
+            stdout
+        );
+    }
+}
+
+#[test]
+fn doc_rejects_unknown_arguments() {
+    for argument in ["--browse", "somewhere"] {
+        let output = lsaca()
+            .args(["doc", argument])
+            .output()
+            .expect("could not run lsaca");
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "lsaca doc {} was accepted",
+            argument
+        );
+    }
+}
+
+#[test]
 fn version_is_printed() {
     let output = lsaca()
         .arg("version")
@@ -121,6 +176,7 @@ fn help_is_printed_without_a_file() {
         "new [--lib] <DIR>",
         "init [--lib] [DIR]",
         "clean",
+        "doc",
         "COMMANDS:",
         "EXIT CODES:",
     ] {

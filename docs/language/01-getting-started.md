@@ -372,6 +372,7 @@ package.
 | `lsaca clean [-v]` | Remove the compiler build cache for this machine. Only sixteen-digit hexadecimal cache entries are removed; unrelated files are left alone, and the runtime object cache is not touched. |
 | `lsaca version` | Print the compiler version. |
 | `lsaca help [COMMAND]` | Print the help overview, or a focused page for one command. `lsaca <COMMAND> --help` prints the same page. |
+| `lsaca doc [--print]` | Open the published tutorial, language reference and standard library in the browser. `--print` prints the URL without opening it. |
 
 Options:
 
@@ -415,6 +416,7 @@ COMMANDS:
     new [--lib] <DIR>            create a new package (binary by default)
     init [--lib] [DIR]           set up a package in an existing directory
     clean                        remove the compiler build cache
+    doc                          open the language documentation
     version                      print the compiler version
     help [COMMAND]               print this overview or one command's help
 
@@ -466,7 +468,11 @@ and `lsaca help --cmake` fail with
 and the optional `--lib`, while `lsaca init` takes an optional directory and
 `--lib`.
 `lsaca help <COMMAND>` and `lsaca <COMMAND> --help` print the focused page for
-that command; an unknown command exits with `2`.
+that command; an unknown command exits with `2`. `lsaca doc` opens the
+published documentation site in the default browser, and `lsaca doc --print`
+prints its URL without opening anything. That is useful over SSH, in scripts,
+or when no browser is installed. The URL points at the tutorial, language
+reference and standard library published from this repository.
 
 ### Running tests
 
