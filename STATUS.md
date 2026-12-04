@@ -67,9 +67,9 @@ A row may mix states; the state column records the weakest applicable one.
 
 | Area | State | Gap or note | Target |
 | --- | --- | --- | --- |
-| CLI (run, build, emit-c, check, test, fmt, new, init, clean, doc, version, help) | complete | Direct backend default; --cmake opt-in; package tests run tests/*.ls as ordinary programs with --filter/--exact/--skip selection; check --all-targets type-checks and build --all-targets builds the root and every test; new/init create binary packages or libraries with --lib and accept --name; doc opens the published documentation | - |
+| CLI (run, build, emit-c, check, test, fmt, new, init, add, remove, clean, doc, version, help) | complete | Direct backend default; --cmake opt-in; package tests run tests/*.ls as ordinary programs with --filter/--exact/--skip selection; check --all-targets type-checks and build --all-targets builds the root and every test; new/init create binary packages or libraries with --lib and accept --name; add/remove edit path dependencies in the nearest manifest; doc opens the published documentation | - |
 | Build cache | complete | Content hash plus cached runtime objects; cache-root probing | - |
-| Package manager | complete | lsaca.toml subset, path dependencies, lsaca new/init with --lib and --name | - |
+| Package manager | complete | lsaca.toml subset, path dependencies, lsaca new/init with --lib and --name, lsaca add/remove for manifest edits | - |
 | Formatter | complete | Crate mode since 2.4.0 (every module of a package, --check, --stdout) | - |
 | Benchmarks | complete | 22 executed and 3 compile-only workloads, oracle-checked, results archived; speed guard in CI | - |
 | Documentation site | complete | Pages generated from docs/ by scripts/docsite.py | - |
@@ -81,8 +81,8 @@ A row may mix states; the state column records the weakest applicable one.
 ## Test baseline at 2.5.0
 
 * 1,036 library unit tests, 22 end-to-end tests, 2 module audits, 121 robustness
-  tests, 1 v2.3 feature test, 1 v2.4 feature test, 1 v2.5 feature test and 59 CLI
-  tests, 1,243 in the workspace;
+  tests, 1 v2.3 feature test, 1 v2.4 feature test, 1 v2.5 feature test and 64 CLI
+  tests, 1,248 in the workspace;
 * the C runtime smoke suite, 121 checks;
 * the FFI acceptance suite in crates/lsaca/tests/programs/cffi/ (6 positive
   programs with golden output, 11 negative programs), also run under

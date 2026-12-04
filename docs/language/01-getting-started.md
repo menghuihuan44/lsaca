@@ -375,6 +375,8 @@ package.
 | `lsaca fmt [PATH] [--check] [--stdout]` | Rewrite one source file with canonical indentation and whitespace, or format every `.ls` module of a package when `PATH` is a directory (or omitted inside a package). `--check` reports files that would change; `--stdout` prints one file. See [Formatting source files](#formatting-source-files). |
 | `lsaca new [--lib] [--name NAME] <DIR>` | Create a package in `DIR`: an `lsaca.toml` manifest plus a hello-world `src/main.ls` (binary) or a `pub fn add` starter `src/lib.ls` (`--lib`). `DIR` must not exist yet or must be empty. The package name defaults to the directory name made into an identifier; `--name` sets it explicitly. |
 | `lsaca init [--lib] [--name NAME] [DIR]` | Set up a package in an existing directory (default: the current directory). It writes the same manifest and source as `new`, and refuses to overwrite an existing `lsaca.toml`, `src/main.ls` or `src/lib.ls`. |
+| `lsaca add <NAME> --path <DIR>` | Add a path dependency to the nearest `lsaca.toml`. `NAME` must match the dependency package's own name, because imports use that name; `DIR` must be an existing library package containing `lsaca.toml` and `src/lib.ls`. The path is stored relative to the manifest, comments are preserved, and an existing name is accepted only when it points at the same directory. |
+| `lsaca remove <NAME>` | Remove the named path dependency from the nearest `lsaca.toml`. Only that declaration line is deleted; comments, blank lines and other entries stay. |
 | `lsaca clean [-v]` | Remove the compiler build cache for this machine. Only sixteen-digit hexadecimal cache entries are removed; unrelated files are left alone, and the runtime object cache is not touched. |
 | `lsaca version` | Print the compiler version. |
 | `lsaca help [COMMAND]` | Print the help overview, or a focused page for one command. `lsaca <COMMAND> --help` prints the same page. |
@@ -388,6 +390,7 @@ Options:
 | `-o`, `--out-dir <DIR>` | Output directory for `build` and `emit-c`. |
 | `--lib` | (new, init) Create a library package with `src/lib.ls` instead of a binary package with `src/main.ls`. |
 | `--name NAME` | (new, init) Set the package name explicitly. The name is validated, not rewritten; it must use lowercase ASCII letters, digits and `_`, and cannot be a keyword or `std`. |
+| `--path DIR` | (add) Directory of the dependency package; it must already exist and contain `lsaca.toml` and `src/lib.ls`. |
 | `-v`, `--verbose` | Print the commands executed by the build (the C compiler invocations, or CMake when `--cmake` is used). |
 | `--keep` | Print the temporary build-tree location instead of deleting it. |
 | `--cmake` | Build through the generated CMake project instead of the built-in direct C compiler backend. Requires CMake 3.16+ and a generator (Ninja or MinGW Makefiles). |
@@ -410,6 +413,15 @@ explicit directory;
 `lsaca init [--lib] [DIR]` adopts an existing directory (the current one by
 default). Both accept `--name NAME` to override the name derived from the
 directory.
+`lsaca add <NAME> --path DIR` records a path dependency in the nearest
+manifest, and `lsaca remove <NAME>` deletes that declaration again. They edit
+only `lsaca.toml`: comments and other entries are preserved, the path is
+written relative to the manifest, and adding a declared name succeeds only when
+it already points at the same directory. `NAME` must match the dependency
+package's own name, because imports use the package name and lsaca has no
+rename syntax; the dependency must be a library package with `src/lib.ls`.
+lsaca supports path dependencies only, so there is no registry, version or git
+form to add.
 
 The complete help text of version 2.5.0:
 
@@ -428,6 +440,8 @@ COMMANDS:
     fmt [FILE.ls|DIR] [--check]  format one file or every module of a package
     new [--lib] <DIR>            create a new package (binary by default)
     init [--lib] [DIR]           set up a package in an existing directory
+    add <NAME> --path <DIR>      add a path dependency to the package manifest
+    remove <NAME>                remove a dependency from the package manifest
     clean                        remove the compiler build cache
     doc                          open the language documentation
     version                      print the compiler version
@@ -452,6 +466,12 @@ the package root and every top-level tests/*.ls program.
 
 'lsaca new' and 'lsaca init' derive the package name from the directory name;
 --name NAME sets it explicitly instead and must be a valid package name.
+
+'lsaca add' adds a path dependency to the nearest lsaca.toml. NAME must match
+the dependency package's own name, which is also the name imports use, and
+--path points at an existing library package directory. 'lsaca remove' deletes
+that declaration again. Both commands edit only the manifest and preserve its
+comments and other entries.
 
 'lsaca fmt' formats a single file, or - when given a directory (or no path at
 all inside a package) - every module file under that package's src directory.

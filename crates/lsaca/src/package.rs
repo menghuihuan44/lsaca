@@ -251,6 +251,33 @@ fn valid_package_name(name: &str) -> bool {
     }) && !KEYWORDS.contains(&name)
 }
 
+/// Explain why `name` cannot be a dependency name, or return `None` when it
+/// is valid.
+///
+/// Dependency names use the same lexical rules as package names. Keeping the
+/// check here lets `lsaca add` and the manifest parser share one definition,
+/// so the command can never accept a name the compiler later rejects.
+pub fn dependency_name_error(name: &str) -> Option<String> {
+    if name == "std" {
+        return Some(String::from(
+            "`std` is reserved for the standard library and cannot be a dependency name",
+        ));
+    }
+    if valid_package_name(name) {
+        return None;
+    }
+    if KEYWORDS.contains(&name) {
+        Some(format!(
+            "`{name}` is a keyword and cannot be a dependency name"
+        ))
+    } else {
+        Some(format!(
+            "invalid dependency name `{name}`: dependency names start with a lowercase \
+             letter or `_` and contain only lowercase ASCII letters, digits and `_`"
+        ))
+    }
+}
+
 /// Whether `version` is three dot-separated integers such as `0.1.0`.
 fn valid_version(version: &str) -> bool {
     let mut parts = version.split('.');
@@ -582,21 +609,7 @@ impl<'a> ManifestParser<'a> {
             .dependencies
             .iter()
             .any(|dependency| dependency.name == key);
-        if key == "std" {
-            self.error(
-                "`std` is reserved for the standard library and cannot be a dependency name",
-                key_span.0,
-                key_span.1,
-            );
-        } else if !valid_package_name(key) {
-            let message = if KEYWORDS.contains(&key) {
-                format!("`{key}` is a keyword and cannot be a dependency name")
-            } else {
-                format!(
-                    "invalid dependency name `{key}`: dependency names start with a lowercase \
-                     letter or `_` and contain only lowercase ASCII letters, digits and `_`"
-                )
-            };
+        if let Some(message) = dependency_name_error(key) {
             self.error(message, key_span.0, key_span.1);
         }
         if duplicate {

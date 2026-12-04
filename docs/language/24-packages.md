@@ -112,10 +112,11 @@ exactly the inline table `{ path = "..." }`:
 - the dependency directory must exist, must contain its own `lsaca.toml`,
   and must be a library package (it must contain `src/lib.ls`).
 
-The dependency **key** and the dependency's own package `name` are separate
-things at the moment: the crate you import is always named by the
-dependency's manifest `name`, not by the key in your `[dependencies]`
-table. Keep the two the same to avoid confusion.
+`lsaca add` requires the key to equal the dependency's own package `name`, and
+refuses a package whose `name` differs, because imports always use that name
+and the manifest has no rename syntax. If you edit the manifest by hand, the
+two can differ (see the limitations below), but keeping them equal is strongly
+recommended.
 
 Only path dependencies are supported. There is no registry, no version
 selection, no git dependency, no lockfile and no workspace file; the
@@ -362,6 +363,45 @@ The differences follow from adopting a directory that may already contain work:
 `lsaca new` and `lsaca init` are the only commands that create package files;
 neither touches an existing source tree beyond refusing a conflict.
 
+## Adding and removing dependencies
+
+`lsaca add <NAME> --path <DIR>` edits the nearest `lsaca.toml` and writes one
+dependency entry. It is a manifest editor, not a package installer: nothing is
+downloaded, there is no registry or version to resolve, and the only form it
+accepts is the path form described above.
+
+```console
+$ lsaca add util --path ../util
+lsaca: added dependency 'util' (path '../util') to .../app/lsaca.toml
+```
+
+The command checks the dependency before writing:
+
+- `DIR` must exist, be a directory, and contain `lsaca.toml` and `src/lib.ls`;
+- `DIR` must not be the package being edited;
+- the dependency's own package `name` must equal `NAME`, because imports use
+  that name and there is no rename syntax;
+- a name that is already declared is accepted unchanged only when it points at
+  the same directory; a different path is a conflict, so remove the old entry
+  first.
+
+The new entry is inserted after the last meaningful line of an existing
+`[dependencies]` table, or the table is appended at the end of the file.
+Comments, blank lines and other entries are preserved, line endings are kept,
+and the path is stored relative to the manifest with forward slashes. If the
+edited manifest does not parse, the original file is restored.
+
+```console
+$ lsaca remove util
+lsaca: removed dependency 'util' from .../app/lsaca.toml
+```
+
+`lsaca remove <NAME>` deletes that declaration line and leaves the
+(possibly empty) `[dependencies]` table in place. Removing a name that is not
+declared is an error. Neither command fetches anything or edits source files;
+both exit with `2` on a usage mistake and `1` on a manifest or package
+problem.
+
 ## Tests
 
 `lsaca test` runs the package's test programs. A test is a top-level
@@ -568,8 +608,10 @@ package's root module. A library package contributes no entry point.
 - The manifest is a small subset of TOML: no arrays, numbers, booleans,
   multi-line strings, dotted keys, inline tables other than a dependency, or
   other tables and keys.
-- A dependency key does not have to match the dependency's own package name;
-  imports always use the package name. Keeping them the same is recommended.
+- A dependency key does not have to match the dependency's own package name
+  in a hand-written manifest; imports always use the package name.
+  `lsaca add` refuses that mismatch instead of writing it, because lsaca has
+  no rename syntax.
 - A package may not contain both `src/main.ls` and `src/lib.ls`: the
   compiler rejects it with `E0001`. Pick one root file.
 - No `[lib]` or `[bin]` sections, custom target names or paths, features,
@@ -609,6 +651,10 @@ package's root module. A library package contributes no entry point.
   ordinary program with `fn main`. `lsaca check --all-targets` type-checks the
   root and every test without building any of them; `lsaca build --all-targets`
   builds the root executable and every test without running them.
+- `lsaca add <NAME> --path <DIR>` records a path dependency, and
+  `lsaca remove <NAME>` deletes it again. Both edit only `lsaca.toml` and keep
+  comments and other entries. `NAME` must equal the dependency package's name,
+  and `DIR` must be a library package with `src/lib.ls`.
 - The whole graph becomes one monomorphized program and one C project.
 
 ## What next

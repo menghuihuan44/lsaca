@@ -198,8 +198,9 @@ dependency must be a library package with its own `lsaca.toml` and
 `src/lib.ls`.
 
 The key in `[dependencies]` does not have to match the dependency's package
-name. Imports use the dependency's `name`, not the key. Keeping the two equal
-is less confusing.
+name in a hand-written manifest. Imports use the dependency's `name`, not the
+key. `lsaca add` enforces the match instead of writing that trap, because lsaca
+has no rename syntax; keeping the two equal is the safe habit.
 
 Everything else that `Cargo.toml` allows is absent: arrays, numbers, booleans,
 dotted keys, multi-line strings, other tables, features, profiles, build
@@ -587,7 +588,8 @@ is much smaller.
 | Release build | `cargo build --release` | `lsaca build -r` |
 | Build output | `target/debug`, `target/release` | Current directory or `-o DIR` |
 | Clean build cache | `cargo clean` | `lsaca clean` |
-| Add a dependency | `cargo add` or edit `Cargo.toml` | Edit a path entry in `[dependencies]` |
+| Add a dependency | `cargo add NAME` or edit `Cargo.toml` | `lsaca add NAME --path DIR`, or edit `lsaca.toml` |
+| Remove a dependency | `cargo remove NAME` | `lsaca remove NAME` |
 | Registry | crates.io | None |
 | Git dependencies | Yes | No; path dependencies only |
 | Lockfile | `Cargo.lock` | None |
@@ -640,6 +642,7 @@ build error, `2` usage error, `101` a panic in the compiled program. Cargo uses
 | Glob imports | `use foo::*;` | Parsed but rejected with `E0432` | **Not implemented yet.** Import each name explicitly. |
 | Visibility | `pub`, `pub(crate)`, `pub(super)`, `pub(in path)` | The same four forms | **Same.** Struct fields have independent visibility in both languages. |
 | Package manifest | `Cargo.toml` plus `Cargo.lock` | `lsaca.toml`; no lockfile | **Tooling.** One strict manifest with `[package]` and path `[dependencies]`. |
+| Add or remove a path dependency | `cargo add` / `cargo remove`, with registries, versions and git support | `lsaca add NAME --path DIR` / `lsaca remove NAME`, path only | **Tooling.** The commands edit the manifest only; only path dependencies exist, with no registry, version solver, rename syntax or git source. NAME must equal the dependency package name. |
 | Registry and git dependencies | crates.io, git, version requirements | Path dependencies only | **Not implemented yet.** There is no network client and no version solver. |
 | Workspaces | `[workspace]` and `--workspace` | None | **Not implemented yet.** Use path dependencies between separate packages. |
 | Create a package | `cargo new`, `cargo new --lib`, `cargo init` | `lsaca new`, `lsaca new --lib`, `lsaca init` | **Tooling.** `--lib` selects the library layout; `--name` overrides the directory-derived name, with stricter validation than Cargo. |

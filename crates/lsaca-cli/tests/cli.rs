@@ -175,6 +175,8 @@ fn help_is_printed_without_a_file() {
         "test [OPTIONS]",
         "new [--lib] <DIR>",
         "init [--lib] [DIR]",
+        "add <NAME> --path <DIR>",
+        "remove <NAME>",
         "clean",
         "doc",
         "COMMANDS:",
@@ -1661,7 +1663,8 @@ fn fmt_formats_every_module_of_a_package() {
 #[test]
 fn per_command_help_pages_are_focused() {
     for command in [
-        "run", "build", "emit-c", "check", "test", "fmt", "new", "init", "clean", "version", "help",
+        "run", "build", "emit-c", "check", "test", "fmt", "new", "init", "add", "remove", "clean",
+        "version", "help",
     ] {
         let output = lsaca()
             .arg(command)
@@ -2466,5 +2469,371 @@ fn test_command_imports_a_binary_package() {
         stdout.contains("test test_uses_main_items ... ok"),
         "the binary package test did not run: {:?}",
         stdout
+    );
+}
+
+#[test]
+fn add_and_remove_a_path_dependency() {
+    let dir = unique_dir("dependency-edit");
+    let util = dir.join("util");
+    create_package(
+        &util,
+        "[package]\nname = \"util\"\nversion = \"0.1.0\"\n",
+        &[(
+            "src/lib.ls",
+            "pub fn double(value: i64) -> i64 {\n    value * 2\n}\n",
+        )],
+    );
+    let app = dir.join("app");
+    create_package(
+        &app,
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+        &[(
+            "src/main.ls",
+            "use util::double;\n\nfn main() {\n    println!(\"{}\", double(21));\n}\n",
+        )],
+    );
+    let added = lsaca()
+        .args(["add", "util", "--path", "../util"])
+        .current_dir(&app)
+        .output()
+        .expect("could not run lsaca");
+    let stderr = String::from_utf8_lossy(&added.stderr);
+    assert_eq!(
+        added.status.code(),
+        Some(0),
+        "lsaca add failed: {:?}",
+        stderr
+    );
+    assert!(
+        stderr.contains("added dependency 'util'") && stderr.contains("path '../util'"),
+        "unexpected add message: {:?}",
+        stderr
+    );
+    let expected = "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nutil = { path = \"../util\" }\n";
+    let manifest = fs::read_to_string(app.join("lsaca.toml")).expect("could not read lsaca.toml");
+    assert_eq!(manifest, expected);
+
+    let check = lsaca()
+        .arg("check")
+        .current_dir(&app)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(
+        check.status.code(),
+        Some(0),
+        "the added dependency did not resolve: {:?}",
+        String::from_utf8_lossy(&check.stderr)
+    );
+
+    let again = lsaca()
+        .args(["add", "util", "--path", "../util"])
+        .current_dir(&app)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(again.status.code(), Some(0));
+    assert!(
+        String::from_utf8_lossy(&again.stderr).contains("already declared"),
+        "a repeated add should report the dependency: {:?}",
+        String::from_utf8_lossy(&again.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(app.join("lsaca.toml")).expect("could not read lsaca.toml"),
+        expected
+    );
+
+    let removed = lsaca()
+        .args(["remove", "util"])
+        .current_dir(&app)
+        .output()
+        .expect("could not run lsaca");
+    let stderr = String::from_utf8_lossy(&removed.stderr);
+    assert_eq!(
+        removed.status.code(),
+        Some(0),
+        "lsaca remove failed: {:?}",
+        stderr
+    );
+    assert!(
+        stderr.contains("removed dependency 'util'"),
+        "unexpected remove message: {:?}",
+        stderr
+    );
+    assert_eq!(
+        fs::read_to_string(app.join("lsaca.toml")).expect("could not read lsaca.toml"),
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\n"
+    );
+    let after = lsaca()
+        .arg("check")
+        .current_dir(&app)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(
+        after.status.code(),
+        Some(1),
+        "the removed dependency should no longer resolve"
+    );
+}
+
+#[test]
+fn add_preserves_comments_and_existing_dependencies() {
+    let dir = unique_dir("dependency-comments");
+    for name in ["util", "extra"] {
+        create_package(
+            &dir.join(name),
+            &format!("[package]\nname = \"{}\"\nversion = \"0.1.0\"\n", name),
+            &[("src/lib.ls", "")],
+        );
+    }
+    let app = dir.join("app");
+    let original = "# package comment\n[package]\nname = \"app\" # trailing\nversion = \"0.1.0\"\n\n# dependencies\n[dependencies]\nutil = { path = \"../util\" }\n";
+    create_package(&app, original, &[("src/main.ls", "fn main() {}\n")]);
+    let output = lsaca()
+        .args(["add", "extra", "--path", "../extra"])
+        .current_dir(&app)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "lsaca add failed: {:?}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let expected = "# package comment\n[package]\nname = \"app\" # trailing\nversion = \"0.1.0\"\n\n# dependencies\n[dependencies]\nutil = { path = \"../util\" }\nextra = { path = \"../extra\" }\n";
+    assert_eq!(
+        fs::read_to_string(app.join("lsaca.toml")).expect("could not read lsaca.toml"),
+        expected
+    );
+    let removed = lsaca()
+        .args(["remove", "util"])
+        .current_dir(&app)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(
+        removed.status.code(),
+        Some(0),
+        "lsaca remove failed: {:?}",
+        String::from_utf8_lossy(&removed.stderr)
+    );
+    let expected = "# package comment\n[package]\nname = \"app\" # trailing\nversion = \"0.1.0\"\n\n# dependencies\n[dependencies]\nextra = { path = \"../extra\" }\n";
+    assert_eq!(
+        fs::read_to_string(app.join("lsaca.toml")).expect("could not read lsaca.toml"),
+        expected
+    );
+}
+
+#[test]
+fn add_rejects_invalid_paths_and_names() {
+    let dir = unique_dir("dependency-invalid");
+    create_package(
+        &dir.join("util"),
+        "[package]\nname = \"util\"\nversion = \"0.1.0\"\n",
+        &[("src/lib.ls", "")],
+    );
+    create_package(
+        &dir.join("actual_name"),
+        "[package]\nname = \"actual_name\"\nversion = \"0.1.0\"\n",
+        &[("src/lib.ls", "")],
+    );
+    create_package(
+        &dir.join("binary_only"),
+        "[package]\nname = \"binary_only\"\nversion = \"0.1.0\"\n",
+        &[("src/main.ls", "fn main() {}\n")],
+    );
+    let no_manifest = dir.join("no_manifest");
+    fs::create_dir_all(&no_manifest).expect("could not create a plain directory");
+    fs::write(no_manifest.join("lib.ls"), "").expect("could not write a plain file");
+    let app = dir.join("app");
+    create_package(
+        &app,
+        "[package]\nname = \"app\"\nversion = \"0.1.0\"\n",
+        &[("src/main.ls", "fn main() {}\n")],
+    );
+    fs::write(dir.join("not-a-dir"), "not a directory").expect("could not write file");
+    let original = fs::read_to_string(app.join("lsaca.toml")).expect("could not read lsaca.toml");
+    for (arguments, code, expected) in [
+        (
+            vec!["add", "util", "--path", "../missing"],
+            1,
+            "does not exist",
+        ),
+        (
+            vec!["add", "util", "--path", "../not-a-dir"],
+            1,
+            "is not a directory",
+        ),
+        (
+            vec!["add", "util", "--path", "../no_manifest"],
+            1,
+            "does not contain lsaca.toml",
+        ),
+        (
+            vec!["add", "alias", "--path", "../actual_name"],
+            1,
+            "is named 'actual_name'",
+        ),
+        (
+            vec!["add", "binary_only", "--path", "../binary_only"],
+            1,
+            "dependencies must be library packages",
+        ),
+        (
+            vec!["add", "util", "--path", "."],
+            1,
+            "cannot depend on itself",
+        ),
+        (
+            vec!["add", "Foo", "--path", "../util"],
+            2,
+            "invalid dependency name",
+        ),
+        (vec!["add", "match", "--path", "../util"], 2, "is a keyword"),
+        (
+            vec!["add", "std", "--path", "../util"],
+            2,
+            "reserved for the standard library",
+        ),
+        (vec!["add", "util"], 2, "missing --path"),
+        (
+            vec!["add", "util", "--path", "../util", "--path", "../util"],
+            2,
+            "--path may be given only once",
+        ),
+        (
+            vec!["add", "util", "extra", "--path", "../util"],
+            2,
+            "takes one dependency name",
+        ),
+    ] {
+        let output = lsaca()
+            .args(&arguments)
+            .current_dir(&app)
+            .output()
+            .expect("could not run lsaca");
+        assert_eq!(
+            output.status.code(),
+            Some(code),
+            "lsaca {:?} returned the wrong status: {:?}",
+            arguments,
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains(expected),
+            "lsaca {:?} is missing {:?}: {:?}",
+            arguments,
+            expected,
+            stderr
+        );
+        assert_eq!(
+            fs::read_to_string(app.join("lsaca.toml")).expect("could not read lsaca.toml"),
+            original,
+            "a rejected add changed the manifest"
+        );
+    }
+
+    let no_package = unique_dir("dependency-no-package");
+    let output = lsaca()
+        .args(["add", "util", "--path", "../util"])
+        .current_dir(&no_package)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("needs a package"),
+        "expected a package discovery error: {:?}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+#[test]
+fn add_reports_a_conflicting_dependency_and_remove_reports_missing_ones() {
+    let dir = unique_dir("dependency-conflict");
+    for name in ["util", "other"] {
+        create_package(
+            &dir.join(name),
+            &format!("[package]\nname = \"{}\"\nversion = \"0.1.0\"\n", name),
+            &[("src/lib.ls", "")],
+        );
+    }
+    let app = dir.join("app");
+    let original = "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nutil = { path = \"../util\" }\n";
+    create_package(&app, original, &[("src/main.ls", "fn main() {}\n")]);
+    let conflict = lsaca()
+        .args(["add", "util", "--path", "../other"])
+        .current_dir(&app)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(conflict.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&conflict.stderr)
+            .contains("already declared with a different path"),
+        "unexpected conflict error: {:?}",
+        String::from_utf8_lossy(&conflict.stderr)
+    );
+    assert_eq!(
+        fs::read_to_string(app.join("lsaca.toml")).expect("could not read lsaca.toml"),
+        original
+    );
+
+    let missing = lsaca()
+        .args(["remove", "other"])
+        .current_dir(&app)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(missing.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&missing.stderr).contains("is not declared"),
+        "unexpected missing-dependency error: {:?}",
+        String::from_utf8_lossy(&missing.stderr)
+    );
+    for arguments in [
+        vec!["remove"],
+        vec!["remove", "util", "other"],
+        vec!["remove", "--force", "util"],
+    ] {
+        let output = lsaca()
+            .args(&arguments)
+            .current_dir(&app)
+            .output()
+            .expect("could not run lsaca");
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "lsaca {:?} should be a usage error",
+            arguments
+        );
+    }
+}
+
+#[test]
+fn add_from_a_subdirectory_preserves_crlf_line_endings() {
+    let dir = unique_dir("dependency-crlf");
+    create_package(
+        &dir.join("util"),
+        "[package]\nname = \"util\"\nversion = \"0.1.0\"\n",
+        &[("src/lib.ls", "")],
+    );
+    let app = dir.join("app");
+    create_package(
+        &app,
+        "[package]\r\nname = \"app\"\r\nversion = \"0.1.0\"\r\n",
+        &[("src/main.ls", "fn main() {}\n")],
+    );
+    let output = lsaca()
+        .args(["add", "util", "--path", "../../util"])
+        .current_dir(app.join("src"))
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "lsaca add from a subdirectory failed: {:?}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let expected = "[package]\r\nname = \"app\"\r\nversion = \"0.1.0\"\r\n\r\n[dependencies]\r\nutil = { path = \"../util\" }\r\n";
+    assert_eq!(
+        fs::read_to_string(app.join("lsaca.toml")).expect("could not read lsaca.toml"),
+        expected
     );
 }

@@ -302,7 +302,7 @@ published as a static documentation site, plus
 - **Tested end to end**: 1,036 compiler unit tests, 22 end-to-end test
   functions that compile and run more than 150 programs (single files, the real
   programs under `examples/programs/` checked byte for byte, module trees and
-  packages), 121 robustness tests, 59 CLI tests, a 10,357-check C runtime
+  packages), 121 robustness tests, 64 CLI tests, a 10,357-check C runtime
   suite and a 121-check runtime smoke script; CI runs the test matrix on Linux,
   macOS and Windows, plus AddressSanitizer and UndefinedBehaviorSanitizer jobs.
 
@@ -358,6 +358,8 @@ lsaca test [--filter <text>] [--skip <text>] [--exact] [--list] [--no-run] run o
 lsaca fmt <FILE.ls> [--check] [--stdout]     rewrite a file with canonical indentation
 lsaca new [--lib] [--name <NAME>] <DIR>      create a package (binary by default)
 lsaca init [--lib] [--name <NAME>] [DIR]     set up a package in an existing directory
+lsaca add <NAME> --path <DIR>                add a path dependency to the manifest
+lsaca remove <NAME>                          remove a dependency from the manifest
 lsaca clean [-v]                             remove the compiler build cache
 lsaca doc [--print]                          open the language documentation
 lsaca version | help [COMMAND]               print the version or help
@@ -388,6 +390,16 @@ into an identifier (`hello-pkg` becomes `hello_pkg`); `--name <NAME>` sets it
 explicitly. An explicit name is validated, not rewritten: it must already use
 lowercase ASCII letters, digits and `_`, and it cannot be a keyword or `std`,
 so `--name my-app` is a usage error.
+`lsaca add <NAME> --path <DIR>` records a path dependency in the nearest
+manifest. `NAME` must match the dependency package's own name: imports use the
+package name, and lsaca has no rename syntax. `DIR` must be an existing library
+package directory containing `lsaca.toml` and `src/lib.ls`. The path is stored
+relative to the manifest with forward slashes, comments and other entries are
+preserved, and adding a name that is already declared only succeeds when it
+already points at the same directory. `lsaca remove <NAME>` deletes that
+declaration again. There is no registry, version selection or git dependency in
+lsaca: path dependencies are the only kind, so both commands edit the manifest
+only.
 `lsaca help <COMMAND>` and `lsaca <COMMAND> --help` print a focused page for
 each command. `lsaca doc` opens the published tutorial, language reference and
 standard library in your browser; `--print` prints the URL without opening it,
@@ -1047,7 +1059,7 @@ comparison for compiler changes.
 ## Testing
 
 ```sh
-cargo test --workspace   # 1,036 unit + 22 end-to-end + 121 robustness + 59 CLI tests
+cargo test --workspace   # 1,036 unit + 22 end-to-end + 121 robustness + 64 CLI tests
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps

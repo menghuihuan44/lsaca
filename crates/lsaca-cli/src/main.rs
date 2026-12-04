@@ -74,6 +74,8 @@ fn dispatch(args: &[String]) -> CliResult {
         "fmt" => command_fmt(&args[1..]),
         "new" => command_new(&args[1..]),
         "init" => command_init(&args[1..]),
+        "add" => command_add(&args[1..]),
+        "remove" => command_remove(&args[1..]),
         "clean" => command_clean(&args[1..]),
         "doc" => command_doc(&args[1..]),
         "version" | "--version" | "-V" => command_version(&args[1..]),
@@ -110,6 +112,8 @@ fn help_topic(command: &str) -> Option<&'static str> {
         "fmt" => Some("fmt"),
         "new" => Some("new"),
         "init" => Some("init"),
+        "add" => Some("add"),
+        "remove" => Some("remove"),
         "clean" => Some("clean"),
         "doc" => Some("doc"),
         "version" => Some("version"),
@@ -1273,6 +1277,496 @@ fn write_package_files(destination: &Path, name: &str, kind: PackageKind) -> Res
     Ok(())
 }
 
+/// Options of 'lsaca add'.
+struct AddOptions {
+    /// Dependency name, which is also the import name in lsaca code.
+    name: String,
+    /// Path of the dependency package, relative to the current directory.
+    path: PathBuf,
+}
+
+/// Parse 'lsaca add <NAME> --path <DIR>'.
+fn parse_add_options(args: &[String]) -> Result<AddOptions, Cli> {
+    let mut name: Option<String> = None;
+    let mut path: Option<PathBuf> = None;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--help" | "-h" => return Err(Cli::Help(Some("add"))),
+            "--path" => {
+                index += 1;
+                let Some(value) = args.get(index) else {
+                    return Err(Cli::Usage(String::from("missing value after --path")));
+                };
+                if path.is_some() {
+                    return Err(Cli::Usage(String::from("--path may be given only once")));
+                }
+                path = Some(PathBuf::from(value));
+            }
+            other if other.starts_with('-') => {
+                return Err(Cli::Usage(format!(
+                    "unknown option '{}' for 'lsaca add'",
+                    other
+                )));
+            }
+            other => {
+                if name.is_some() {
+                    return Err(Cli::Usage(format!(
+                        "unexpected argument '{}': 'lsaca add' takes one dependency name",
+                        other
+                    )));
+                }
+                name = Some(other.to_string());
+            }
+        }
+        index += 1;
+    }
+    let Some(name) = name else {
+        return Err(Cli::Usage(String::from(
+            "no dependency name given for 'lsaca add'",
+        )));
+    };
+    let Some(path) = path else {
+        return Err(Cli::Usage(String::from(
+            "missing --path <DIR> for 'lsaca add'",
+        )));
+    };
+    Ok(AddOptions { name, path })
+}
+
+/// Add a path dependency to the nearest package manifest.
+fn command_add(args: &[String]) -> CliResult {
+    let options = parse_add_options(args)?;
+    if let Some(message) = package::dependency_name_error(&options.name) {
+        return Err(Cli::Usage(message));
+    }
+    let manifest_path = dependency_manifest("add")?;
+    let manifest_name = manifest_path_string(&manifest_path);
+    let package_dir = manifest_path
+        .parent()
+        .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+    let dependency_dir = resolve_dependency_directory(&options.name, &options.path)?;
+    if dependency_dir == package_dir {
+        return Err(Cli::Failure(format!(
+            "cannot add dependency '{}': a package cannot depend on itself",
+            options.name
+        )));
+    }
+    let (text, manifest) = read_dependency_manifest(&manifest_path)?;
+    if let Some(existing) = manifest
+        .dependencies
+        .iter()
+        .find(|dependency| dependency.name == options.name)
+    {
+        if existing.path == dependency_dir {
+            eprintln!(
+                "lsaca: dependency '{}' is already declared in {}; nothing to do",
+                options.name, manifest_name
+            );
+            return Ok(0);
+        }
+        return Err(Cli::Failure(format!(
+            "dependency '{}' is already declared with a different path; run 'lsaca remove {}' first",
+            options.name, options.name
+        )));
+    }
+    verify_dependency_package(&options.name, &dependency_dir)?;
+    let relative = relative_dependency_path(&package_dir, &dependency_dir);
+    if relative.as_os_str().is_empty() {
+        return Err(Cli::Failure(format!(
+            "cannot add dependency '{}': a package cannot depend on itself",
+            options.name
+        )));
+    }
+    let stored_path = manifest_path_string(&relative);
+    let newline = manifest_newline(&text);
+    let entry = format!(
+        "{} = {{ path = \"{}\" }}",
+        options.name,
+        escape_manifest_path(&stored_path)?
+    );
+    let updated = match dependency_section_offset(&text) {
+        Some(offset) => insert_manifest_line(&text, offset, &entry, newline),
+        None => append_dependency_section(&text, &entry, newline),
+    };
+    write_manifest_checked(&manifest_path, &text, &updated)?;
+    eprintln!(
+        "lsaca: added dependency '{}' (path '{}') to {}",
+        options.name, stored_path, manifest_name
+    );
+    Ok(0)
+}
+
+/// Parse 'lsaca remove <NAME>'.
+fn parse_remove_name(args: &[String]) -> Result<String, Cli> {
+    let mut name: Option<String> = None;
+    for arg in args {
+        match arg.as_str() {
+            "--help" | "-h" => return Err(Cli::Help(Some("remove"))),
+            other if other.starts_with('-') => {
+                return Err(Cli::Usage(format!(
+                    "unknown option '{}' for 'lsaca remove'",
+                    other
+                )));
+            }
+            other => {
+                if name.is_some() {
+                    return Err(Cli::Usage(format!(
+                        "unexpected argument '{}': 'lsaca remove' takes one dependency name",
+                        other
+                    )));
+                }
+                name = Some(other.to_string());
+            }
+        }
+    }
+    name.ok_or_else(|| Cli::Usage(String::from("no dependency name given for 'lsaca remove'")))
+}
+
+/// Remove a path dependency from the nearest package manifest.
+fn command_remove(args: &[String]) -> CliResult {
+    let name = parse_remove_name(args)?;
+    let manifest_path = dependency_manifest("remove")?;
+    let manifest_name = manifest_path_string(&manifest_path);
+    let (text, manifest) = read_dependency_manifest(&manifest_path)?;
+    if !manifest
+        .dependencies
+        .iter()
+        .any(|dependency| dependency.name == name)
+    {
+        return Err(Cli::Failure(format!(
+            "dependency '{}' is not declared in {}",
+            name, manifest_name
+        )));
+    }
+    let Some((start, end)) = dependency_line_range(&text, &name) else {
+        return Err(Cli::Failure(format!(
+            "could not locate the declaration of dependency '{}' in {}",
+            name, manifest_name
+        )));
+    };
+    let updated = format!("{}{}", &text[..start], &text[end..]);
+    write_manifest_checked(&manifest_path, &text, &updated)?;
+    eprintln!(
+        "lsaca: removed dependency '{}' from {}",
+        name, manifest_name
+    );
+    Ok(0)
+}
+
+/// Find the nearest lsaca.toml for a dependency command.
+fn dependency_manifest(command: &str) -> Result<PathBuf, Cli> {
+    let current_dir = env::current_dir()?;
+    match package::discover_manifest(&current_dir) {
+        Ok(Some(manifest)) => Ok(manifest),
+        Ok(None) => Err(Cli::Usage(format!(
+            "'lsaca {}' needs a package: no lsaca.toml found in {} or its ancestors",
+            command,
+            current_dir.display()
+        ))),
+        Err(error) => Err(Cli::Failure(error.to_string())),
+    }
+}
+
+/// Resolve and validate the directory of a dependency being added.
+fn resolve_dependency_directory(name: &str, path: &Path) -> Result<PathBuf, Cli> {
+    let canonical = match fs::canonicalize(path) {
+        Ok(path) => path,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return Err(Cli::Failure(format!(
+                "cannot add dependency '{}': path `{}` does not exist",
+                name,
+                path.display()
+            )));
+        }
+        Err(error) => {
+            return Err(Cli::Failure(format!(
+                "cannot add dependency '{}': cannot resolve `{}`: {}",
+                name,
+                path.display(),
+                error
+            )));
+        }
+    };
+    if !canonical.is_dir() {
+        return Err(Cli::Failure(format!(
+            "cannot add dependency '{}': `{}` is not a directory",
+            name,
+            path.display()
+        )));
+    }
+    if !canonical.join("lsaca.toml").is_file() {
+        return Err(Cli::Failure(format!(
+            "cannot add dependency '{}': `{}` does not contain lsaca.toml",
+            name,
+            path.display()
+        )));
+    }
+    Ok(canonical)
+}
+
+/// Check that the directory being added is a library package whose package
+/// name matches the dependency key.
+///
+/// lsaca imports a dependency by its package name, not by its key in
+/// [dependencies], and has no rename syntax. Accepting a different key would
+/// add a dependency that cannot be imported, so the command rejects it.
+fn verify_dependency_package(name: &str, directory: &Path) -> Result<(), Cli> {
+    let display = manifest_path_string(directory);
+    if !directory.join("src/lib.ls").is_file() {
+        return Err(Cli::Failure(format!(
+            "cannot add dependency '{}': '{}' does not contain src/lib.ls; dependencies must be library packages",
+            name, display
+        )));
+    }
+    let manifest_path = directory.join("lsaca.toml");
+    let mut sources = SourceMap::new();
+    let mut diagnostics = Diagnostics::new();
+    let manifest = package::parse_manifest(&manifest_path, &mut sources, &mut diagnostics);
+    if !diagnostics.is_empty() {
+        eprint!("{}", diagnostics.render(&sources));
+    }
+    let Some(manifest) = manifest else {
+        return Err(Cli::Failure(format!(
+            "cannot add dependency '{}': the manifest in '{}' is invalid",
+            name, display
+        )));
+    };
+    if manifest.package.name != name {
+        return Err(Cli::Failure(format!(
+            "cannot add dependency '{}': the package in '{}' is named '{}'; lsaca imports a dependency by its package name and has no rename syntax, so use '{}' as the dependency name",
+            name, display, manifest.package.name, manifest.package.name
+        )));
+    }
+    Ok(())
+}
+
+/// Read a manifest and parse it, reporting its diagnostics when it is invalid.
+fn read_dependency_manifest(path: &Path) -> Result<(String, package::Manifest), Cli> {
+    let text = fs::read_to_string(path)
+        .map_err(|error| Cli::Failure(format!("cannot read {}: {}", path.display(), error)))?;
+    let mut sources = SourceMap::new();
+    let mut diagnostics = Diagnostics::new();
+    let manifest = package::parse_manifest(path, &mut sources, &mut diagnostics);
+    if !diagnostics.is_empty() {
+        eprint!("{}", diagnostics.render(&sources));
+    }
+    match manifest {
+        Some(manifest) if diagnostics.is_empty() => Ok((text, manifest)),
+        _ => Err(Cli::Failure(format!(
+            "cannot update {}: the manifest is invalid",
+            path.display()
+        ))),
+    }
+}
+
+/// Write an edited manifest, then parse it again; restore the original bytes
+/// and fail when the edit would have produced an invalid manifest.
+fn write_manifest_checked(path: &Path, original: &str, updated: &str) -> Result<(), Cli> {
+    fs::write(path, updated)
+        .map_err(|error| Cli::Failure(format!("cannot write {}: {}", path.display(), error)))?;
+    let mut sources = SourceMap::new();
+    let mut diagnostics = Diagnostics::new();
+    let manifest = package::parse_manifest(path, &mut sources, &mut diagnostics);
+    if diagnostics.is_empty() && manifest.is_some() {
+        return Ok(());
+    }
+    let restored = fs::write(path, original);
+    if !diagnostics.is_empty() {
+        eprint!("{}", diagnostics.render(&sources));
+    }
+    let suffix = match restored {
+        Ok(()) => "the original manifest was restored",
+        Err(_) => "the original manifest could not be restored",
+    };
+    Err(Cli::Failure(format!(
+        "refusing to update {}: the edited manifest is invalid; {}",
+        path.display(),
+        suffix
+    )))
+}
+
+/// Make `target` relative to the directory `base`.
+fn relative_dependency_path(base: &Path, target: &Path) -> PathBuf {
+    let base_components: Vec<std::path::Component> = base.components().collect();
+    let target_components: Vec<std::path::Component> = target.components().collect();
+    let mut common = 0;
+    while common < base_components.len()
+        && common < target_components.len()
+        && base_components[common] == target_components[common]
+    {
+        common += 1;
+    }
+    let mut relative = PathBuf::new();
+    for component in &base_components[common..] {
+        if matches!(component, std::path::Component::Normal(_)) {
+            relative.push("..");
+        }
+    }
+    for component in &target_components[common..] {
+        relative.push(component.as_os_str());
+    }
+    relative
+}
+
+/// Display a path the way manifests store it: forward slashes, without the
+/// Windows verbatim prefix that canonicalization adds.
+fn manifest_path_string(path: &Path) -> String {
+    let text = path.to_string_lossy().replace('\\', "/");
+    text.strip_prefix("//?/")
+        .map_or(text.clone(), str::to_string)
+}
+
+/// Escape a path for a double-quoted manifest string.
+fn escape_manifest_path(path: &str) -> Result<String, Cli> {
+    let mut escaped = String::with_capacity(path.len());
+    for character in path.chars() {
+        match character {
+            '\\' => escaped.push_str("\\\\"),
+            '"' => escaped.push_str("\\\""),
+            '\n' => escaped.push_str("\\n"),
+            '\t' => escaped.push_str("\\t"),
+            '\r' => {
+                return Err(Cli::Failure(String::from(
+                    "cannot store a dependency path that contains a carriage return",
+                )));
+            }
+            other => escaped.push(other),
+        }
+    }
+    Ok(escaped)
+}
+
+/// The line ending used by a manifest.
+fn manifest_newline(text: &str) -> &'static str {
+    if text.contains("\r\n") { "\r\n" } else { "\n" }
+}
+
+/// One physical line of a manifest. `end` excludes the line ending and a
+/// trailing carriage return; `full_end` includes the line ending.
+struct ManifestLine {
+    start: usize,
+    end: usize,
+    full_end: usize,
+}
+
+fn manifest_lines(text: &str) -> Vec<ManifestLine> {
+    let mut lines = Vec::new();
+    let mut start = 0;
+    while start < text.len() {
+        let newline = text[start..].find('\n').map(|offset| start + offset);
+        let end = newline.unwrap_or(text.len());
+        let end = if end > start && text.as_bytes()[end - 1] == b'\r' {
+            end - 1
+        } else {
+            end
+        };
+        let full_end = newline.map_or(end, |position| position + 1);
+        lines.push(ManifestLine {
+            start,
+            end,
+            full_end,
+        });
+        if newline.is_none() {
+            break;
+        }
+        start = full_end;
+    }
+    lines
+}
+
+/// Name of a `[table]` header line, if the line is a header.
+fn manifest_table_name(line: &str) -> Option<&str> {
+    let trimmed = line.trim();
+    let rest = trimmed.strip_prefix('[')?;
+    let close = rest.find(']')?;
+    Some(rest[..close].trim())
+}
+
+/// Byte offset immediately after the last meaningful line of an existing
+/// `[dependencies]` section, or `None` when the section does not exist.
+fn dependency_section_offset(text: &str) -> Option<usize> {
+    let lines = manifest_lines(text);
+    let header = lines.iter().position(|line| {
+        manifest_table_name(&text[line.start..line.end]) == Some("dependencies")
+    })?;
+    let mut offset = lines[header].full_end;
+    for line in &lines[header + 1..] {
+        let content = &text[line.start..line.end];
+        let trimmed = content.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if trimmed.starts_with('[') {
+            break;
+        }
+        offset = line.full_end;
+    }
+    Some(offset)
+}
+
+/// Insert `entry` on its own line at `offset`.
+fn insert_manifest_line(text: &str, offset: usize, entry: &str, newline: &str) -> String {
+    let mut updated = String::with_capacity(text.len() + entry.len() + newline.len() * 2);
+    updated.push_str(&text[..offset]);
+    if offset > 0 && !text[..offset].ends_with('\n') {
+        updated.push_str(newline);
+    }
+    updated.push_str(entry);
+    updated.push_str(newline);
+    updated.push_str(&text[offset..]);
+    updated
+}
+
+/// Append a new `[dependencies]` section with one entry.
+fn append_dependency_section(text: &str, entry: &str, newline: &str) -> String {
+    let mut updated = String::with_capacity(text.len() + entry.len() + 32);
+    updated.push_str(text);
+    if !updated.is_empty() {
+        let mut end = updated.len();
+        let mut trailing = 0;
+        while end > 0 && updated.as_bytes()[end - 1] == b'\n' {
+            trailing += 1;
+            end -= 1;
+        }
+        if trailing == 0 {
+            updated.push_str(newline);
+            updated.push_str(newline);
+        } else if trailing == 1 {
+            updated.push_str(newline);
+        }
+    }
+    updated.push_str("[dependencies]");
+    updated.push_str(newline);
+    updated.push_str(entry);
+    updated.push_str(newline);
+    updated
+}
+
+/// Byte range of the declaration line of dependency `name`.
+fn dependency_line_range(text: &str, name: &str) -> Option<(usize, usize)> {
+    let lines = manifest_lines(text);
+    let mut in_dependencies = false;
+    for line in &lines {
+        let content = &text[line.start..line.end];
+        let trimmed = content.trim();
+        if trimmed.starts_with('[') {
+            in_dependencies = manifest_table_name(trimmed) == Some("dependencies");
+            continue;
+        }
+        if !in_dependencies || trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let key_end = trimmed
+            .find(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
+            .unwrap_or(trimmed.len());
+        if &trimmed[..key_end] == name {
+            return Some((line.start, line.full_end));
+        }
+    }
+    None
+}
+
 /// Remove the compiler build cache used for this machine.
 fn command_clean(args: &[String]) -> CliResult {
     let mut verbose = false;
@@ -1733,6 +2227,8 @@ COMMANDS:
     fmt [FILE.ls|DIR] [--check]  format one file or every module of a package
     new [--lib] <DIR>            create a new package (binary by default)
     init [--lib] [DIR]           set up a package in an existing directory
+    add <NAME> --path <DIR>      add a path dependency to the package manifest
+    remove <NAME>                remove a dependency from the package manifest
     clean                        remove the compiler build cache
     doc                          open the language documentation
     version                      print the compiler version
@@ -1757,6 +2253,12 @@ the package root and every top-level tests/*.ls program.
 
 'lsaca new' and 'lsaca init' derive the package name from the directory name;
 --name NAME sets it explicitly instead and must be a valid package name.
+
+'lsaca add' adds a path dependency to the nearest lsaca.toml. NAME must match
+the dependency package's own name, which is also the name imports use, and
+--path points at an existing library package directory. 'lsaca remove' deletes
+that declaration again. Both commands edit only the manifest and preserve its
+comments and other entries.
 
 'lsaca fmt' formats a single file, or - when given a directory (or no path at
 all inside a package) - every module file under that package's src directory.
@@ -1973,6 +2475,52 @@ EXIT CODES:
     2   command line usage error
 "#
         }
+        "add" => {
+            r#"lsaca add - add a path dependency to the package manifest
+
+USAGE:
+    lsaca add <NAME> --path <DIR>
+
+Adds a path dependency to the nearest lsaca.toml, walking up from the current
+directory. NAME must match the dependency package's own name: lsaca imports a
+dependency by its package name and has no rename syntax. --path names an
+existing library package directory containing lsaca.toml and src/lib.ls. The
+path is resolved from the current directory and stored relative to the manifest
+with forward slashes. Comments and other manifest entries are preserved. A
+package cannot depend on itself, and an existing dependency with the same name
+must be removed first. lsaca supports path dependencies only: there is no
+registry and no version field in a dependency entry.
+
+OPTIONS:
+        --path <DIR>             directory of the dependency package (required)
+    -h, --help                  print this help
+
+EXIT CODES:
+    0   success (or the dependency was already declared with that path)
+    1   the path is invalid, or the manifest could not be updated
+    2   command line usage error, including an invalid dependency name
+"#
+        }
+        "remove" => {
+            r#"lsaca remove - remove a dependency from the package manifest
+
+USAGE:
+    lsaca remove <NAME>
+
+Removes the named path dependency from the nearest lsaca.toml, walking up from
+the current directory. Only that declaration is deleted; comments, blank lines
+and every other entry stay untouched. It is not an error for the dependency
+section to remain empty.
+
+OPTIONS:
+    -h, --help                   print this help
+
+EXIT CODES:
+    0   success
+    1   the dependency is not declared, or the manifest could not be updated
+    2   command line usage error
+"#
+        }
         "clean" => {
             r#"lsaca clean - remove the compiler build cache
 
@@ -2042,7 +2590,7 @@ With no command, prints the overview. With a command name, prints that
 command's focused usage page. Unknown commands are a usage error.
 
 COMMANDS:
-    run, build, emit-c, check, test, fmt, new, init, clean, doc, version, help
+    run, build, emit-c, check, test, fmt, new, init, add, remove, clean, doc, version, help
 
 OPTIONS:
     -h, --help                   print this help

@@ -106,6 +106,8 @@ chapter gives the detail.
 | cargo doc | lsaca doc [--print] | **Tooling** | Opens the published Markdown tutorial and reference; no API pages are generated from items. --print prints the URL without opening a browser. |
 | cargo fmt | lsaca fmt | **Same** | Formats a file or a package source tree. |
 | cargo help | lsaca help [COMMAND] | **Tooling** | Focused help pages are part of the single binary; the command also accepts --help. |
+| `cargo add NAME` | `lsaca add NAME --path DIR` | **Tooling** | Records a path dependency in the nearest `lsaca.toml`. There is no registry, version requirement, git source or rename syntax; `NAME` must equal the dependency package name, and `DIR` must be a library package with `src/lib.ls`. Comments and other entries are preserved. |
+| `cargo remove NAME` | `lsaca remove NAME` | **Tooling** | Deletes the dependency declaration line and leaves the (possibly empty) `[dependencies]` table in place. Removing an undeclared name is an error. |
 | crates.io and Cargo.lock | No registry or lockfile | **Not implemented yet** | Out of scope for 2.x; path dependencies cover the intended use. |
 | rustup toolchains | One installed lsaca binary | **Tooling** | No toolchain manager. |
 | rustc --edition | Edition 2024 manifest field | **Tooling** | The edition is part of the package manifest. |
