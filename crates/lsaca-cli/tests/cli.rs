@@ -869,6 +869,193 @@ fn new_lib_creates_a_checked_library_package() {
 }
 
 #[test]
+fn new_name_overrides_the_directory_name() {
+    let dir = unique_dir("new-explicit-name");
+    let package = dir.join("renamed-dir");
+    let output = lsaca()
+        .arg("new")
+        .arg("--name")
+        .arg("custom_pkg")
+        .arg(&package)
+        .output()
+        .expect("could not run lsaca");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "lsaca new --name failed: {:?}",
+        stderr
+    );
+    assert!(
+        stderr.contains("created binary package 'custom_pkg'"),
+        "the explicit name was not used: {:?}",
+        stderr
+    );
+    let manifest = fs::read_to_string(package.join("lsaca.toml"))
+        .expect("could not read the generated manifest");
+    assert!(
+        manifest.contains("name = \"custom_pkg\""),
+        "unexpected manifest: {:?}",
+        manifest
+    );
+    let run = lsaca()
+        .arg("run")
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "package with an explicit name failed to run: {:?}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "Hello, world!\n");
+}
+
+#[test]
+fn init_name_overrides_the_directory_name() {
+    let dir = unique_dir("init-explicit-name");
+    let package = dir.join("renamed-init");
+    fs::create_dir_all(&package).expect("could not create the package directory");
+    let output = lsaca()
+        .arg("init")
+        .arg("--name")
+        .arg("custom_init")
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "lsaca init --name failed: {:?}",
+        stderr
+    );
+    assert!(
+        stderr.contains("created binary package 'custom_init'"),
+        "the explicit name was not used: {:?}",
+        stderr
+    );
+    let manifest = fs::read_to_string(package.join("lsaca.toml"))
+        .expect("could not read the generated manifest");
+    assert!(
+        manifest.contains("name = \"custom_init\""),
+        "unexpected manifest: {:?}",
+        manifest
+    );
+    let run = lsaca()
+        .arg("run")
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(
+        run.status.code(),
+        Some(0),
+        "initialised package with an explicit name failed to run: {:?}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "Hello, world!\n");
+}
+
+#[test]
+fn explicit_package_names_are_not_rewritten() {
+    let dir = unique_dir("invalid-explicit-name");
+    for (index, (name, expected)) in [
+        ("Foo", "invalid package name `Foo`"),
+        ("my-app", "invalid package name `my-app`"),
+        ("match", "is a keyword and cannot be a package name"),
+        (
+            "std",
+            "reserved for the standard library and cannot be a package name",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let package = dir.join(format!("invalid-{}", index));
+        let output = lsaca()
+            .arg("new")
+            .arg("--name")
+            .arg(name)
+            .arg(&package)
+            .output()
+            .expect("could not run lsaca");
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "--name {} was accepted: {:?}",
+            name,
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains(expected),
+            "unexpected error for --name {}: {:?}",
+            name,
+            stderr
+        );
+        assert!(
+            !package.exists(),
+            "a rejected name must not create {}",
+            package.display()
+        );
+    }
+
+    let package = dir.join("init-invalid");
+    fs::create_dir_all(&package).expect("could not create the package directory");
+    let output = lsaca()
+        .arg("init")
+        .arg("--name")
+        .arg("NotValid")
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("invalid package name"),
+        "unexpected init error: {:?}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        !package.join("lsaca.toml").exists(),
+        "a rejected init must not write lsaca.toml"
+    );
+}
+
+#[test]
+fn name_option_requires_a_value_and_is_documented() {
+    for command in ["new", "init"] {
+        let output = lsaca()
+            .arg(command)
+            .arg("--name")
+            .output()
+            .expect("could not run lsaca");
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "'lsaca {} --name' without a value was accepted",
+            command
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains("option '--name' requires a value"),
+            "unexpected missing-value error: {:?}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let help = lsaca()
+            .arg("help")
+            .arg(command)
+            .output()
+            .expect("could not run lsaca");
+        assert!(help.status.success());
+        assert!(
+            String::from_utf8_lossy(&help.stdout).contains("--name <NAME>"),
+            "'lsaca help {}' does not document --name",
+            command
+        );
+    }
+}
+
+#[test]
 fn missing_manifest_is_a_usage_error() {
     let dir = unique_dir("no-manifest");
     let output = lsaca()

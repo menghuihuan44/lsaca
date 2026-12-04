@@ -233,6 +233,12 @@ demo/
     └── main.ls
 ```
 
+By default the package name comes from the directory name, sanitized into an
+identifier: `lsaca new My-Pkg` creates a package named `my_pkg`. Pass
+`--name NAME` to choose a different name. An explicit name is validated rather
+than rewritten, so `lsaca new --name demo_pkg renamed-dir` creates the package
+`demo_pkg` in `renamed-dir`, while `--name my-app` is a usage error.
+
 Passing `--lib` creates a library package instead. For example,
 `lsaca new --lib mathlib` writes a `src/lib.ls` root instead of `src/main.ls`
 and a `pub fn add` starter, so
@@ -367,8 +373,8 @@ package.
 | `lsaca check [FILE.ls] [--all-targets]` | Run the front end only: module loading, lexing, parsing, name resolution and type checking. Fast; useful in editors and CI. With `--all-targets`, check the package root and every top-level `tests/*.ls` program without building. |
 | `lsaca test [OPTIONS]` | Run every top-level `tests/*.ls` program of the nearest package; `--no-run` compiles and builds them without running. Each test is an ordinary program with `fn main`; see [Running tests](#running-tests). |
 | `lsaca fmt [PATH] [--check] [--stdout]` | Rewrite one source file with canonical indentation and whitespace, or format every `.ls` module of a package when `PATH` is a directory (or omitted inside a package). `--check` reports files that would change; `--stdout` prints one file. See [Formatting source files](#formatting-source-files). |
-| `lsaca new [--lib] <DIR>` | Create a package in `DIR`: an `lsaca.toml` manifest plus a hello-world `src/main.ls` (binary) or a `pub fn add` starter `src/lib.ls` (`--lib`). `DIR` must not exist yet or must be empty. |
-| `lsaca init [--lib] [DIR]` | Set up a package in an existing directory (default: the current directory). It writes the same manifest and source as `new`, and refuses to overwrite an existing `lsaca.toml`, `src/main.ls` or `src/lib.ls`. |
+| `lsaca new [--lib] [--name NAME] <DIR>` | Create a package in `DIR`: an `lsaca.toml` manifest plus a hello-world `src/main.ls` (binary) or a `pub fn add` starter `src/lib.ls` (`--lib`). `DIR` must not exist yet or must be empty. The package name defaults to the directory name made into an identifier; `--name` sets it explicitly. |
+| `lsaca init [--lib] [--name NAME] [DIR]` | Set up a package in an existing directory (default: the current directory). It writes the same manifest and source as `new`, and refuses to overwrite an existing `lsaca.toml`, `src/main.ls` or `src/lib.ls`. |
 | `lsaca clean [-v]` | Remove the compiler build cache for this machine. Only sixteen-digit hexadecimal cache entries are removed; unrelated files are left alone, and the runtime object cache is not touched. |
 | `lsaca version` | Print the compiler version. |
 | `lsaca help [COMMAND]` | Print the help overview, or a focused page for one command. `lsaca <COMMAND> --help` prints the same page. |
@@ -381,6 +387,7 @@ Options:
 | `-r`, `--release` | Build with optimizations and wrapping integer arithmetic. |
 | `-o`, `--out-dir <DIR>` | Output directory for `build` and `emit-c`. |
 | `--lib` | (new, init) Create a library package with `src/lib.ls` instead of a binary package with `src/main.ls`. |
+| `--name NAME` | (new, init) Set the package name explicitly. The name is validated, not rewritten; it must use lowercase ASCII letters, digits and `_`, and cannot be a keyword or `std`. |
 | `-v`, `--verbose` | Print the commands executed by the build (the C compiler invocations, or CMake when `--cmake` is used). |
 | `--keep` | Print the temporary build-tree location instead of deleting it. |
 | `--cmake` | Build through the generated CMake project instead of the built-in direct C compiler backend. Requires CMake 3.16+ and a generator (Ninja or MinGW Makefiles). |
@@ -396,9 +403,11 @@ manifest. In **package mode** (no `FILE.ls`) they find the nearest
 its dependency graph is checked and compiled together. A command that needs a
 package but finds no manifest exits with code `2` and
 `lsaca: no lsaca.toml found in this directory or any parent directory`.
-`lsaca new [--lib]` is the only command that always needs an explicit directory;
+`lsaca new [--lib] [--name NAME]` is the only command that always needs an
+explicit directory;
 `lsaca init [--lib] [DIR]` adopts an existing directory (the current one by
-default).
+default). Both accept `--name NAME` to override the name derived from the
+directory.
 
 The complete help text of version 2.5.0:
 
@@ -435,6 +444,9 @@ with a non-zero status. Test programs may import the package and its
 dependencies. With --no-run, every selected test is compiled and built but not
 executed.
 
+'lsaca new' and 'lsaca init' derive the package name from the directory name;
+--name NAME sets it explicitly instead and must be a valid package name.
+
 'lsaca fmt' formats a single file, or - when given a directory (or no path at
 all inside a package) - every module file under that package's src directory.
 
@@ -468,8 +480,8 @@ and `lsaca help --cmake` fail with
 `lsaca: unexpected argument '--cmake' for 'lsaca version'` (respectively
 `'--cmake' for 'lsaca help'`) and exit with `2`. A bare argument that ends in
 `.ls` is treated as `lsaca run <file>`; `lsaca new` takes exactly one directory
-and the optional `--lib`, while `lsaca init` takes an optional directory and
-`--lib`.
+plus the optional `--lib` and `--name`, while `lsaca init` takes an optional
+directory plus the same two options.
 `lsaca help <COMMAND>` and `lsaca <COMMAND> --help` print the focused page for
 that command; an unknown command exits with `2`. `lsaca doc` opens the
 published documentation site in the default browser, and `lsaca doc --print`

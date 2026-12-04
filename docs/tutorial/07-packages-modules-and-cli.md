@@ -366,8 +366,8 @@ The exit code is `2`. An empty directory is not a package.
 
 ## Creating a package
 
-`lsaca new [--lib] <DIR>` creates a package in a new directory. Without a flag
-the package is binary:
+`lsaca new [--lib] [--name NAME] <DIR>` creates a package in a new directory.
+Without a flag the package is binary:
 
 ```console
 lsaca new demo
@@ -388,14 +388,29 @@ demo/
 ```
 
 The manifest has `name = "demo"` and `version = "0.1.0"`; `src/main.ls`
-contains the usual `Hello, world!` program. The package name is derived from the
-final path component: it is lowercased, characters other than ASCII letters,
-digits and `_` become `_`, a leading digit gets a `_` prefix, and a keyword gets
-a `_` suffix. So `lsaca new My-Pkg` creates a package named `my_pkg`. Parent
-directories are created as needed. `lsaca new` takes exactly one directory
-argument plus the optional `--lib`; there is no `--bin`, `--vcs` or `--name`.
-It refuses a path that exists as a file, and it refuses a directory that
-already exists and is not empty.
+contains the usual `Hello, world!` program. By default the package name is
+derived from the final path component: it is lowercased, characters other than
+ASCII letters, digits and `_` become `_`, a leading digit gets a `_` prefix,
+and a keyword gets a `_` suffix. So `lsaca new My-Pkg` creates a package named
+`my_pkg`.
+
+`--name NAME` sets the package name explicitly when the directory name is not a
+good identifier:
+
+```console
+$ lsaca new --name demo_v2 renamed-dir
+lsaca: created binary package 'demo_v2' in renamed-dir
+lsaca: next: cd renamed-dir && lsaca run
+```
+
+An explicit name is validated, not rewritten: it must start with a lowercase
+ASCII letter or `_`, contain only lowercase ASCII letters, digits and `_`, and
+cannot be a keyword or `std`. `--name my-app` and `--name match` are usage
+errors (exit code `2`) that create nothing. Parent directories are created as
+needed. `lsaca new` takes exactly one directory argument plus the optional
+`--lib` and `--name`; there is no `--bin` or `--vcs`. It refuses a path that
+exists as a file, and it refuses a directory that already exists and is not
+empty.
 
 `--lib` creates a library package: a `src/lib.ls` root, no `src/main.ls`, and a
 starter `pub fn add` function. The suggested next command is `lsaca check`
@@ -410,10 +425,10 @@ lsaca: created library package 'mathlib' in mathlib
 lsaca: next: cd mathlib && lsaca check
 ```
 
-`lsaca init [--lib] [DIR]` does the same setup in an existing directory, or in
-the current directory when `DIR` is omitted. It refuses to run if `lsaca.toml`,
-`src/main.ls` or `src/lib.ls` already exists, and it leaves any other files
-alone:
+`lsaca init [--lib] [--name NAME] [DIR]` does the same setup in an existing
+directory, or in the current directory when `DIR` is omitted. It refuses to run
+if `lsaca.toml`, `src/main.ls` or `src/lib.ls` already exists, and it leaves
+any other files alone:
 
 ```console
 mkdir existing
@@ -437,10 +452,10 @@ lsaca: created library package 'existinglib' in existinglib
 lsaca: next: cd existinglib && lsaca check
 ```
 
-The package name follows the same rules as `lsaca new`, derived from the final
-path component; from inside the directory the last line is
-`lsaca: next: lsaca run` (or `lsaca: next: lsaca check` for a library)
-instead.
+The package name follows the same rules as `lsaca new` — derived from the final
+path component, or set explicitly with `--name NAME` and validated rather than
+rewritten. From inside the directory the last line is `lsaca: next: lsaca run`
+(or `lsaca: next: lsaca check` for a library) instead.
 
 Every command has a focused help page. `lsaca help <COMMAND>` and
 `lsaca <COMMAND> --help` print the same page, while bare `lsaca help` prints the
@@ -454,14 +469,17 @@ lsaca help init
 lsaca init - set up a package in an existing directory
 
 USAGE:
-    lsaca init [--lib] [DIR]
+    lsaca init [--lib] [--name NAME] [DIR]
 
 Creates lsaca.toml and src/main.ls in an existing directory, by default the
 current directory, or src/lib.ls with --lib. Refuses to run when lsaca.toml,
-src/lib.ls or src/main.ls already exist.
+src/lib.ls or src/main.ls already exist. The package name defaults to the
+directory name made into an identifier; --name sets it explicitly and must
+already be a valid package name.
 
 OPTIONS:
     --lib                        create a library package instead of a binary
+    --name <NAME>                set the package name (default: the directory name)
     -h, --help                   print this help
 
 EXIT CODES:
@@ -549,8 +567,10 @@ is much smaller.
 | --- | --- | --- |
 | Create a binary package | `cargo new demo` | `lsaca new demo` |
 | Create a library package | `cargo new demo --lib` | `lsaca new --lib demo` |
+| Create a package with an explicit name | `cargo new --name demo_v2 renamed-dir` | `lsaca new --name demo_v2 renamed-dir` |
 | Initialise an existing directory | `cargo init` | `lsaca init`, or `lsaca init DIR` |
 | Initialise a library package | `cargo init --lib` | `lsaca init --lib`, or `lsaca init --lib DIR` |
+| Initialise with an explicit name | `cargo init --name demo_v2` | `lsaca init --name demo_v2` |
 | Run | `cargo run -- args` | `lsaca run -- args`, or `lsaca run file.ls` |
 | Check | `cargo check` | `lsaca check`, or `lsaca check file.ls` |
 | Check every target | `cargo check --all-targets` | `lsaca check --all-targets` |
@@ -588,10 +608,12 @@ binaries that share code, make the shared code a library package and add a path
 dependency from each binary package. There is no `[workspace]` table and no
 `--workspace` flag.
 
-The unified binary also changes the flags. `lsaca new` has no `--bin`, `--vcs`
-or `--name` options; the directory name determines the package name. Its
-`--lib` option selects the library layout, and `-h`/`--help`, like the same
-option on every command, prints focused help. `lsaca run` does not take
+The unified binary also changes the flags. `lsaca new` has no `--bin` or
+`--vcs` option; the directory name determines the package name unless
+`--name NAME` overrides it. An explicit name is validated strictly, whereas
+Cargo accepts hyphens and uppercase letters in package names. The `--lib`
+option selects the library layout, and `-h`/`--help`, like the same option on
+every command, prints focused help. `lsaca run` does not take
 `--package` or `--bin`, because there is no workspace to select from. `lsaca fmt`
 formats one file or every module of a package; there is no separate formatter
 executable to install.
@@ -612,7 +634,7 @@ build error, `2` usage error, `101` a panic in the compiled program. Cargo uses
 | Package manifest | `Cargo.toml` plus `Cargo.lock` | `lsaca.toml`; no lockfile | **Tooling.** One strict manifest with `[package]` and path `[dependencies]`. |
 | Registry and git dependencies | crates.io, git, version requirements | Path dependencies only | **Not implemented yet.** There is no network client and no version solver. |
 | Workspaces | `[workspace]` and `--workspace` | None | **Not implemented yet.** Use path dependencies between separate packages. |
-| Create a package | `cargo new`, `cargo new --lib`, `cargo init` | `lsaca new`, `lsaca new --lib`, `lsaca init` | **Tooling.** `--lib` selects the library layout; the directory name determines the package name. |
+| Create a package | `cargo new`, `cargo new --lib`, `cargo init` | `lsaca new`, `lsaca new --lib`, `lsaca init` | **Tooling.** `--lib` selects the library layout; `--name` overrides the directory-derived name, with stricter validation than Cargo. |
 | Build model | `rustc` compiles each crate separately | Whole graph lowered to one C program | **Different model.** There are no crate artifacts; the C output is the program. |
 | Tests | `cargo test`; `#[test]` functions in the crate | `lsaca test`; top-level `tests/*.ls` programs | **Different model.** A test is an ordinary program with `fn main`; there are no test attributes, and tests see only public items. `--no-run` compiles without executing. |
 | Check every target | `cargo check --all-targets` | `lsaca check --all-targets` | **Tooling.** Type-checks the package root and every top-level `tests/*.ls` program without building; there are no library, example or benchmark targets to select. |
@@ -645,8 +667,8 @@ gaps are package management, not compilation.
 * Package mode walks up to the nearest manifest; a `FILE.ls` argument bypasses
   the package.
 * There is no Cargo, registry, lockfile or workspace; `lsaca new` and
-  `lsaca init` create binary packages by default, and `--lib` gives the library
-  layout instead.
+  `lsaca init` create binary packages by default, `--lib` gives the library
+  layout, and `--name NAME` overrides the directory-derived package name.
 * `lsaca test` runs top-level `tests/*.ls` programs; each is an ordinary
   program with `fn main`, so there are no `#[test]` attributes. `--no-run`
   compiles and builds them without executing.

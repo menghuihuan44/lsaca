@@ -929,41 +929,82 @@ impl PackageKind {
     }
 }
 
-/// Create a new package: lsaca.toml plus the source root.
-fn command_new(args: &[String]) -> CliResult {
-    let mut destination: Option<PathBuf> = None;
-    let mut kind = PackageKind::Binary;
-    for arg in args {
-        match arg.as_str() {
-            "--help" | "-h" => return Err(Cli::Help(Some("new"))),
-            "--lib" => kind = PackageKind::Library,
+/// The options shared by 'lsaca new' and 'lsaca init'.
+struct PackageOptions {
+    destination: Option<PathBuf>,
+    kind: PackageKind,
+    name: Option<String>,
+}
+
+/// Parse the options shared by 'lsaca new' and 'lsaca init'. Both commands take
+/// at most one directory, an optional --lib and an optional explicit --name.
+fn parse_package_options(
+    help: &'static str,
+    command: &str,
+    args: &[String],
+) -> Result<PackageOptions, Cli> {
+    let mut options = PackageOptions {
+        destination: None,
+        kind: PackageKind::Binary,
+        name: None,
+    };
+    let mut index = 0;
+    while index < args.len() {
+        let argument = args[index].as_str();
+        match argument {
+            "--help" | "-h" => return Err(Cli::Help(Some(help))),
+            "--lib" => options.kind = PackageKind::Library,
+            "--name" => {
+                let Some(value) = args.get(index + 1) else {
+                    return Err(Cli::Usage(format!(
+                        "option '--name' requires a value for 'lsaca {}'",
+                        command
+                    )));
+                };
+                if value.starts_with('-') {
+                    return Err(Cli::Usage(format!(
+                        "option '--name' requires a value for 'lsaca {}'",
+                        command
+                    )));
+                }
+                options.name = Some(explicit_package_name(value)?);
+                index += 2;
+                continue;
+            }
             other if other.starts_with('-') && other != "-" => {
                 return Err(Cli::Usage(format!(
-                    "unknown option '{}' for 'lsaca new'",
-                    other
+                    "unknown option '{}' for 'lsaca {}'",
+                    other, command
                 )));
             }
             other => {
-                if destination.is_some() {
+                if options.destination.is_some() {
                     return Err(Cli::Usage(format!(
-                        "unexpected argument '{}': 'lsaca new' takes one directory",
-                        other
+                        "unexpected argument '{}': 'lsaca {}' takes one directory",
+                        other, command
                     )));
                 }
-                destination = Some(PathBuf::from(other));
+                options.destination = Some(PathBuf::from(other));
             }
         }
+        index += 1;
     }
-    let Some(destination) = destination else {
+    Ok(options)
+}
+
+/// Create a new package: lsaca.toml plus the source root.
+fn command_new(args: &[String]) -> CliResult {
+    let options = parse_package_options("new", "new", args)?;
+    let Some(destination) = options.destination else {
         return Err(Cli::Usage(String::from(
             "no directory given for 'lsaca new'",
         )));
     };
-    create_package(&destination, kind)?;
+    create_package(&destination, options.kind, options.name.as_deref())?;
     Ok(0)
 }
 
-fn create_package(destination: &Path, kind: PackageKind) -> Result<(), Cli> {
+fn create_package(destination: &Path, kind: PackageKind, name: Option<&str>) -> Result<(), Cli> {
     if destination.exists() {
         if !destination.is_dir() {
             return Err(Cli::Failure(format!(
@@ -979,16 +1020,21 @@ fn create_package(destination: &Path, kind: PackageKind) -> Result<(), Cli> {
             )));
         }
     }
-    let raw_name = destination
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .ok_or_else(|| {
-            Cli::Failure(format!(
-                "cannot derive a package name from {}",
-                destination.display()
-            ))
-        })?;
-    let name = package_identifier(&raw_name)?;
+    let name = match name {
+        Some(name) => name.to_string(),
+        None => {
+            let raw_name = destination
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .ok_or_else(|| {
+                    Cli::Failure(format!(
+                        "cannot derive a package name from {}",
+                        destination.display()
+                    ))
+                })?;
+            package_identifier(&raw_name)?
+        }
+    };
     write_package_files(destination, &name, kind)?;
     eprintln!(
         "lsaca: created {} package '{}' in {}",
@@ -1006,40 +1052,18 @@ fn create_package(destination: &Path, kind: PackageKind) -> Result<(), Cli> {
 
 /// Create a package skeleton in an existing directory.
 fn command_init(args: &[String]) -> CliResult {
-    let mut destination: Option<PathBuf> = None;
-    let mut kind = PackageKind::Binary;
-    for arg in args {
-        match arg.as_str() {
-            "--help" | "-h" => return Err(Cli::Help(Some("init"))),
-            "--lib" => kind = PackageKind::Library,
-            other if other.starts_with('-') && other != "-" => {
-                return Err(Cli::Usage(format!(
-                    "unknown option '{}' for 'lsaca init'",
-                    other
-                )));
-            }
-            other => {
-                if destination.is_some() {
-                    return Err(Cli::Usage(format!(
-                        "unexpected argument '{}': 'lsaca init' takes one directory",
-                        other
-                    )));
-                }
-                destination = Some(PathBuf::from(other));
-            }
-        }
-    }
-    let destination = match destination {
+    let options = parse_package_options("init", "init", args)?;
+    let destination = match options.destination {
         Some(destination) => destination,
         None => env::current_dir().map_err(|error| {
             Cli::Failure(format!("cannot determine the current directory: {}", error))
         })?,
     };
-    init_package(&destination, kind)?;
+    init_package(&destination, options.kind, options.name.as_deref())?;
     Ok(0)
 }
 
-fn init_package(destination: &Path, kind: PackageKind) -> Result<(), Cli> {
+fn init_package(destination: &Path, kind: PackageKind, name: Option<&str>) -> Result<(), Cli> {
     if !destination.is_dir() {
         return Err(Cli::Failure(format!(
             "cannot initialise a package in {}: the path does not exist or is not a directory",
@@ -1071,16 +1095,21 @@ fn init_package(destination: &Path, kind: PackageKind) -> Result<(), Cli> {
             error
         ))
     })?;
-    let raw_name = absolute
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .ok_or_else(|| {
-            Cli::Failure(format!(
-                "cannot derive a package name from {}",
-                destination.display()
-            ))
-        })?;
-    let name = package_identifier(&raw_name)?;
+    let name = match name {
+        Some(name) => name.to_string(),
+        None => {
+            let raw_name = absolute
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .ok_or_else(|| {
+                    Cli::Failure(format!(
+                        "cannot derive a package name from {}",
+                        destination.display()
+                    ))
+                })?;
+            package_identifier(&raw_name)?
+        }
+    };
     write_package_files(destination, &name, kind)?;
     eprintln!(
         "lsaca: created {} package '{}' in {}",
@@ -1341,6 +1370,38 @@ fn ensure_cleanable(cache: &Path) -> Result<(), Cli> {
     Ok(())
 }
 
+/// Validate a package name supplied with --name.
+///
+/// Unlike a name derived from a directory, an explicit name is never rewritten:
+/// the command fails instead of silently changing what the user asked for.
+fn explicit_package_name(raw: &str) -> Result<String, Cli> {
+    if raw == "std" {
+        return Err(Cli::Usage(String::from(
+            "`std` is reserved for the standard library and cannot be a package name",
+        )));
+    }
+    if package_identifier_reserved(raw) {
+        return Err(Cli::Usage(format!(
+            "`{}` is a keyword and cannot be a package name",
+            raw
+        )));
+    }
+    let mut characters = raw.chars();
+    let first_is_valid = characters
+        .next()
+        .is_some_and(|character| character.is_ascii_lowercase() || character == '_');
+    let rest_is_valid = characters.all(|character| {
+        character.is_ascii_lowercase() || character.is_ascii_digit() || character == '_'
+    });
+    if !first_is_valid || !rest_is_valid || raw == "_" {
+        return Err(Cli::Usage(format!(
+            "invalid package name `{}`: package names start with a lowercase letter or `_` and contain only lowercase ASCII letters, digits and `_`",
+            raw
+        )));
+    }
+    Ok(raw.to_string())
+}
+
 /// Turn a directory name into a valid package name.
 fn package_identifier(raw: &str) -> Result<String, Cli> {
     let mut name = String::with_capacity(raw.len());
@@ -1568,6 +1629,9 @@ with a non-zero status. Test programs may import the package and its
 dependencies. With --no-run, every selected test is compiled and built but not
 executed.
 
+'lsaca new' and 'lsaca init' derive the package name from the directory name;
+--name NAME sets it explicitly instead and must be a valid package name.
+
 'lsaca fmt' formats a single file, or - when given a directory (or no path at
 all inside a package) - every module file under that package's src directory.
 
@@ -1735,13 +1799,16 @@ EXIT CODES:
             r#"lsaca new - create a new package
 
 USAGE:
-    lsaca new [--lib] <DIR>
+    lsaca new [--lib] [--name NAME] <DIR>
 
 Creates lsaca.toml and src/main.ls in a new directory, or src/lib.ls with
---lib. The directory must not exist yet, or must be empty.
+--lib. The directory must not exist yet, or must be empty. The package name
+defaults to the directory name made into an identifier; --name sets it
+explicitly and must already be a valid package name.
 
 OPTIONS:
     --lib                        create a library package instead of a binary
+    --name <NAME>                set the package name (default: the directory name)
     -h, --help                   print this help
 
 EXIT CODES:
@@ -1754,14 +1821,17 @@ EXIT CODES:
             r#"lsaca init - set up a package in an existing directory
 
 USAGE:
-    lsaca init [--lib] [DIR]
+    lsaca init [--lib] [--name NAME] [DIR]
 
 Creates lsaca.toml and src/main.ls in an existing directory, by default the
 current directory, or src/lib.ls with --lib. Refuses to run when lsaca.toml,
-src/lib.ls or src/main.ls already exist.
+src/lib.ls or src/main.ls already exist. The package name defaults to the
+directory name made into an identifier; --name sets it explicitly and must
+already be a valid package name.
 
 OPTIONS:
     --lib                        create a library package instead of a binary
+    --name <NAME>                set the package name (default: the directory name)
     -h, --help                   print this help
 
 EXIT CODES:

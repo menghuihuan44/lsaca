@@ -165,7 +165,7 @@ the resolver in full.
 | `lsaca check FILE.ls` | Run the front end only and report diagnostics. |
 | `lsaca emit-c FILE.ls` | Write the generated C project without building it. |
 | `lsaca fmt FILE.ls` | Format one file, or every module of a package. |
-| `lsaca new [--lib] DIR` | Create a binary package, or a library package with `--lib`. |
+| `lsaca new [--lib] [--name NAME] DIR` | Create a binary package, or a library package with `--lib`; `--name` sets the package name explicitly. |
 | `lsaca version` | Print the compiler version. |
 
 `lsaca run` and `lsaca build` accept `-r` (or `--release`) for an optimized

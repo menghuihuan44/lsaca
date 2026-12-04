@@ -249,8 +249,8 @@ typically re-exports what it wants to offer with `pub use`; see
 
 ## Creating a package
 
-`lsaca new [--lib] <DIR>` creates a package in a new directory. The default is
-a binary package:
+`lsaca new [--lib] [--name NAME] <DIR>` creates a package in a new directory.
+The default is a binary package:
 
 ```console
 $ lsaca new demo
@@ -308,21 +308,38 @@ pub fn add(left: i64, right: i64) -> i64 {
 Because a library has no `main`, `lsaca check` succeeds while `run`, `build`
 and `emit-c` report that they need a binary package.
 
+The package name normally comes from the directory name. `--name NAME` overrides
+it, which is useful when the directory name is not a good package identifier:
+
+```console
+$ lsaca new --name demo_v2 renamed-dir
+lsaca: created binary package 'demo_v2' in renamed-dir
+lsaca: next: cd renamed-dir && lsaca run
+```
+
+An explicit name is validated against the manifest rules instead of being
+rewritten: it must start with a lowercase ASCII letter or `_` and contain only
+lowercase ASCII letters, digits and `_`; it cannot be a language keyword or
+`std`. `--name My-Pkg`, `--name my-app`, `--name match` and `--name std`
+are usage errors (exit code `2`) and create nothing. The rewriting described
+below applies only when `--name` is absent.
+
 Rules for `lsaca new`:
 
-- the package name is derived from the final path component: it is lowercased,
-  any character that is not an ASCII letter, digit or `_` becomes `_`, a
-  leading digit gets a `_` prefix, and a keyword gets a `_` suffix — so
-  `lsaca new My-Pkg` creates the package `my_pkg`;
+- without `--name`, the package name is derived from the final path component:
+  it is lowercased, any character that is not an ASCII letter, digit or `_`
+  becomes `_`, a leading digit gets a `_` prefix, and a keyword gets a `_`
+  suffix — so `lsaca new My-Pkg` creates the package `my_pkg`;
+- `--name NAME` replaces that derived name and is validated, not rewritten;
+  an invalid, keyword or reserved name fails before any file is written;
 - parent directories are created as needed;
 - `lsaca new` refuses an existing non-empty directory, and refuses a path that
   exists as a file;
-- it takes exactly one directory argument plus the optional `--lib`; there is
-  no `--bin`, `--vcs` or `--name`, and the directory name determines the
-  package name.
+- it takes exactly one directory argument plus the optional `--lib` and
+  `--name`; there is no `--bin` or `--vcs`.
 
-`lsaca init [--lib] [DIR]` does the same for a directory that already exists.
-With no argument it uses the current directory:
+`lsaca init [--lib] [--name NAME] [DIR]` does the same for a directory that
+already exists. With no argument it uses the current directory:
 
 ```console
 $ mkdir app
@@ -332,15 +349,15 @@ lsaca: next: cd app && lsaca run
 ```
 
 `init` writes the same manifest and source as `new`, and derives the package
-name the same way. The differences follow from adopting a directory that may
-already contain work:
+name the same way; `--name NAME` overrides it with the same validation rules.
+The differences follow from adopting a directory that may already contain work:
 
 - the directory must already exist; `init` does not create its parents;
 - it refuses to overwrite an existing `lsaca.toml`, `src/main.ls` or
   `src/lib.ls` and exits with code `1`; other files are left untouched, so a
   directory does not have to be empty;
-- it takes an optional directory plus the optional `--lib`; `--lib` writes
-  the library layout, and the same name derivation applies.
+- it takes an optional directory plus the optional `--lib` and `--name`;
+  `--lib` writes the library layout, and the same name rules apply.
 
 `lsaca new` and `lsaca init` are the only commands that create package files;
 neither touches an existing source tree beyond refusing a conflict.
@@ -571,9 +588,10 @@ package's root module. A library package contributes no entry point.
   module of every crate; visibility applies across crates.
 - With no `FILE.ls` argument, `run`, `build`, `check` and `emit-c` work on
   the nearest package found walking up from the current directory.
-- `lsaca new [--lib] <DIR>` creates a package skeleton, binary by default or
-  a library with `--lib`; `lsaca init [--lib] [DIR]` writes the same files into
-  an existing directory after checking for conflicts.
+- `lsaca new [--lib] [--name NAME] <DIR>` creates a package skeleton, binary
+  by default or a library with `--lib`; `lsaca init [--lib] [--name NAME]
+  [DIR]` writes the same files into an existing directory after checking for
+  conflicts. Without `--name` the directory name becomes the package name.
 - `lsaca test` compiles each top-level `tests/*.ls` program as its own binary
   and runs it; `--no-run` compiles and builds without running. A test is an
   ordinary program with `fn main`. `lsaca check --all-targets` type-checks the

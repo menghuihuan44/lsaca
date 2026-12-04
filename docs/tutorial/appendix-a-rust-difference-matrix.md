@@ -93,6 +93,8 @@ chapter gives the detail.
 | cargo new --lib | lsaca new --lib DIR | **Tooling** | Creates lsaca.toml and src/lib.ls with a pub fn add starter; lsaca check is the next command because a library has no entry point. |
 | cargo init | lsaca init [DIR] | **Tooling** | Adds package files to an existing directory; refuses an existing manifest, src/main.ls or src/lib.ls and leaves other files alone. |
 | cargo init --lib | lsaca init --lib [DIR] | **Tooling** | Writes the library layout into an existing directory; the same conflict rules apply. |
+| cargo new --name NAME DIR | lsaca new --name NAME DIR | **Tooling** | Overrides the directory-derived package name. lsaca validates the explicit name strictly (lowercase ASCII letters, digits and _; not a keyword or std) instead of accepting hyphens or uppercase, and writes nothing when it is invalid. |
+| cargo init --name NAME | lsaca init --name NAME | **Tooling** | The same explicit-name rule in an existing directory; an invalid name exits 2 and writes no manifest. |
 | cargo run | lsaca run [FILE] | **Tooling** | With no file, runs the nearest package. |
 | cargo build, --release | lsaca build, -r/--release | **Tooling** | Copies the executable to the current directory or -o. |
 | cargo check | lsaca check | **Same** | Type-check only, no executable. |
