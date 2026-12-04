@@ -499,6 +499,15 @@ every top-level `tests/*.ls` program of the package, printing one line per
 target and continuing after a failure; the command exits with `1` if any
 target failed, and a `FILE.ls` argument is not allowed with it.
 
+`lsaca build` accepts the same `--all-targets`: it builds the package
+executable and every top-level `tests/*.ls` program, printing one line per
+target, without running the tests. A failing target is reported and the
+remaining targets are still built; the command exits with `1` if any failed.
+Test binaries stay in the build cache and are reused by a later `lsaca test`.
+Because the package executable is always one of the targets, `lsaca build
+--all-targets` needs a binary package; for a library package use `lsaca test
+--no-run`.
+
 A package with no manifest anywhere up the directory tree is a usage error:
 
 ```console
@@ -513,7 +522,7 @@ behaviour and the manifest is not consulted.
 | Command | Binary package | Library package |
 | --- | --- | --- |
 | `lsaca run` | builds and runs the program | error: needs `src/main.ls` |
-| `lsaca build` | builds a native executable | error: needs `src/main.ls` |
+| `lsaca build [--all-targets]` | builds a native executable, plus tests with `--all-targets` | error: needs `src/main.ls` (use `lsaca test --no-run`) |
 | `lsaca check [--all-targets]` | type-checks the graph, plus tests with `--all-targets` | same |
 | `lsaca emit-c` | writes the C project for the graph | error: needs `src/main.ls` (only `lsaca check` works) |
 
@@ -523,8 +532,9 @@ directly, and `check` reports `E0601` at the manifest.
 
 The options `-r`/`--release`, `-o`/`--out-dir DIR`, `-v`/`--verbose`,
 `--keep` and `--cmake` keep their meaning in package mode. `--all-targets`
-is accepted by `check` only and keeps its meaning: the package root and every
-top-level `tests/*.ls` program. `lsaca run`
+is accepted by `check` and `build`: the package root and every top-level
+`tests/*.ls` program. With `build`, `-o` applies to the package executable
+only, while the test binaries stay in the build cache. `lsaca run`
 forwards arguments after `--` to the program. Exit codes are unchanged:
 0 success, 1 compile, build or test error, 2 usage error, 101 a panic inside the
 compiled program.
@@ -565,7 +575,7 @@ package's root module. A library package contributes no entry point.
 - No `[lib]` or `[bin]` sections, custom target names or paths, features,
   profiles or build scripts.
 - A library-only package cannot be run, built or emitted as C by the CLI; it can
-  only be checked, and it can be used as a dependency. A package whose
+  be checked, tested with `lsaca test`, and used as a dependency. A package whose
   `src/main.ls` declares no `fn main` is not a library: `check` reports `E0601`
   and `run`, `build` and `emit-c` report the missing entry point.
 - Dependency cycles are rejected, including cycles that go through a
@@ -597,7 +607,8 @@ package's root module. A library package contributes no entry point.
 - `lsaca test` compiles each top-level `tests/*.ls` program as its own binary
   and runs it; `--no-run` compiles and builds without running. A test is an
   ordinary program with `fn main`. `lsaca check --all-targets` type-checks the
-  root and every test without building any of them.
+  root and every test without building any of them; `lsaca build --all-targets`
+  builds the root executable and every test without running them.
 - The whole graph becomes one monomorphized program and one C project.
 
 ## What next

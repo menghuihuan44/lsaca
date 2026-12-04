@@ -195,7 +195,7 @@ fn parse_options(command: &str, args: &[String]) -> Result<Options, Cli> {
             "--verbose" | "-v" => options.verbose = true,
             "--keep" => options.keep = true,
             "--all-targets" => {
-                if command != "check" {
+                if command != "check" && command != "build" {
                     return Err(Cli::Usage(format!(
                         "unknown option '--all-targets' for 'lsaca {}'",
                         command
@@ -275,16 +275,26 @@ fn command_run(args: &[String]) -> CliResult {
 
 fn command_build(args: &[String]) -> CliResult {
     let options = parse_options("build", args)?;
+    if options.all_targets {
+        return build_all_targets(&options);
+    }
     let frontend = load_input(&options)?;
     require_binary(&options, &frontend)?;
-    let program_name = program_name_for(&options, &frontend);
-    let generated = compile_to_c(&frontend, &program_name, &options)?;
-    let cache_root = build_cache(&options, &frontend)?;
+    let destination = build_binary(&options, &frontend)?;
+    eprintln!("lsaca: built {}", destination.display());
+    Ok(0)
+}
+
+/// Compile and build the program, returning the executable's destination.
+fn build_binary(options: &Options, frontend: &Frontend) -> Result<PathBuf, Cli> {
+    let program_name = program_name_for(options, frontend);
+    let generated = compile_to_c(frontend, &program_name, options)?;
+    let cache_root = build_cache(options, frontend)?;
     let build = BuildOptions::new(program_name.clone())
         .release(options.release)
         .verbose(options.verbose)
         .use_cmake(options.cmake);
-    let description = input_description(&options, &frontend);
+    let description = input_description(options, frontend);
     let built = driver::build_with_cache(&generated, &build, &cache_root)
         .map_err(|error| Cli::Failure(format!("failed to build {}: {}", description, error)))?;
     let out_dir = options.out.clone().unwrap_or_else(|| PathBuf::from("."));
@@ -293,8 +303,76 @@ fn command_build(args: &[String]) -> CliResult {
     if options.verbose || options.keep {
         eprintln!("lsaca: build tree: {}", built.build_dir.display());
     }
-    eprintln!("lsaca: built {}", destination.display());
-    Ok(0)
+    Ok(destination)
+}
+
+/// Build the package executable and every top-level tests/*.ls program without
+/// running them. Test binaries stay in the build cache; --out-dir applies to
+/// the package executable only.
+fn build_all_targets(options: &Options) -> CliResult {
+    if options.file.is_some() {
+        return Err(Cli::Usage(String::from(
+            "'--all-targets' builds every target of a package; do not pass a source file",
+        )));
+    }
+    let current_dir = env::current_dir()?;
+    let frontend = load_input(options)?;
+    require_binary(options, &frontend)?;
+    let package_dir = match package::discover_manifest(&current_dir) {
+        Ok(Some(manifest)) => manifest
+            .parent()
+            .map_or_else(|| PathBuf::from("."), Path::to_path_buf),
+        Ok(None) => {
+            return Err(Cli::Usage(format!(
+                "no lsaca.toml found in {} or its ancestors",
+                current_dir.display()
+            )));
+        }
+        Err(error) => return Err(Cli::Failure(error.to_string())),
+    };
+    let mut targets = 1usize;
+    let mut failed = 0usize;
+    let root_label = input_description(options, &frontend);
+    match build_binary(options, &frontend) {
+        Ok(destination) => eprintln!("lsaca: built {}", destination.display()),
+        Err(Cli::Failure(message)) => {
+            failed += 1;
+            eprintln!("lsaca: {}", message);
+            eprintln!("lsaca: {}: FAILED", root_label);
+        }
+        Err(other) => return Err(other),
+    }
+    let mut tests = Vec::new();
+    collect_test_files(&package_dir.join("tests"), &mut tests)?;
+    tests.sort();
+    for path in &tests {
+        targets += 1;
+        let relative = path.strip_prefix(&package_dir).unwrap_or(path);
+        let label = format!("test '{}'", relative.to_string_lossy().replace('\\', "/"));
+        match build_one_test(
+            &package_dir,
+            path,
+            options.release,
+            options.verbose,
+            options.keep,
+        ) {
+            Ok(_) => eprintln!("lsaca: {}: ok", label),
+            Err(Cli::Failure(message)) => {
+                failed += 1;
+                eprintln!("lsaca: {}", message);
+                eprintln!("lsaca: {}: FAILED", label);
+            }
+            Err(other) => return Err(other),
+        }
+    }
+    let noun = if targets == 1 { "target" } else { "targets" };
+    if failed == 0 {
+        eprintln!("lsaca: built {} {}: ok", targets, noun);
+        Ok(0)
+    } else {
+        eprintln!("lsaca: built {} {}: {} failed", targets, noun, failed);
+        Ok(1)
+    }
 }
 
 /// Resolve the build cache, reporting the input that triggered the build.
@@ -316,7 +394,7 @@ fn command_emit_c(args: &[String]) -> CliResult {
     let options = parse_options("emit-c", args)?;
     let frontend = load_input(&options)?;
     // The generated C project is an executable: a library package has no
-    // entry point, so only 'check' applies to it.
+    // entry point, so only 'check' and 'test' apply to it.
     require_binary(&options, &frontend)?;
     let program_name = program_name_for(&options, &frontend);
     let generated = compile_to_c(&frontend, &program_name, &options)?;
@@ -575,7 +653,14 @@ fn command_test(args: &[String]) -> CliResult {
         print!("test {} ... ", name);
         io::stdout().flush()?;
         let outcome = if options.no_run {
-            build_one_test(&package_dir, path, &options).map(|_| ())
+            build_one_test(
+                &package_dir,
+                path,
+                options.release,
+                options.verbose,
+                options.keep,
+            )
+            .map(|_| ())
         } else {
             run_one_test(&package_dir, path, &options)
         };
@@ -617,7 +702,9 @@ fn command_test(args: &[String]) -> CliResult {
 fn build_one_test(
     package_dir: &Path,
     test_file: &Path,
-    options: &TestOptions,
+    release: bool,
+    verbose: bool,
+    keep: bool,
 ) -> Result<PathBuf, Cli> {
     let frontend =
         Frontend::load_package_test(package_dir, test_file).map_err(|error| match &error {
@@ -629,10 +716,10 @@ fn build_one_test(
     let name = test_name(test_file);
     let compile_options = Options {
         file: Some(test_file.to_path_buf()),
-        release: options.release,
-        verbose: options.verbose,
+        release,
+        verbose,
         out: None,
-        keep: options.keep,
+        keep,
         cmake: false,
         all_targets: false,
         program_args: Vec::new(),
@@ -640,8 +727,8 @@ fn build_one_test(
     let generated = compile_to_c(&frontend, &name, &compile_options)?;
     let cache_root = build_cache(&compile_options, &frontend)?;
     let build = BuildOptions::new(name.clone())
-        .release(options.release)
-        .verbose(options.verbose);
+        .release(release)
+        .verbose(verbose);
     let built = driver::build_with_cache(&generated, &build, &cache_root).map_err(|error| {
         Cli::Failure(format!(
             "failed to build {}: {}",
@@ -649,7 +736,7 @@ fn build_one_test(
             error
         ))
     })?;
-    if options.verbose || options.keep {
+    if verbose || keep {
         eprintln!("lsaca: build tree: {}", built.build_dir.display());
     }
     Ok(built.executable)
@@ -658,7 +745,13 @@ fn build_one_test(
 /// Compile, build and execute one test program, capturing its output.
 fn run_one_test(package_dir: &Path, test_file: &Path, options: &TestOptions) -> Result<(), Cli> {
     let name = test_name(test_file);
-    let executable = build_one_test(package_dir, test_file, options)?;
+    let executable = build_one_test(
+        package_dir,
+        test_file,
+        options.release,
+        options.verbose,
+        options.keep,
+    )?;
     let output = Command::new(&executable)
         .stdin(Stdio::null())
         .output()
@@ -1559,7 +1652,7 @@ fn require_binary(options: &Options, frontend: &Frontend) -> Result<(), Cli> {
         )));
     }
     Err(Cli::Failure(format!(
-        "package '{}' is a library package: 'lsaca run', 'lsaca build' and 'lsaca emit-c' need a binary package with src/main.ls (only 'lsaca check' works on a library)",
+        "package '{}' is a library package: 'lsaca run', 'lsaca build' and 'lsaca emit-c' need a binary package with src/main.ls ('lsaca check' and 'lsaca test' work on a library)",
         name
     )))
 }
@@ -1659,6 +1752,9 @@ dependencies. --filter narrows by substring, --exact makes it match the whole
 file stem, --skip drops matching tests, and --no-run compiles and builds every
 selected test without executing it.
 
+'lsaca check --all-targets' type-checks and 'lsaca build --all-targets' builds
+the package root and every top-level tests/*.ls program.
+
 'lsaca new' and 'lsaca init' derive the package name from the directory name;
 --name NAME sets it explicitly instead and must be a valid package name.
 
@@ -1720,9 +1816,13 @@ USAGE:
     lsaca build [FILE.ls] [OPTIONS]
 
 Compiles the given file, or the package found from the current directory, and
-copies the resulting executable to the output directory.
+copies the resulting executable to the output directory. With --all-targets,
+builds the package executable and every top-level tests/*.ls program without
+running them; this needs a binary package. --out-dir applies to the package
+executable only.
 
 OPTIONS:
+        --all-targets            build the package and every top-level test
     -r, --release                build with optimizations and wrapping arithmetic
     -o, --out-dir <DIR>          directory for the executable (default: .)
     -v, --verbose                print the commands executed by the build

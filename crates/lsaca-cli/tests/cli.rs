@@ -423,8 +423,8 @@ fn check_all_targets_rejects_a_source_file() {
 }
 
 #[test]
-fn all_targets_is_only_valid_for_check() {
-    for command in ["run", "build", "emit-c"] {
+fn all_targets_is_rejected_by_other_commands() {
+    for command in ["run", "emit-c", "test"] {
         let output = lsaca()
             .args([command, "--all-targets"])
             .output()
@@ -446,6 +446,151 @@ fn all_targets_is_only_valid_for_check() {
             stderr
         );
     }
+}
+
+#[test]
+fn build_all_targets_builds_package_and_tests() {
+    let dir = unique_dir("build-all-targets");
+    let package = dir.join("build_all");
+    create_package(
+        &package,
+        "[package]\nname = \"build_all\"\nversion = \"0.1.0\"\n",
+        &[
+            ("src/main.ls", "fn main() {\n    println!(\"root\");\n}\n"),
+            ("tests/ok.ls", "fn main() {\n    assert_eq!(2 + 2, 4);\n}\n"),
+        ],
+    );
+    let out = dir.join("out");
+    let output = lsaca()
+        .args(["build", "--all-targets", "-o"])
+        .arg(&out)
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "build --all-targets failed: {:?}",
+        stderr
+    );
+    for expected in [
+        "lsaca: built ",
+        "lsaca: test 'tests/ok.ls': ok",
+        "lsaca: built 2 targets: ok",
+    ] {
+        assert!(
+            stderr.contains(expected),
+            "missing {:?} in {:?}",
+            expected,
+            stderr
+        );
+    }
+    assert!(
+        output.stdout.is_empty(),
+        "build --all-targets wrote to stdout: {:?}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    assert!(
+        out.join(executable_name("build_all")).is_file(),
+        "the package executable was not copied to the output directory"
+    );
+}
+
+#[test]
+fn build_all_targets_reports_every_failing_target() {
+    let dir = unique_dir("build-all-failing");
+    let package = dir.join("broken_build");
+    create_package(
+        &package,
+        "[package]\nname = \"broken_build\"\nversion = \"0.1.0\"\n",
+        &[
+            ("src/main.ls", "fn main() {\n    println!(\"root\");\n}\n"),
+            (
+                "tests/bad.ls",
+                "fn main() {\n    let wrong: bool = 42;\n}\n",
+            ),
+            ("tests/ok.ls", "fn main() {\n    println!(\"test\");\n}\n"),
+        ],
+    );
+    let output = lsaca()
+        .args(["build", "--all-targets"])
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "build --all-targets should fail: {:?}",
+        stderr
+    );
+    for expected in [
+        "error[E0308]",
+        "lsaca: test 'tests/bad.ls': FAILED",
+        "lsaca: test 'tests/ok.ls': ok",
+        "lsaca: built 3 targets: 1 failed",
+    ] {
+        assert!(
+            stderr.contains(expected),
+            "missing {:?} in {:?}",
+            expected,
+            stderr
+        );
+    }
+}
+
+#[test]
+fn build_all_targets_rejects_a_source_file() {
+    let dir = unique_dir("build-all-file");
+    let path = write_program(
+        &dir,
+        "single.ls",
+        "fn main() {\n    println!(\"hello\");\n}\n",
+    );
+    let output = lsaca()
+        .args(["build", "--all-targets"])
+        .arg(&path)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("do not pass a source file"),
+        "unexpected usage error: {:?}",
+        stderr
+    );
+}
+
+#[test]
+fn build_all_targets_needs_a_binary_package() {
+    let dir = unique_dir("build-all-library");
+    let package = dir.join("library_build");
+    create_package(
+        &package,
+        "[package]\nname = \"library_build\"\nversion = \"0.1.0\"\n",
+        &[
+            ("src/lib.ls", "pub fn one() -> i64 {\n    1\n}\n"),
+            ("tests/ok.ls", "fn main() {\n    assert_eq!(1, 1);\n}\n"),
+        ],
+    );
+    let output = lsaca()
+        .args(["build", "--all-targets"])
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("is a library package"),
+        "expected a library-package error, got {:?}",
+        stderr
+    );
+    assert!(
+        stderr.contains("'lsaca check' and 'lsaca test' work on a library"),
+        "the error should point at the commands that support libraries: {:?}",
+        stderr
+    );
 }
 
 #[test]

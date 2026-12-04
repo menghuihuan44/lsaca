@@ -344,6 +344,10 @@ suffix. The compiler keeps intermediate objects in a content-addressed build
 cache rather than in a `target` directory; `lsaca clean` removes those cache
 entries, but not the executable you asked `lsaca build` to write.
 
+`lsaca build --all-targets` builds the package executable and every top-level
+`tests/*.ls` program without running the tests; the test binaries stay in the
+cache, and `-o` applies only to the package executable.
+
 There is no separate per-package artifact. The whole graph is parsed, checked
 and lowered into one monomorphized C program, and one `fn main` from the root
 package's root module is the entry point. Changing any file in the graph
@@ -577,6 +581,7 @@ is much smaller.
 | Run | `cargo run -- args` | `lsaca run -- args`, or `lsaca run file.ls` |
 | Check | `cargo check` | `lsaca check`, or `lsaca check file.ls` |
 | Check every target | `cargo check --all-targets` | `lsaca check --all-targets` |
+| Build every target | `cargo build --all-targets` | `lsaca build --all-targets` |
 | Test | `cargo test` | `lsaca test [--filter NAME] [--exact] [--skip NAME] [--list]` |
 | Compile tests without running them | `cargo test --no-run` | `lsaca test --no-run` |
 | Release build | `cargo build --release` | `lsaca build -r` |
@@ -641,6 +646,7 @@ build error, `2` usage error, `101` a panic in the compiled program. Cargo uses
 | Build model | `rustc` compiles each crate separately | Whole graph lowered to one C program | **Different model.** There are no crate artifacts; the C output is the program. |
 | Tests | `cargo test`; `#[test]` functions in the crate | `lsaca test`; top-level `tests/*.ls` programs | **Different model.** A test is an ordinary program with `fn main`; there are no test attributes, and tests see only public items. `--filter`, `--exact` and `--skip` select tests; `--no-run` compiles without executing. |
 | Check every target | `cargo check --all-targets` | `lsaca check --all-targets` | **Tooling.** Type-checks the package root and every top-level `tests/*.ls` program without building; there are no library, example or benchmark targets to select. |
+| Build every target | `cargo build --all-targets` | `lsaca build --all-targets` | **Tooling.** Builds the package executable and every top-level test as its own binary, without running them; a library package has no executable root, so `lsaca test --no-run` is the library equivalent. |
 | Manifest subset | Cargo's TOML schema | Strict line-oriented subset | **Design tradeoff.** The parser is small and its errors have manifest spans; features and profiles are not planned for this manifest. |
 | Editions | `edition = "2021"` etc. | No edition field | **Design tradeoff.** There is one language version. |
 | Formatter | `cargo fmt`, separate `rustfmt` binary | `lsaca fmt` | **Tooling.** Formatting is a subcommand of the compiler. |
@@ -653,9 +659,10 @@ The everyday experience is close to Cargo until you reach for a feature that
 does not exist. `lsaca new`, `lsaca init`, `lsaca run`, `lsaca check`,
 `lsaca test` and `lsaca build -r` cover most of what `cargo new`, `cargo init`,
 `cargo run`, `cargo check`, `cargo test` and `cargo build --release` do,
-`lsaca check --all-targets` covers the tests as well as the root, `lsaca clean`
-clears the build cache, and `lsaca doc` opens the published documentation. The
-gaps are package management, not compilation.
+`lsaca check --all-targets` type-checks the tests as well as the root,
+`lsaca build --all-targets` builds them, `lsaca clean` clears the build cache,
+and `lsaca doc` opens the published documentation. The gaps are package
+management, not compilation.
 
 ## Summary
 
@@ -675,7 +682,8 @@ gaps are package management, not compilation.
 * `lsaca test` runs top-level `tests/*.ls` programs; each is an ordinary
   program with `fn main`, so there are no `#[test]` attributes. `--no-run`
   compiles and builds them without executing; `--filter`/`--exact` and
-  `--skip` narrow the selection.
+  `--skip` narrow the selection. `lsaca check --all-targets` type-checks and
+  `lsaca build --all-targets` builds the root plus every test in one run.
 * `lsaca help <command>` and `lsaca <command> --help` print focused help;
   `lsaca doc` opens the published documentation and `lsaca clean` removes only
   the compiler build cache.

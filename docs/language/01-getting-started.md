@@ -368,7 +368,7 @@ package.
 | Command | Description |
 | --- | --- |
 | `lsaca run [FILE.ls] [-- args...]` | Compile, build (using the build cache) and run the program. Arguments after `--` are passed to the program and visible through `args()`. |
-| `lsaca build [FILE.ls]` | Compile and build a native executable in the output directory (default: next to the source). |
+| `lsaca build [FILE.ls] [--all-targets]` | Compile and build a native executable in the output directory (default: next to the source). With `--all-targets`, also build every top-level `tests/*.ls` program without running it; needs a binary package. |
 | `lsaca emit-c [FILE.ls]` | Write the generated C project only; do not compile or link it. |
 | `lsaca check [FILE.ls] [--all-targets]` | Run the front end only: module loading, lexing, parsing, name resolution and type checking. Fast; useful in editors and CI. With `--all-targets`, check the package root and every top-level `tests/*.ls` program without building. |
 | `lsaca test [OPTIONS]` | Run every top-level `tests/*.ls` program of the nearest package; `--filter`, `--exact` and `--skip` select tests, and `--no-run` compiles and builds them without running. Each test is an ordinary program with `fn main`; see [Running tests](#running-tests). |
@@ -396,7 +396,7 @@ Options:
 | `--skip <SUBSTRING>` | (test) Exclude tests whose file stem contains `SUBSTRING`; may be repeated. |
 | `--list` | (test) List the matching tests without compiling or running them. |
 | `--no-run` | (test) Compile and build every selected test without running it; report each as `compiled`. |
-| `--all-targets` | (check) Type-check the package root and every top-level `tests/*.ls` program. Requires a package, not a `FILE.ls`. |
+| `--all-targets` | (check, build) Apply the command to the package root and every top-level `tests/*.ls` program. Requires a package, not a `FILE.ls`; for `build`, the package must be a binary package. |
 | `-h`, `--help` | Print the help text. |
 
 In **file mode** the compile commands take one `FILE.ls` and ignore any
@@ -447,6 +447,9 @@ dependencies. --filter narrows by substring, --exact makes it match the whole
 file stem, --skip drops matching tests, and --no-run compiles and builds every
 selected test without executing it.
 
+'lsaca check --all-targets' type-checks and 'lsaca build --all-targets' builds
+the package root and every top-level tests/*.ls program.
+
 'lsaca new' and 'lsaca init' derive the package name from the directory name;
 --name NAME sets it explicitly instead and must be a valid package name.
 
@@ -491,9 +494,9 @@ published documentation site in the default browser, and `lsaca doc --print`
 prints its URL without opening anything. That is useful over SSH, in scripts,
 or when no browser is installed. The URL points at the tutorial, language
 reference and standard library published from this repository.
-`lsaca check --all-targets` type-checks the package root and every top-level
-test in one invocation; like `--cmake`, `--all-targets` is rejected by the
-other commands
+`lsaca check --all-targets` type-checks and `lsaca build --all-targets` builds
+the package root and every top-level test in one invocation. `--all-targets` is
+accepted only by `check` and `build`; the other commands reject it
 (`lsaca: unknown option '--all-targets' for 'lsaca run'`), and passing a source
 file with it is a usage error.
 
@@ -571,6 +574,28 @@ says how many failed; the command exits with `1`. The root package is always
 the first target. `--all-targets` needs a package, not a `FILE.ls`: `lsaca
 check --all-targets hello.ls` exits with `2` and explains that it checks every
 target of a package.
+
+`lsaca build --all-targets` performs the build half of the same walk: it builds
+the package executable, then compiles and builds each test as its own binary
+without running it. It reports one line per target and continues after a
+failure, so one invocation shows every target that does not build:
+
+```console
+$ lsaca build --all-targets
+lsaca: built demo.exe
+lsaca: test 'tests/math.ls': ok
+lsaca: test 'tests/strings.ls': ok
+lsaca: built 3 targets: ok
+```
+
+A failing target prints its diagnostics and `lsaca: test 'tests/bad.ls':
+FAILED`, the remaining targets are still built, and the final summary reports
+the failures; the command exits with `1`. The package executable is written to
+the output directory (`-o`); test binaries stay in the build cache, and `-r`,
+`-v` and `--keep` apply to both. Test binaries built here are reused by a later
+`lsaca test`. Like `lsaca build`, `--all-targets` needs a binary package with
+`src/main.ls`; a library package has no executable root, so use `lsaca test
+--no-run` to build only its tests.
 
 A test passes when the process exits with status `0`; a panic (`assert!`,
 `assert_eq!`, `unwrap` on `None`) or any non-zero exit status fails it.

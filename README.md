@@ -302,7 +302,7 @@ published as a static documentation site, plus
 - **Tested end to end**: 1,036 compiler unit tests, 22 end-to-end test
   functions that compile and run more than 150 programs (single files, the real
   programs under `examples/programs/` checked byte for byte, module trees and
-  packages), 121 robustness tests, 55 CLI tests, a 10,357-check C runtime
+  packages), 121 robustness tests, 59 CLI tests, a 10,357-check C runtime
   suite and a 121-check runtime smoke script; CI runs the test matrix on Linux,
   macOS and Windows, plus AddressSanitizer and UndefinedBehaviorSanitizer jobs.
 
@@ -351,7 +351,7 @@ fn main() {
 
 ```text
 lsaca run [FILE.ls] [-- <program args...>]   compile, build (cached) and run
-lsaca build [FILE.ls] [-o <dir>]             build a native executable
+lsaca build [FILE.ls] [--all-targets]        build a native executable (-o <dir>)
 lsaca emit-c [FILE.ls] [-o <dir>]            write the generated C project only
 lsaca check [FILE.ls] [--all-targets]        type-check and report diagnostics
 lsaca test [--filter <text>] [--skip <text>] [--exact] [--list] [--no-run] run or compile the package's tests
@@ -367,10 +367,15 @@ When `FILE.ls` is omitted, `run`, `build`, `emit-c` and
 `check` search the current directory and its parents for a
 `lsaca.toml` manifest and operate on that package, including its path
 dependencies. `run`, `build` and `emit-c` require a binary
-package with `src/main.ls`; `check` also works on library packages.
+package with `src/main.ls`; `check` and `test` also work on library packages.
 `lsaca check --all-targets` type-checks the package root and every top-level
 `tests/*.ls` program without building or running any of them; it needs a
 package, not a `FILE.ls`.
+`lsaca build --all-targets` builds the package executable and compiles and
+builds every top-level test without running it, so a later `lsaca test` is warm.
+Like `lsaca build`, it needs a binary package; a library package has no
+executable root, so use `lsaca test --no-run` there. `-o` applies to the
+package executable only: test binaries stay in the build cache.
 `lsaca new [--lib] [--name <NAME>] <DIR>` refuses to overwrite an existing
 non-empty directory; `lsaca init [--lib] [--name <NAME>] [DIR]` writes the same
 skeleton into an existing
@@ -400,6 +405,9 @@ the command still exits `0` when a test that would fail at runtime compiles and
 builds; only a compile or build error makes it fail. `-r`, `-v` and `--keep`
 work as they do for `lsaca build`. Tests are
 integration-style: they see the package's public items, not its private ones.
+`lsaca build --all-targets` does the building half without executing the tests
+and reports each target separately; it stops at no first failure, so one
+invocation lists every broken target.
 
 `lsaca clean` removes the compiler build cache. It deletes only entries whose
 names are sixteen lowercase hexadecimal digits, leaves unrelated files and the
@@ -1039,7 +1047,7 @@ comparison for compiler changes.
 ## Testing
 
 ```sh
-cargo test --workspace   # 1,036 unit + 22 end-to-end + 121 robustness + 55 CLI tests
+cargo test --workspace   # 1,036 unit + 22 end-to-end + 121 robustness + 59 CLI tests
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
