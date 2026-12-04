@@ -68,7 +68,7 @@ them, so pages are added at the end rather than inserted in the middle.
 | Page | What it covers |
 | --- | --- |
 | [23. Modules](23-modules.md) | `mod`, `use`, visibility |
-| [24. Packages](24-packages.md) | `lsaca.toml`, path dependencies, package tests, build and run |
+| [24. Packages](24-packages.md) | `lsaca.toml`, binary and library packages, path dependencies, package tests, build and run |
 | [30. From and `?` conversion](30-from-try.md) | Error propagation and conversion |
 | [31. Error codes](31-error-codes.md) | Every diagnostic code and where it is raised |
 | [32. Unsafe code and C FFI](32-unsafe-and-ffi.md) | The escape hatch and the C ABI |

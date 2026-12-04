@@ -90,7 +90,9 @@ chapter gives the detail.
 | Rust | lsaca | Label | Why |
 | --- | --- | --- | --- |
 | cargo new | lsaca new DIR | **Tooling** | Creates a binary package skeleton. |
-| cargo init | lsaca init [DIR] | **Tooling** | Adds package files to an existing directory; refuses an existing manifest or src/main.ls and leaves other files alone. |
+| cargo new --lib | lsaca new --lib DIR | **Tooling** | Creates lsaca.toml and src/lib.ls with a pub fn add starter; lsaca check is the next command because a library has no entry point. |
+| cargo init | lsaca init [DIR] | **Tooling** | Adds package files to an existing directory; refuses an existing manifest, src/main.ls or src/lib.ls and leaves other files alone. |
+| cargo init --lib | lsaca init --lib [DIR] | **Tooling** | Writes the library layout into an existing directory; the same conflict rules apply. |
 | cargo run | lsaca run [FILE] | **Tooling** | With no file, runs the nearest package. |
 | cargo build, --release | lsaca build, -r/--release | **Tooling** | Copies the executable to the current directory or -o. |
 | cargo check | lsaca check | **Same** | Type-check only, no executable. |

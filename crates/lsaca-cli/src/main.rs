@@ -761,12 +761,53 @@ fn display_relative(path: &Path) -> String {
         .unwrap_or_else(|| path.to_path_buf());
     relative.to_string_lossy().replace('\\', "/")
 }
-/// Create a new binary package: lsaca.toml plus src/main.ls.
+/// What kind of package 'new' and 'init' create.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PackageKind {
+    Binary,
+    Library,
+}
+
+impl PackageKind {
+    fn noun(self) -> &'static str {
+        match self {
+            PackageKind::Binary => "binary",
+            PackageKind::Library => "library",
+        }
+    }
+
+    fn root_file(self) -> &'static str {
+        match self {
+            PackageKind::Binary => "main.ls",
+            PackageKind::Library => "lib.ls",
+        }
+    }
+
+    fn starter_source(self) -> &'static str {
+        match self {
+            PackageKind::Binary => "fn main() {\n    println!(\"Hello, world!\");\n}\n",
+            PackageKind::Library => {
+                "pub fn add(left: i64, right: i64) -> i64 {\n    left + right\n}\n"
+            }
+        }
+    }
+
+    fn next_command(self) -> &'static str {
+        match self {
+            PackageKind::Binary => "lsaca run",
+            PackageKind::Library => "lsaca check",
+        }
+    }
+}
+
+/// Create a new package: lsaca.toml plus the source root.
 fn command_new(args: &[String]) -> CliResult {
     let mut destination: Option<PathBuf> = None;
+    let mut kind = PackageKind::Binary;
     for arg in args {
         match arg.as_str() {
             "--help" | "-h" => return Err(Cli::Help(Some("new"))),
+            "--lib" => kind = PackageKind::Library,
             other if other.starts_with('-') && other != "-" => {
                 return Err(Cli::Usage(format!(
                     "unknown option '{}' for 'lsaca new'",
@@ -789,11 +830,11 @@ fn command_new(args: &[String]) -> CliResult {
             "no directory given for 'lsaca new'",
         )));
     };
-    create_package(&destination)?;
+    create_package(&destination, kind)?;
     Ok(0)
 }
 
-fn create_package(destination: &Path) -> Result<(), Cli> {
+fn create_package(destination: &Path, kind: PackageKind) -> Result<(), Cli> {
     if destination.exists() {
         if !destination.is_dir() {
             return Err(Cli::Failure(format!(
@@ -819,22 +860,29 @@ fn create_package(destination: &Path) -> Result<(), Cli> {
             ))
         })?;
     let name = package_identifier(&raw_name)?;
-    write_package_files(destination, &name)?;
+    write_package_files(destination, &name, kind)?;
     eprintln!(
-        "lsaca: created binary package '{}' in {}",
+        "lsaca: created {} package '{}' in {}",
+        kind.noun(),
         name,
         destination.display()
     );
-    eprintln!("lsaca: next: cd {} && lsaca run", destination.display());
+    eprintln!(
+        "lsaca: next: cd {} && {}",
+        destination.display(),
+        kind.next_command()
+    );
     Ok(())
 }
 
-/// Create a binary package skeleton in an existing directory.
+/// Create a package skeleton in an existing directory.
 fn command_init(args: &[String]) -> CliResult {
     let mut destination: Option<PathBuf> = None;
+    let mut kind = PackageKind::Binary;
     for arg in args {
         match arg.as_str() {
             "--help" | "-h" => return Err(Cli::Help(Some("init"))),
+            "--lib" => kind = PackageKind::Library,
             other if other.starts_with('-') && other != "-" => {
                 return Err(Cli::Usage(format!(
                     "unknown option '{}' for 'lsaca init'",
@@ -858,11 +906,11 @@ fn command_init(args: &[String]) -> CliResult {
             Cli::Failure(format!("cannot determine the current directory: {}", error))
         })?,
     };
-    init_package(&destination)?;
+    init_package(&destination, kind)?;
     Ok(0)
 }
 
-fn init_package(destination: &Path) -> Result<(), Cli> {
+fn init_package(destination: &Path, kind: PackageKind) -> Result<(), Cli> {
     if !destination.is_dir() {
         return Err(Cli::Failure(format!(
             "cannot initialise a package in {}: the path does not exist or is not a directory",
@@ -877,13 +925,15 @@ fn init_package(destination: &Path) -> Result<(), Cli> {
             manifest.display()
         )));
     }
-    let main_source = destination.join("src").join("main.ls");
-    if main_source.exists() {
-        return Err(Cli::Failure(format!(
-            "cannot initialise a package in {}: {} already exists",
-            destination.display(),
-            main_source.display()
-        )));
+    for root in ["lib.ls", "main.ls"] {
+        let source = destination.join("src").join(root);
+        if source.exists() {
+            return Err(Cli::Failure(format!(
+                "cannot initialise a package in {}: {} already exists",
+                destination.display(),
+                source.display()
+            )));
+        }
     }
     let absolute = fs::canonicalize(destination).map_err(|error| {
         Cli::Failure(format!(
@@ -902,9 +952,10 @@ fn init_package(destination: &Path) -> Result<(), Cli> {
             ))
         })?;
     let name = package_identifier(&raw_name)?;
-    write_package_files(destination, &name)?;
+    write_package_files(destination, &name, kind)?;
     eprintln!(
-        "lsaca: created binary package '{}' in {}",
+        "lsaca: created {} package '{}' in {}",
+        kind.noun(),
         name,
         destination.display()
     );
@@ -912,15 +963,19 @@ fn init_package(destination: &Path) -> Result<(), Cli> {
         .ok()
         .and_then(|cwd| fs::canonicalize(cwd).ok());
     if cwd.as_deref() == Some(absolute.as_path()) {
-        eprintln!("lsaca: next: lsaca run");
+        eprintln!("lsaca: next: {}", kind.next_command());
     } else {
-        eprintln!("lsaca: next: cd {} && lsaca run", destination.display());
+        eprintln!(
+            "lsaca: next: cd {} && {}",
+            destination.display(),
+            kind.next_command()
+        );
     }
     Ok(())
 }
 
-/// Write the manifest and main source shared by 'new' and 'init'.
-fn write_package_files(destination: &Path, name: &str) -> Result<(), Cli> {
+/// Write the manifest and source root shared by 'new' and 'init'.
+fn write_package_files(destination: &Path, name: &str, kind: PackageKind) -> Result<(), Cli> {
     let source_dir = destination.join("src");
     fs::create_dir_all(&source_dir).map_err(|error| {
         Cli::Failure(format!(
@@ -930,11 +985,11 @@ fn write_package_files(destination: &Path, name: &str) -> Result<(), Cli> {
         ))
     })?;
     let manifest = format!("[package]\nname = \"{}\"\nversion = \"0.1.0\"\n", name);
-    let main_source = "fn main() {\n    println!(\"Hello, world!\");\n}\n";
     fs::write(destination.join("lsaca.toml"), manifest)
         .map_err(|error| Cli::Failure(format!("cannot write lsaca.toml: {}", error)))?;
-    fs::write(source_dir.join("main.ls"), main_source)
-        .map_err(|error| Cli::Failure(format!("cannot write src/main.ls: {}", error)))?;
+    let source = source_dir.join(kind.root_file());
+    fs::write(&source, kind.starter_source())
+        .map_err(|error| Cli::Failure(format!("cannot write {}: {}", source.display(), error)))?;
     Ok(())
 }
 
@@ -1290,8 +1345,8 @@ COMMANDS:
     check [FILE.ls]              run the front end and report diagnostics
     test [OPTIONS]               run every tests/*.ls program of the package
     fmt [FILE.ls|DIR] [--check]  format one file or every module of a package
-    new <DIR>                    create a new binary package
-    init [DIR]                   set up a binary package in an existing directory
+    new [--lib] <DIR>            create a new package (binary by default)
+    init [--lib] [DIR]           set up a package in an existing directory
     clean                        remove the compiler build cache
     version                      print the compiler version
     help [COMMAND]               print this overview or one command's help
@@ -1469,15 +1524,16 @@ EXIT CODES:
 "#
         }
         "new" => {
-            r#"lsaca new - create a new binary package
+            r#"lsaca new - create a new package
 
 USAGE:
-    lsaca new <DIR>
+    lsaca new [--lib] <DIR>
 
-Creates lsaca.toml and src/main.ls in a new directory. The directory must not
-exist yet, or must be empty.
+Creates lsaca.toml and src/main.ls in a new directory, or src/lib.ls with
+--lib. The directory must not exist yet, or must be empty.
 
 OPTIONS:
+    --lib                        create a library package instead of a binary
     -h, --help                   print this help
 
 EXIT CODES:
@@ -1487,15 +1543,17 @@ EXIT CODES:
 "#
         }
         "init" => {
-            r#"lsaca init - set up a binary package in an existing directory
+            r#"lsaca init - set up a package in an existing directory
 
 USAGE:
-    lsaca init [DIR]
+    lsaca init [--lib] [DIR]
 
 Creates lsaca.toml and src/main.ls in an existing directory, by default the
-current directory. Refuses to run when lsaca.toml or src/main.ls already exist.
+current directory, or src/lib.ls with --lib. Refuses to run when lsaca.toml,
+src/lib.ls or src/main.ls already exist.
 
 OPTIONS:
+    --lib                        create a library package instead of a binary
     -h, --help                   print this help
 
 EXIT CODES:

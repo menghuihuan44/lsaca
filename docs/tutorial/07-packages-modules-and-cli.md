@@ -366,7 +366,8 @@ The exit code is `2`. An empty directory is not a package.
 
 ## Creating a package
 
-`lsaca new <DIR>` creates a binary package in a new directory:
+`lsaca new [--lib] <DIR>` creates a package in a new directory. Without a flag
+the package is binary:
 
 ```console
 lsaca new demo
@@ -392,12 +393,27 @@ final path component: it is lowercased, characters other than ASCII letters,
 digits and `_` become `_`, a leading digit gets a `_` prefix, and a keyword gets
 a `_` suffix. So `lsaca new My-Pkg` creates a package named `my_pkg`. Parent
 directories are created as needed. `lsaca new` takes exactly one directory
-argument; `-h` and `--help` are its only options. It refuses a path that exists
-as a file, and it refuses a directory that already exists and is not empty.
+argument plus the optional `--lib`; there is no `--bin`, `--vcs` or `--name`.
+It refuses a path that exists as a file, and it refuses a directory that
+already exists and is not empty.
 
-`lsaca init [DIR]` does the same setup in an existing directory, or in the
-current directory when `DIR` is omitted. It refuses to run if `lsaca.toml` or
-`src/main.ls` already exists, and it leaves any other files alone:
+`--lib` creates a library package: a `src/lib.ls` root, no `src/main.ls`, and a
+starter `pub fn add` function. The suggested next command is `lsaca check`
+because a library has no entry point:
+
+```console
+lsaca new --lib mathlib
+```
+
+```text
+lsaca: created library package 'mathlib' in mathlib
+lsaca: next: cd mathlib && lsaca check
+```
+
+`lsaca init [--lib] [DIR]` does the same setup in an existing directory, or in
+the current directory when `DIR` is omitted. It refuses to run if `lsaca.toml`,
+`src/main.ls` or `src/lib.ls` already exists, and it leaves any other files
+alone:
 
 ```console
 mkdir existing
@@ -409,11 +425,22 @@ lsaca: created binary package 'existing' in existing
 lsaca: next: cd existing && lsaca run
 ```
 
+With `--lib`, `init` writes the library layout instead:
+
+```console
+mkdir existinglib
+lsaca init --lib existinglib
+```
+
+```text
+lsaca: created library package 'existinglib' in existinglib
+lsaca: next: cd existinglib && lsaca check
+```
+
 The package name follows the same rules as `lsaca new`, derived from the final
 path component; from inside the directory the last line is
-`lsaca: next: lsaca run` instead. Neither command creates a library package.
-There is no `--lib` option: `lsaca new --lib demo` reports an unknown option.
-A library package is created by writing `src/lib.ls` instead of `src/main.ls`.
+`lsaca: next: lsaca run` (or `lsaca: next: lsaca check` for a library)
+instead.
 
 Every command has a focused help page. `lsaca help <COMMAND>` and
 `lsaca <COMMAND> --help` print the same page, while bare `lsaca help` prints the
@@ -424,15 +451,17 @@ lsaca help init
 ```
 
 ```text
-lsaca init - set up a binary package in an existing directory
+lsaca init - set up a package in an existing directory
 
 USAGE:
-    lsaca init [DIR]
+    lsaca init [--lib] [DIR]
 
 Creates lsaca.toml and src/main.ls in an existing directory, by default the
-current directory. Refuses to run when lsaca.toml or src/main.ls already exist.
+current directory, or src/lib.ls with --lib. Refuses to run when lsaca.toml,
+src/lib.ls or src/main.ls already exist.
 
 OPTIONS:
+    --lib                        create a library package instead of a binary
     -h, --help                   print this help
 
 EXIT CODES:
@@ -505,8 +534,9 @@ is much smaller.
 | Task | Rust | lsaca |
 | --- | --- | --- |
 | Create a binary package | `cargo new demo` | `lsaca new demo` |
-| Create a library package | `cargo new demo --lib` | No option; write `lsaca.toml` and `src/lib.ls` |
+| Create a library package | `cargo new demo --lib` | `lsaca new --lib demo` |
 | Initialise an existing directory | `cargo init` | `lsaca init`, or `lsaca init DIR` |
+| Initialise a library package | `cargo init --lib` | `lsaca init --lib`, or `lsaca init --lib DIR` |
 | Run | `cargo run -- args` | `lsaca run -- args`, or `lsaca run file.ls` |
 | Check | `cargo check` | `lsaca check`, or `lsaca check file.ls` |
 | Test | `cargo test` | `lsaca test [--filter NAME] [--list]` |
@@ -541,12 +571,13 @@ binaries that share code, make the shared code a library package and add a path
 dependency from each binary package. There is no `[workspace]` table and no
 `--workspace` flag.
 
-The unified binary also changes the flags. `lsaca new` has no `--bin`,
-`--lib`, `--vcs` or `--name` options; the directory name determines the
-package name. Its `-h`/`--help` option, like the same option on every command,
-prints focused help. `lsaca run` does not take `--package` or `--bin`, because
-there is no workspace to select from. `lsaca fmt` formats one file or every module
-of a package; there is no separate formatter executable to install.
+The unified binary also changes the flags. `lsaca new` has no `--bin`, `--vcs`
+or `--name` options; the directory name determines the package name. Its
+`--lib` option selects the library layout, and `-h`/`--help`, like the same
+option on every command, prints focused help. `lsaca run` does not take
+`--package` or `--bin`, because there is no workspace to select from. `lsaca fmt`
+formats one file or every module of a package; there is no separate formatter
+executable to install.
 
 Exit codes are part of the command-line contract: `0` success, `1` compile or
 build error, `2` usage error, `101` a panic in the compiled program. Cargo uses
@@ -564,7 +595,7 @@ build error, `2` usage error, `101` a panic in the compiled program. Cargo uses
 | Package manifest | `Cargo.toml` plus `Cargo.lock` | `lsaca.toml`; no lockfile | **Tooling.** One strict manifest with `[package]` and path `[dependencies]`. |
 | Registry and git dependencies | crates.io, git, version requirements | Path dependencies only | **Not implemented yet.** There is no network client and no version solver. |
 | Workspaces | `[workspace]` and `--workspace` | None | **Not implemented yet.** Use path dependencies between separate packages. |
-| Create a package | `cargo new`, `cargo new --lib`, `cargo init` | `lsaca new`, `lsaca init` | **Tooling.** No `--lib`; the library layout is two files. |
+| Create a package | `cargo new`, `cargo new --lib`, `cargo init` | `lsaca new`, `lsaca new --lib`, `lsaca init` | **Tooling.** `--lib` selects the library layout; the directory name determines the package name. |
 | Build model | `rustc` compiles each crate separately | Whole graph lowered to one C program | **Different model.** There are no crate artifacts; the C output is the program. |
 | Tests | `cargo test`; `#[test]` functions in the crate | `lsaca test`; top-level `tests/*.ls` programs | **Different model.** A test is an ordinary program with `fn main`; there are no test attributes, and tests see only public items. |
 | Manifest subset | Cargo's TOML schema | Strict line-oriented subset | **Design tradeoff.** The parser is small and its errors have manifest spans; features and profiles are not planned for this manifest. |
@@ -594,7 +625,8 @@ compilation.
 * Package mode walks up to the nearest manifest; a `FILE.ls` argument bypasses
   the package.
 * There is no Cargo, registry, lockfile or workspace; `lsaca new` and
-  `lsaca init` create binary packages, but there is no `--lib` option.
+  `lsaca init` create binary packages by default, and `--lib` gives the library
+  layout instead.
 * `lsaca test` runs top-level `tests/*.ls` programs; each is an ordinary
   program with `fn main`, so there are no `#[test]` attributes.
 * `lsaca help <command>` and `lsaca <command> --help` print focused help;
@@ -606,8 +638,8 @@ compilation.
    `super`, `self` and `crate` paths. Which forms compile from which module?
 2. Split a two-file program into a package with `src/main.ls` and a second
    module, then run `lsaca check` from a subdirectory of the package.
-3. Create a library package by hand, add it as a path dependency of a binary
-   package, and import one public item from it.
+3. Create a library package with `lsaca new --lib`, add it as a path dependency
+   of a binary package, and import one public item from it.
 4. Try a glob import. Read the `E0432` diagnostic, then rewrite the import as
    a group with explicit names.
 5. Add a `tests/` directory with one passing and one failing test. Run

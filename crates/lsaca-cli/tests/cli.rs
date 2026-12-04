@@ -118,8 +118,8 @@ fn help_is_printed_without_a_file() {
         "run [FILE.ls]",
         "check [FILE.ls]",
         "test [OPTIONS]",
-        "new <DIR>",
-        "init [DIR]",
+        "new [--lib] <DIR>",
+        "init [--lib] [DIR]",
         "clean",
         "COMMANDS:",
         "EXIT CODES:",
@@ -589,6 +589,63 @@ fn new_creates_a_runnable_binary_package() {
         stderr.contains("not empty"),
         "unexpected error: {:?}",
         stderr
+    );
+}
+
+#[test]
+fn new_lib_creates_a_checked_library_package() {
+    let dir = unique_dir("new-lib-package");
+    let package = dir.join("hello_lib");
+    let output = lsaca()
+        .arg("new")
+        .arg("--lib")
+        .arg(&package)
+        .output()
+        .expect("could not run lsaca");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "lsaca new --lib failed: {:?}",
+        stderr
+    );
+    assert!(
+        stderr.contains("created library package 'hello_lib'"),
+        "expected a library creation message, got {:?}",
+        stderr
+    );
+    assert!(
+        stderr.contains("next: cd") && stderr.contains("lsaca check"),
+        "a library should suggest 'lsaca check': {:?}",
+        stderr
+    );
+    assert!(package.join("lsaca.toml").is_file());
+    assert!(package.join("src/lib.ls").is_file());
+    assert!(
+        !package.join("src/main.ls").exists(),
+        "a library package must not contain src/main.ls"
+    );
+    let check = lsaca()
+        .arg("check")
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(
+        check.status.code(),
+        Some(0),
+        "library package failed to check: {:?}",
+        String::from_utf8_lossy(&check.stderr)
+    );
+    let run = lsaca()
+        .arg("run")
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(run.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&run.stderr).contains("is a library package"),
+        "unexpected run error: {:?}",
+        String::from_utf8_lossy(&run.stderr)
     );
 }
 
@@ -1119,7 +1176,51 @@ fn init_creates_a_runnable_package_in_an_existing_directory() {
 }
 
 #[test]
-fn init_refuses_a_directory_with_main_source_or_manifest() {
+fn init_lib_creates_a_checked_library_package() {
+    let dir = unique_dir("init-lib-package");
+    let package = dir.join("hello_init_lib");
+    fs::create_dir_all(&package).expect("could not create the package directory");
+    let output = lsaca()
+        .arg("init")
+        .arg("--lib")
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "lsaca init --lib failed: {:?}",
+        stderr
+    );
+    assert!(
+        stderr.contains("created library package 'hello_init_lib'"),
+        "expected a library creation message, got {:?}",
+        stderr
+    );
+    assert!(
+        stderr.contains("next: lsaca check"),
+        "init inside the package directory should suggest 'lsaca check': {:?}",
+        stderr
+    );
+    assert!(package.join("lsaca.toml").is_file());
+    assert!(package.join("src/lib.ls").is_file());
+    assert!(!package.join("src/main.ls").exists());
+    let check = lsaca()
+        .arg("check")
+        .current_dir(&package)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(
+        check.status.code(),
+        Some(0),
+        "initialised library package failed to check: {:?}",
+        String::from_utf8_lossy(&check.stderr)
+    );
+}
+
+#[test]
+fn init_refuses_a_directory_with_source_or_manifest() {
     let dir = unique_dir("init-refuse");
     let with_manifest = dir.join("with_manifest");
     fs::create_dir_all(&with_manifest).expect("could not create the package directory");
@@ -1160,6 +1261,30 @@ fn init_refuses_a_directory_with_main_source_or_manifest() {
     assert!(
         !with_main.join("lsaca.toml").exists(),
         "init should not write a manifest after refusing"
+    );
+
+    let with_lib = dir.join("with_lib");
+    fs::create_dir_all(with_lib.join("src")).expect("could not create the source directory");
+    fs::write(
+        with_lib.join("src/lib.ls"),
+        "pub fn answer() -> i64 { 42 }\n",
+    )
+    .expect("could not write src/lib.ls");
+    let lib_output = lsaca()
+        .arg("init")
+        .current_dir(&with_lib)
+        .output()
+        .expect("could not run lsaca");
+    assert_eq!(lib_output.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&lib_output.stderr);
+    assert!(
+        stderr.contains("lib.ls") && stderr.contains("already exists"),
+        "unexpected library-root refusal: {:?}",
+        stderr
+    );
+    assert!(
+        !with_lib.join("lsaca.toml").exists(),
+        "init should not write a manifest after refusing a library root"
     );
 
     let with_extra = dir.join("with_extra");
