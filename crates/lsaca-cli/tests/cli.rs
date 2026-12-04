@@ -177,6 +177,7 @@ fn help_is_printed_without_a_file() {
         "init [--lib] [DIR]",
         "add <NAME> --path <DIR>",
         "remove <NAME>",
+        "tree",
         "clean",
         "doc",
         "COMMANDS:",
@@ -1663,8 +1664,8 @@ fn fmt_formats_every_module_of_a_package() {
 #[test]
 fn per_command_help_pages_are_focused() {
     for command in [
-        "run", "build", "emit-c", "check", "test", "fmt", "new", "init", "add", "remove", "clean",
-        "version", "help",
+        "run", "build", "emit-c", "check", "test", "fmt", "new", "init", "add", "remove", "tree",
+        "clean", "version", "help",
     ] {
         let output = lsaca()
             .arg(command)

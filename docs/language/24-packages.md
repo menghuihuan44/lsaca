@@ -402,6 +402,29 @@ declared is an error. Neither command fetches anything or edits source files;
 both exit with `2` on a usage mistake and `1` on a manifest or package
 problem.
 
+## Inspecting the dependency tree
+
+`lsaca tree` prints the resolved graph of the nearest package without building
+or changing anything:
+
+```console
+$ lsaca tree
+app v0.1.0 (.)
++-- util v0.1.0 (../util)
+|   \-- core v0.1.0 (../core)
+\-- extra v0.1.0 (../extra)
+    \-- core v0.1.0 (../core) (*)
+```
+
+Each line shows the package name, its version and its directory relative to the
+root package; dependencies appear in manifest declaration order. A package that
+is reachable through several dependencies is expanded in full once and marked
+`(*)` on later appearances, so a shared dependency does not repeat its whole
+subtree. The command reads manifests only: there is no registry, version solver
+or feature selection to display, and it never builds or modifies a package. It
+exits with `1` when a manifest cannot be read or resolved and with `2` when no
+package is found or an argument is passed.
+
 ## Tests
 
 `lsaca test` runs the package's test programs. A test is a top-level
@@ -655,6 +678,9 @@ package's root module. A library package contributes no entry point.
   `lsaca remove <NAME>` deletes it again. Both edit only `lsaca.toml` and keep
   comments and other entries. `NAME` must equal the dependency package's name,
   and `DIR` must be a library package with `src/lib.ls`.
+- `lsaca tree` prints that resolved graph, expanding a shared dependency once
+  and marking later appearances with `(*)`; it never builds or modifies a
+  package.
 - The whole graph becomes one monomorphized program and one C project.
 
 ## What next

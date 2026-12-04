@@ -164,8 +164,9 @@ directory and copies the final executable to the current directory.
 
 There is no registry, lockfile or workspace in lsaca 2.5. Dependencies are path
 dependencies declared in lsaca.toml. `lsaca test` runs executable test programs
-under a package's `tests/` directory. `lsaca doc` opens the published tutorial
-and language reference, and `lsaca doc --print` prints its URL; there are no
+under a package's `tests/` directory. `lsaca tree` prints the dependency graph,
+`lsaca doc` opens the published tutorial and language reference, and
+`lsaca doc --print` prints its URL; there are no
 generated API pages. Examples in this tutorial are checked by
 scripts/docs_verify.py, and the reference is written as Markdown. The CLI is
 intentionally small; the
@@ -186,6 +187,7 @@ they pay for themselves.
 | Check only | cargo check | lsaca check | **Same.** |
 | Tests | `cargo test`; `cargo test --no-run` | `lsaca test`; `lsaca test --no-run` | **Different model.** Tests are ordinary programs under `tests/` with `fn main`; there are no `#[test]` attributes, and tests see only public items. `--filter`, `--exact` and `--skip` select tests; `--no-run` compiles and builds without executing. |
 | Dependencies | crates.io, Cargo.lock, workspaces | path dependencies in lsaca.toml; no registry | **Not implemented yet.** Deliberately out of scope for 2.x. |
+| Dependency tree | cargo tree | lsaca tree | **Tooling.** Prints name, version and relative directory for every package in the resolved path-dependency graph; no features or targets to select. |
 | Documentation | cargo doc | lsaca doc, or lsaca doc --print | **Tooling.** Opens the published Markdown documentation; docs are the repository's source of truth, not generated from items. |
 | Diagnostics | rustc codes; cargo error formatting | lsaca error codes; same E-codes where the rule matches | **Same.** Many codes match Rust (E0382, E0498, E0499, E0502); some differ where the model differs. |
 

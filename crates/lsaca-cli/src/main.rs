@@ -1,6 +1,7 @@
 //! The lsaca command line interface: compile, build and run source files or
 //! packages.
 
+use std::collections::HashSet;
 use std::env;
 use std::fs;
 use std::io::{self, Write};
@@ -76,6 +77,7 @@ fn dispatch(args: &[String]) -> CliResult {
         "init" => command_init(&args[1..]),
         "add" => command_add(&args[1..]),
         "remove" => command_remove(&args[1..]),
+        "tree" => command_tree(&args[1..]),
         "clean" => command_clean(&args[1..]),
         "doc" => command_doc(&args[1..]),
         "version" | "--version" | "-V" => command_version(&args[1..]),
@@ -114,6 +116,7 @@ fn help_topic(command: &str) -> Option<&'static str> {
         "init" => Some("init"),
         "add" => Some("add"),
         "remove" => Some("remove"),
+        "tree" => Some("tree"),
         "clean" => Some("clean"),
         "doc" => Some("doc"),
         "version" => Some("version"),
@@ -1454,6 +1457,84 @@ fn command_remove(args: &[String]) -> CliResult {
     Ok(0)
 }
 
+/// Print the resolved package dependency tree.
+fn command_tree(args: &[String]) -> CliResult {
+    if let Some(arg) = args.first() {
+        match arg.as_str() {
+            "--help" | "-h" => return Err(Cli::Help(Some("tree"))),
+            other => {
+                return Err(Cli::Usage(format!(
+                    "unexpected argument '{}': 'lsaca tree' takes no arguments",
+                    other
+                )));
+            }
+        }
+    }
+    let manifest_path = dependency_manifest("tree")?;
+    let mut sources = SourceMap::new();
+    let mut diagnostics = Diagnostics::new();
+    let Some(graph) = package::resolve(&manifest_path, &mut sources, &mut diagnostics) else {
+        eprint!("{}", diagnostics.render(&sources));
+        return Err(Cli::Failure(format!(
+            "could not resolve the package graph for {}",
+            manifest_path_string(&manifest_path)
+        )));
+    };
+    let root = &graph.packages[graph.root];
+    let mut output = format!("{} v{} (.)\n", root.name, root.version);
+    let mut expanded = HashSet::new();
+    expanded.insert(graph.root);
+    append_tree_children(&graph, graph.root, "", &mut expanded, &mut output);
+    print!("{}", output);
+    Ok(0)
+}
+
+/// Append one package's dependencies to a dependency tree.
+///
+/// `expanded` holds packages whose children were already printed. A package
+/// reachable by several paths is printed in full once and marked with (*) on
+/// later appearances, so shared dependencies do not repeat their whole
+/// subtree.
+fn append_tree_children(
+    graph: &package::PackageGraph,
+    index: usize,
+    prefix: &str,
+    expanded: &mut HashSet<usize>,
+    output: &mut String,
+) {
+    let dependencies = &graph.packages[index].dependencies;
+    for (position, &child) in dependencies.iter().enumerate() {
+        let last = position + 1 == dependencies.len();
+        let connector = if last { "\\-- " } else { "+-- " };
+        let package = &graph.packages[child];
+        let path = tree_display_path(&graph.packages[graph.root].dir, &package.dir);
+        let repeated = !expanded.insert(child);
+        let suffix = if repeated { " (*)" } else { "" };
+        output.push_str(&format!(
+            "{}{}{} v{} ({}){}\n",
+            prefix, connector, package.name, package.version, path, suffix
+        ));
+        if !repeated {
+            let next_prefix = format!("{}{}", prefix, if last { "    " } else { "|   " });
+            append_tree_children(graph, child, &next_prefix, expanded, output);
+        }
+    }
+}
+
+/// Display a package directory relative to the root package.
+fn tree_display_path(root: &Path, directory: &Path) -> String {
+    if directory == root {
+        return String::from(".");
+    }
+    let relative = relative_dependency_path(root, directory);
+    let display = manifest_path_string(&relative);
+    if display.is_empty() {
+        String::from(".")
+    } else {
+        display
+    }
+}
+
 /// Find the nearest lsaca.toml for a dependency command.
 fn dependency_manifest(command: &str) -> Result<PathBuf, Cli> {
     let current_dir = env::current_dir()?;
@@ -2229,6 +2310,7 @@ COMMANDS:
     init [--lib] [DIR]           set up a package in an existing directory
     add <NAME> --path <DIR>      add a path dependency to the package manifest
     remove <NAME>                remove a dependency from the package manifest
+    tree                         print the package dependency tree
     clean                        remove the compiler build cache
     doc                          open the language documentation
     version                      print the compiler version
@@ -2258,7 +2340,8 @@ the package root and every top-level tests/*.ls program.
 the dependency package's own name, which is also the name imports use, and
 --path points at an existing library package directory. 'lsaca remove' deletes
 that declaration again. Both commands edit only the manifest and preserve its
-comments and other entries.
+comments and other entries. 'lsaca tree' prints the resolved dependency tree
+without building or changing anything.
 
 'lsaca fmt' formats a single file, or - when given a directory (or no path at
 all inside a package) - every module file under that package's src directory.
@@ -2521,6 +2604,32 @@ EXIT CODES:
     2   command line usage error
 "#
         }
+        "tree" => {
+            r#"lsaca tree - print the package dependency tree
+
+USAGE:
+    lsaca tree
+
+Finds the nearest lsaca.toml walking up from the current directory, resolves
+every path dependency, and prints the tree rooted at that package. Each line
+shows the package name, its version and its directory relative to the root
+package. Dependencies appear in manifest declaration order.
+
+A package reachable through more than one dependency is printed in full the
+first time and marked (*) on later appearances, so shared dependencies do not
+repeat their subtree. lsaca has path dependencies only: there is no registry,
+version solver or feature selection for this command to show, and it never
+builds or modifies anything.
+
+OPTIONS:
+    -h, --help                   print this help
+
+EXIT CODES:
+    0   success
+    1   a manifest could not be read or resolved, or the graph is invalid
+    2   command line usage error, or no package was found
+"#
+        }
         "clean" => {
             r#"lsaca clean - remove the compiler build cache
 
@@ -2590,7 +2699,7 @@ With no command, prints the overview. With a command name, prints that
 command's focused usage page. Unknown commands are a usage error.
 
 COMMANDS:
-    run, build, emit-c, check, test, fmt, new, init, add, remove, clean, doc, version, help
+    run, build, emit-c, check, test, fmt, new, init, add, remove, tree, clean, doc, version, help
 
 OPTIONS:
     -h, --help                   print this help

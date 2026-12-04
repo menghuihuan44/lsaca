@@ -302,7 +302,7 @@ published as a static documentation site, plus
 - **Tested end to end**: 1,036 compiler unit tests, 22 end-to-end test
   functions that compile and run more than 150 programs (single files, the real
   programs under `examples/programs/` checked byte for byte, module trees and
-  packages), 121 robustness tests, 64 CLI tests, a 10,357-check C runtime
+  packages), 121 robustness tests, 67 CLI tests, a 10,357-check C runtime
   suite and a 121-check runtime smoke script; CI runs the test matrix on Linux,
   macOS and Windows, plus AddressSanitizer and UndefinedBehaviorSanitizer jobs.
 
@@ -360,6 +360,7 @@ lsaca new [--lib] [--name <NAME>] <DIR>      create a package (binary by default
 lsaca init [--lib] [--name <NAME>] [DIR]     set up a package in an existing directory
 lsaca add <NAME> --path <DIR>                add a path dependency to the manifest
 lsaca remove <NAME>                          remove a dependency from the manifest
+lsaca tree                                  print the package dependency tree
 lsaca clean [-v]                             remove the compiler build cache
 lsaca doc [--print]                          open the language documentation
 lsaca version | help [COMMAND]               print the version or help
@@ -400,6 +401,11 @@ already points at the same directory. `lsaca remove <NAME>` deletes that
 declaration again. There is no registry, version selection or git dependency in
 lsaca: path dependencies are the only kind, so both commands edit the manifest
 only.
+
+`lsaca tree` prints the resolved dependency tree of the nearest package without
+building or changing anything. Each line shows the package name, its version and
+its directory relative to the root package; a package reached through several
+dependencies is expanded once and marked `(*)` on later appearances.
 `lsaca help <COMMAND>` and `lsaca <COMMAND> --help` print a focused page for
 each command. `lsaca doc` opens the published tutorial, language reference and
 standard library in your browser; `--print` prints the URL without opening it,
@@ -1059,7 +1065,7 @@ comparison for compiler changes.
 ## Testing
 
 ```sh
-cargo test --workspace   # 1,036 unit + 22 end-to-end + 121 robustness + 64 CLI tests
+cargo test --workspace   # 1,036 unit + 22 end-to-end + 121 robustness + 67 CLI tests
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps

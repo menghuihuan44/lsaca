@@ -377,6 +377,7 @@ package.
 | `lsaca init [--lib] [--name NAME] [DIR]` | Set up a package in an existing directory (default: the current directory). It writes the same manifest and source as `new`, and refuses to overwrite an existing `lsaca.toml`, `src/main.ls` or `src/lib.ls`. |
 | `lsaca add <NAME> --path <DIR>` | Add a path dependency to the nearest `lsaca.toml`. `NAME` must match the dependency package's own name, because imports use that name; `DIR` must be an existing library package containing `lsaca.toml` and `src/lib.ls`. The path is stored relative to the manifest, comments are preserved, and an existing name is accepted only when it points at the same directory. |
 | `lsaca remove <NAME>` | Remove the named path dependency from the nearest `lsaca.toml`. Only that declaration line is deleted; comments, blank lines and other entries stay. |
+| `lsaca tree` | Print the resolved package dependency tree of the nearest package: name, version and directory relative to the root package for every package in the graph. Nothing is built or changed. |
 | `lsaca clean [-v]` | Remove the compiler build cache for this machine. Only sixteen-digit hexadecimal cache entries are removed; unrelated files are left alone, and the runtime object cache is not touched. |
 | `lsaca version` | Print the compiler version. |
 | `lsaca help [COMMAND]` | Print the help overview, or a focused page for one command. `lsaca <COMMAND> --help` prints the same page. |
@@ -423,6 +424,12 @@ rename syntax; the dependency must be a library package with `src/lib.ls`.
 lsaca supports path dependencies only, so there is no registry, version or git
 form to add.
 
+`lsaca tree` prints the resolved dependency tree of the nearest package. Each
+line shows the package name, its version and its directory relative to the root
+package; dependencies appear in manifest declaration order, and a package
+reached through several paths is expanded once and marked `(*)` afterwards. It
+reads the manifests only and does not build or modify anything.
+
 The complete help text of version 2.5.0:
 
 ```console
@@ -442,6 +449,7 @@ COMMANDS:
     init [--lib] [DIR]           set up a package in an existing directory
     add <NAME> --path <DIR>      add a path dependency to the package manifest
     remove <NAME>                remove a dependency from the package manifest
+    tree                         print the package dependency tree
     clean                        remove the compiler build cache
     doc                          open the language documentation
     version                      print the compiler version
@@ -471,7 +479,8 @@ the package root and every top-level tests/*.ls program.
 the dependency package's own name, which is also the name imports use, and
 --path points at an existing library package directory. 'lsaca remove' deletes
 that declaration again. Both commands edit only the manifest and preserve its
-comments and other entries.
+comments and other entries. 'lsaca tree' prints the resolved dependency tree
+without building or changing anything.
 
 'lsaca fmt' formats a single file, or - when given a directory (or no path at
 all inside a package) - every module file under that package's src directory.
