@@ -24,7 +24,7 @@ Rust-style type suffixes, and lengths and indices are `usize`.
 | `Result<T, E>` | `Ok(T)` or `Err(E)`. | Builtin generic. |
 | `Rc<T>` | Shared, mutable heap cell. | Move-only handle; `.clone()` shares one payload; `get()`/`set()`. |
 | `Box<T>` | Owned heap indirection. | Added in 1.1.0; move-only; `.clone()` deep-copies the payload. |
-| `&T` / `&mut T` | Shared / mutable reference. | Added in 1.3.0; a non-owning borrow of a place. Since 2.2.0 a struct, enum or tuple struct field may store a direct `&'a T`/`&'a mut T` with a lifetime parameter; since 2.6.0 a shared reference may also be stored in a `Vec`, `Box`, `Option`, `Result` or fixed-size array, including nested combinations, in a field, local, parameter or return value. `HashMap`, `Rc`, tuple payloads, closures, mutable-reference elements and user types that themselves carry references are still rejected with `E0498`; mutable references to `String`, `Vec`, `Rc` and `Box` are allowed since 1.4; see [References and borrowing](12-references-and-borrowing.md) and [Lifetimes](29-lifetimes.md). |
+| `&T` / `&mut T` | Shared / mutable reference. | Added in 1.3.0; a non-owning borrow of a place. Since 2.2.0 a struct, enum or tuple struct field may store a direct `&'a T`/`&'a mut T` with a lifetime parameter; since 2.6.0 a shared reference may also be stored in a `Vec`, `Box`, `Option`, `Result` or fixed-size array; since 2.7.0 tuples and user-defined structs and enums accept one too, nested in any combination, and a closure may capture a shared reference. `HashMap` elements, `Rc` payloads, mutable-reference elements and closures that capture a mutable reference are still rejected with `E0498`; mutable references to `String`, `Vec`, `Rc` and `Box` are allowed since 1.4; see [References and borrowing](12-references-and-borrowing.md) and [Lifetimes](29-lifetimes.md). |
 | `&[T]` / `&mut [T]` / `&str` / `&mut str` | References to an unsized slice or UTF-8 text value. | Added in 2.0.0; `&[T]` is a `Copy` fat reference (data pointer plus length); produced by coercions from `Vec`/`String`, by slicing a place with `&`/`&mut`, and for string literals in `&str` contexts; see [Slices and str](26-slices-and-str.md). |
 | `[T; N]` | Fixed-length array value. | Added in 2.2.0; `N` is an integer literal or a path to an integer constant; indexed with `usize`; `Copy` when `T` is `Copy`; `&array` coerces to `&[T]`; fixed-size array and slice patterns since 2.4.0, but no by-value `for`; see [Arrays](#arrays). |
 | `*const T` / `*mut T` | Raw pointer to `T`. | Added in 2.5.0; `T` must be sized; `Copy`, not refcounted or traced, no lifetime; created by `&value as *const T`, `&mut value as *mut T`, an integer cast or `std::ptr::null`; reading, writing and offsetting require `unsafe`; see [Raw pointers](#raw-pointers) and [Unsafe code and C FFI](32-unsafe-and-ffi.md). |
@@ -54,9 +54,10 @@ written `&T` (shared) and `&mut T` (mutable); they are **non-owning** views of
 an existing place, added in 1.3.0. Since 2.2.0 a struct, enum or tuple struct may hold direct references in
 fields when its declaration names a lifetime parameter; since 2.6.0 a shared
 reference can also be stored in a `Vec`, `Box`, `Option`, `Result` or
-fixed-size array, including nested combinations. `HashMap`, `Rc`, tuple
-payloads, closures, mutable-reference elements and user types that themselves
-carry references still reject reference payloads with `E0498`. They are described in
+fixed-size array, and since 2.7.0 in tuples and user-defined structs and enums
+(nested in any combination) or captured by a closure. `HashMap` elements,
+`Rc` payloads, mutable-reference elements and mutable-reference closure
+captures still reject reference payloads with `E0498`. They are described in
 [References and borrowing](12-references-and-borrowing.md) and
 [Lifetimes](29-lifetimes.md). `Self` is not a type available to
 user code in general: it names "the type of this `impl` block" inside an
@@ -352,10 +353,11 @@ so `r.field`, `r.method()` and `r.field = value` all work without an explicit
 `*`; `(*r).field = value` is an equivalent spelling. Since 2.2.0 a reference can be a direct field of a struct, enum or tuple
 struct when the declaration names a lifetime parameter. Since 2.6.0 a shared
 reference can also be stored in a `Vec`, `Box`, `Option`, `Result` or
-fixed-size array, including nested combinations, as a field, local, parameter
-or return value (see [Lifetimes](29-lifetimes.md)); `HashMap`, `Rc`, tuple
-payloads, closures, mutable-reference elements and user types that themselves
-carry references are still rejected with `E0498`. It cannot be
+fixed-size array, and since 2.7.0 in tuples and user-defined structs and enums,
+nested in any combination, as a field, local, parameter or return value (see
+[Lifetimes](29-lifetimes.md)); a closure may also capture a shared reference.
+`HashMap` elements, `Rc` payloads, mutable-reference elements and
+mutable-reference closure captures are still rejected with `E0498`. It cannot be
 converted with `as` to a scalar or another aggregate, but `&value as *const T`
 and `&mut value as *mut T` are the supported way to turn a reference into a raw
 pointer. Since 1.5.0 `==` compares the pointed-to values.

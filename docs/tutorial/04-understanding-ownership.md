@@ -178,10 +178,11 @@ branch: lsaca may reject a program that Rust accepts.
 
 References are views, not owners. They cannot outlive the value they point at.
 Since 2.6.0 a shared reference can be stored inside `Vec`, `Box`, `Option`,
-`Result` or a fixed-size array, nested in any combination; `HashMap` elements,
-`Rc` payloads, tuple payloads, closures and mutable-reference elements still
-reject one (`E0498`). A reference field in a struct is allowed when the struct
-declares a lifetime:
+`Result` or a fixed-size array, and since 2.7.0 in tuples and user-defined
+structs and enums, nested in any combination, or captured by a closure.
+`HashMap` elements, `Rc` payloads, mutable-reference elements and
+mutable-reference closure captures still reject one (`E0498`). A reference
+field in a struct is allowed when the struct declares a lifetime:
 
 ```ls
 struct Holder<'a> {
@@ -287,9 +288,9 @@ model is called ORC. You do not call the collector yourself.
 | Explicit clone | `.clone()` | `.clone()` | **Same.** |
 | Borrow rules | Many shared xor one mutable | Many shared xor one mutable | **Same.** |
 | Borrow checker precision | Full NLL, more programs accepted | Single forward pass, conservative; some accepted-by-Rust programs are rejected | **Different model.** The checker is intentionally cheap and predictable; it proves aliasing, not memory safety, because ORC handles release. |
-| References in `Vec`/`Box`/`Option`/`Result`/arrays | Allowed | Allowed since 2.6.0 for shared references, including nested combinations | **Same for these containers.** Still rejected: `HashMap` elements, `Rc` payloads, tuple payloads, closure captures and mutable-reference elements. See [Lifetimes](../language/29-lifetimes.md). |
+| References in containers and aggregates | Allowed | Allowed for shared references: `Vec`/`Box`/`Option`/`Result`/arrays since 2.6.0, tuples and user-defined structs and enums since 2.7.0, nested in any combination, and shared closure captures | **Same for these positions.** Still rejected: `HashMap` elements, `Rc` payloads, mutable-reference elements and mutable-reference closure captures. See [Lifetimes](../language/29-lifetimes.md). |
 | Reference fields | `struct S<'a> { r: &'a T }` | Same, one reference field (direct or in an owned container) with a declared lifetime | **Different model.** Lifetimes are lightweight: declared, checked for the field, then erased. No bounds or variance yet. |
-| Closure captures | By reference, by value or `move` | By value only; `move` is accepted but a no-op | **Different model.** Capturing a reference is rejected; clone the value into the closure when needed. Chapter 10 shows the workaround. |
+| Closure captures | By reference, by value or `move` | By value; `move` is accepted but a no-op. A shared reference may be captured since 2.7.0 | **Different model.** A mutable-reference capture is rejected; chapter 10 shows the workaround. |
 | Shared mutation | `Rc<T>` immutable, `RefCell<T>` for mutation | `Rc<T>` is a mutable cell with `get()`/`set()` | **Different model.** One type instead of two, no runtime borrow flag, no `Arc` while single-threaded. |
 | Cycles | `Rc` cycles leak; `Weak` breaks them | ORC trial-deletion collector reclaims cycles | **Different model.** The runtime pays a small collection cost so user code does not need `Weak`. |
 | Drop order | Reverse declaration order, deterministic | Reverse declaration order, deterministic | **Same.** |
@@ -303,13 +304,14 @@ collection, mutable `Rc`). Ordinary ownership code looks the same.
 
 * Keep moves and borrows, but expect some Rust-accepted borrowing to need
   restructuring: the checker is a single conservative forward pass.
-* Borrowed containers cover shared references only: `Vec<&T>`, `Box<&T>`,
-  `Option<&T>`, `Result<&T, E>` and `[&T; N]` work, nested in any combination.
-  `HashMap` elements, `Rc` payloads, tuple payloads, closure captures and
-  mutable-reference elements are still rejected, and a reference field must
-  name a declared lifetime.
-* Closures capture by value, so clone a value or share an `Rc<T>` instead of
-  capturing `&T`.
+* Borrowed containers and aggregates cover shared references only:
+  `Vec<&T>`, `Box<&T>`, `Option<&T>`, `Result<&T, E>` and `[&T; N]` work,
+  nested in any combination; tuples and user-defined structs and enums accept
+  them since 2.7.0. `HashMap` elements, `Rc` payloads, mutable-reference
+  elements and mutable-reference closure captures are still rejected, and a
+  reference field must name a declared lifetime.
+* Closures capture by value; a shared reference may be captured since 2.7.0, but
+  a mutable capture is rejected, so clone a value or share an `Rc<T>` instead.
 * Use `Rc<T>` directly for shared mutation: there is no `RefCell` or
   `Weak`, and the ORC collector handles cycles.
 
@@ -333,7 +335,7 @@ collection, mutable `Rc`). Ordinary ownership code looks the same.
    Which version allocates?
 3. Make a struct with a `Drop` impl and a `String` field, create two of them in
    one scope, and predict the drop order before running the program.
-4. Try to store a `&i64` in a `Vec`. Read the `E0498` message and explain which
-   part of the design does not exist yet.
+4. Try to store a `&i64` in a `HashMap` element. Read the `E0498` message and
+   explain which position is still unsupported.
 
 Next: [5. Structs, enums and matching](05-structs-enums-and-matching.md).

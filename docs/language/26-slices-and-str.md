@@ -38,8 +38,10 @@ Slice and text values are references, so since 2.2.0 they can be stored in the
 reference fields of a struct, enum or tuple struct when the type names a
 lifetime parameter, and since 2.6.0 as elements of a `Vec`, `Box`, fixed-size
 array, `Option` or `Result`, including nested combinations (see
-[Lifetimes](29-lifetimes.md)). `HashMap` elements and `Rc` payloads still reject
-a reference with `E0498`.
+[Lifetimes](29-lifetimes.md)). Since 2.7.0 they can also sit in tuples and
+user-defined struct and enum elements, nested in any combination, or be captured
+by a closure. `HashMap` elements, `Rc` payloads, mutable-reference elements and
+mutable-reference closure captures still reject a reference with `E0498`.
 
 ## Slice expressions
 
@@ -196,8 +198,8 @@ return `Option<&mut T>`, and a `match` or `if let` may use the call directly as
 its scrutinee. Since 2.3.0 a slice can be iterated with `.iter()`,
 `.iter_mut()`, `for value in &slice` and `for value in &mut slice`; the
 mutable forms yield `&mut T` items, so elements can be changed in place.
-Collecting borrowed items into a `Vec` is rejected (`E0498`); map them to
-owned values first.
+Collecting borrowed items into a `Vec` is accepted since 2.7.0 (`Vec<&T>`); the
+vector then adopts the iterator's loan.
 
 ## Methods on str
 
@@ -305,16 +307,19 @@ length word of the fat struct is the C `size_t`. The generated C project needs n
 new runtime functions for slices and `str`; the small helpers are emitted inline
 by the compiler.
 
-## Known limitations in 2.6.0
+## Known limitations in 2.7.0
 
 * Fixed-length arrays `[T; N]` exist since 2.2.0 and coerce to `&[T]`, but they
   are not iterable by value and cannot be mutated through `&mut` (see
   [Arrays](27-arrays.md)). Use a `Vec` when the length changes.
 * Since 2.2.0 a struct, enum or tuple struct field may hold a slice or text
   reference when the type names a lifetime parameter (see
-  [Lifetimes](29-lifetimes.md)), but `Vec` elements, `HashMap` values,
-  `Result`/`Box`/`Rc` payloads and arrays still reject references (`E0498`). A
-  slice or `str` is never an owned value - it is borrowed for the duration of the
+  [Lifetimes](29-lifetimes.md)); since 2.6.0 a shared slice or text reference may
+  also be stored in `Vec`, `Box`, `Option`, `Result` and fixed-size arrays, and
+  since 2.7.0 in tuples and user-defined struct and enum elements, nested in any
+  combination. `HashMap` elements, `Rc` payloads, mutable-reference elements and
+  mutable-reference closure captures still reject references (`E0498`). A slice
+  or `str` is never an owned value - it is borrowed for the duration of the
   owning `Vec` or `String`.
 * Mutating slice accessors exist (`get_mut`, `first_mut`, `last_mut`) and `&mut [T]`
   coerces, can be passed, and supports element assignment through indexing

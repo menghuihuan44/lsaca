@@ -826,7 +826,7 @@ hi!
 [1, 2, 3, 4]
 ```
 
-Mutable references to a user struct or enum are supported only when the type is Copy. A type with a heap field (a `String`, `Vec` or `Rc` field, for example) or with a Drop impl cannot be borrowed mutably, because mutating such a value through a reference needs code generation support that version 1.5 does not have yet. Passing such a value to a function still works by value (moving it) or by shared reference (`&T`).
+Mutable references to a user struct or enum are supported, including types with heap fields such as `String`, `Vec` or `Rc`; a mutable borrow is still exclusive and the value cannot be used elsewhere while it is live.
 
 `Rc` and `Box` are handles: moving a handle does not change the reference count, and cloning an `Rc` creates a second handle to the same cell. `get()` on a Box or Rc returns an owned copy of the payload, and `set()` replaces the payload, releasing the previous one immediately. Both are ordinary builtins described in [Memory model](05-memory-model.md) and [Standard library](15-standard-library.md).
 
@@ -842,21 +842,22 @@ Mutable references to a user struct or enum are supported only when the type is 
 * User-defined generics and traits exist since 1.5.0, and `Copy`, `Clone` and `Drop` remain the only compiler-known traits; since 2.0 a trait value can be used behind a pointer as a trait object (`Box<dyn Trait>`, `Rc<dyn Trait>`, `&dyn Trait`) with calls dispatched through a vtable (see [Trait objects](25-trait-objects.md)).
 * Since 1.5.0 user structs, enums, tuples, `Vec`, `Option`, `Result`, references and `HashMap` compare with `==`; function values do not (`E0369`).
 
-## Known limitations in 2.6.0
+## Known limitations in 2.7.0
 
 * `Copy` and `Clone` cannot be implemented (both are derived automatically); `Drop` keeps its special form, and user-defined traits can be implemented since 1.5.0.
 * Lifetime syntax covers references in fields and owned containers: since 2.2.0 a
   struct, enum or tuple struct field may hold a direct `&'a T`/`&'a mut T` with
   a declared lifetime parameter; since 2.6.0 a shared reference may also be
-  stored in a `Vec`, `Box`, `Option`, `Result` or fixed-size array, including
-  nested combinations. `HashMap`, `Rc`, tuple payloads, closures,
-  mutable-reference elements and user types that themselves carry references
-  are still rejected with `E0498`, and there are no lifetime bounds or relations
-  (see [Lifetimes](29-lifetimes.md)).
+  stored in a `Vec`, `Box`, `Option`, `Result` or fixed-size array, and since
+  2.7.0 in tuples and user-defined structs and enums, nested in any combination,
+  or captured by a closure. `HashMap` elements, `Rc` payloads, mutable-reference
+  elements and mutable-reference closure captures are still rejected with
+  `E0498`, and there are no lifetime bounds or relations (see
+  [Lifetimes](29-lifetimes.md)).
 * A value with a Drop impl cannot be cloned, and a container whose elements have drop glue (for example `Vec<Guard>`) cannot be cloned either.
 * Moving out of a field, an indexed element or a dereference is rejected (E0507); clone the part or move the whole value. A `let` pattern that binds an owning value moves the whole value (partial move), while a pattern that binds only `Copy` values copies them; `match` moves the scrutinee (see [Variables](06-variables-and-mutability.md#destructuring-bindings)).
 * Partial moves are all-or-nothing: binding one owning field moves the whole aggregate and the source binding cannot be read afterwards, even through an unbound `Copy` field. Rust keeps the unbound fields usable through the source.
-* Mutable references are supported for Copy values and for `String`, `Vec<T>`, `Rc<T>` and `Box<T>`; mutable references to a user struct or enum with heap fields are rejected (E0498).
+* Mutable references are supported for Copy values, for `String`, `Vec<T>`, `Rc<T>` and `Box<T>`, and for user structs, enums and tuples (including types with heap fields).
 * `for` loops consume a vector used directly; iterating `&vec` borrows it and
 yields references instead.
 * Drop hooks do not run on panic or exit.
@@ -868,7 +869,7 @@ yields references instead.
 
 * A value is copied when its type is Copy, and moved otherwise. Copy is derived from the type structure; there is nothing to annotate.
 * String, Vec, Rc, Box, function values and types with a Drop impl are move-only.
-* Using a move-only value by value transfers ownership; the old binding cannot be used afterwards (E0382). Fields, indexed elements and dereferences cannot be moved out (E0507), and a borrowed value cannot be moved (E0505).
+* Using a move-only value by value transfers ownership; the old binding cannot be used afterwards (E0382). Fields, indexed elements and dereferences cannot be moved out (E0507), and a borrowed value cannot be moved (E0505) — including when the live borrow is stored in a supported container, user aggregate or closure capture (2.7.0).
 * `.clone()` produces an independent value for clonable types; Rc clones share the cell, String and Vec clones are independent.
 * `impl Drop for T` declares a hook that runs when the value is released: hook first, then fields; locals in reverse declaration order; parameters in reverse order; temporaries at the end of their statement; overwritten values immediately.
 * Drop hooks do not run on panic or exit, and there is no explicit drop function.

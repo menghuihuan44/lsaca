@@ -7,6 +7,7 @@ tracing, see [STATUS.md](../STATUS.md).
 
 | Version | Theme | Highlights |
 | --- | --- | --- |
+| 2.7.0 | Composition and closures | Shared references stored in tuples and user-defined structs/enums as well as the v2.6 containers; `.collect::<Vec<&T>>()`; closures capture shared references with loan tracking; user aggregates adopt loans and block moving a live referent; the E0392 false positive for lifetimes used only as type arguments fixed; E0498 narrowed |
 | 2.6.0 | Borrowed containers | Shared references stored in `Vec`, `Box`, fixed-size arrays, `Option` and `Result` (including nested combinations) in fields, locals, parameters and returns; aggregate loan tracking through construction, `push`/`insert`, copy-out, iteration, `clear` and drop; the two stored-reference loan leaks closed; E0498 narrowed |
 | 2.5.0 | System foundation | `unsafe` blocks and `unsafe fn`, raw pointers, `extern "C"` declarations, `repr(C)` structs and unions, `CString`/`CStr`/`MaybeUninit`, sanitizer and generated-C gates |
 | 2.4.0 | Tool-grade language | Array, slice and `@` patterns; `break value`; collection entry idioms and a denser collection/iterator API; `process::Command`, `SocketAddr`, `UdpSocket`; `pub(super)`/`pub(in path)` and module aliases; package-aware `lsaca fmt` |

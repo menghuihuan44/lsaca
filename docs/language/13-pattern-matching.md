@@ -4,7 +4,7 @@
 patterns from top to bottom, and evaluates the expression of the first pattern
 that matches. It is an expression, so a `match` can be bound, returned or used
 inside another expression. Except where noted under
-[known limitations](#known-limitations-in-260), matching is exhaustive and checked.
+[known limitations](#known-limitations-in-270), matching is exhaustive and checked.
 
 ```ls
 fn describe(n: i64) -> String {
@@ -1071,7 +1071,7 @@ Output:
 wildcard first
 ```
 
-## Known limitations in 2.6.0
+## Known limitations in 2.7.0
 
 Or-patterns, match guards and string-literal patterns are fully supported;
 2.1.0 added tuple struct and unit struct patterns, and 2.4.0 adds array, slice

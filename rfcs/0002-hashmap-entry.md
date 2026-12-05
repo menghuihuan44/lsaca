@@ -1,7 +1,7 @@
 # 0002: HashMap entry API
 
 * Status: proposed (recommendation: defer)
-* Target release: backlog (revisit in v2.4)
+* Target release: backlog (revisit in v2.8)
 * Author: lsaca compiler team, 2026-11-26
 
 ## Summary

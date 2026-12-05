@@ -25,10 +25,11 @@ release are listed in [Known limitations](limitations.md); the plan is in
    since 2.0 can be used behind a pointer as trait objects, where calls dispatch
    through a vtable. Lifetime parameters are needed for stored references:
    since 2.2.0 a struct, enum or tuple struct may hold a direct `&'a T`/`&'a mut T`
-   field, and since 2.6.0 a shared reference may also be stored in `Vec`, `Box`, a
-   fixed-size array, `Option` or `Result`, including nested combinations
-   (tuple-typed fields are rejected with `E0498`), checked by a small
-   conservative pass with no full Rust inference (see
+   field; since 2.6.0 a shared reference may also be stored in `Vec`, `Box`, a
+   fixed-size array, `Option` or `Result`; since 2.7.0 in tuples and
+   user-defined structs and enums, nested in any combination, or captured by a
+   closure. All of it is checked by a small conservative pass with no full Rust
+   inference (see
    [Lifetimes](29-lifetimes.md)). ORC remains the memory manager — heap allocations are
    reference-counted and freed when the last owner is released, so there is no
    `free`, no `drop(value)` builtin and no `std::mem::drop`. See
@@ -43,18 +44,19 @@ release are listed in [Known limitations](limitations.md); the plan is in
    `is_null()` and inspected with `addr()`, but dereferencing, assigning through
    it and `add`/`sub` are unsafe and a pointer is never ORC-managed. Raw pointers
    are not references: they do not borrow, do not keep a value alive and cannot
-   be used where a reference is expected. References cannot be captured
-   by closures and cannot be cast with `as`. Since 2.2.0 a struct, enum or tuple
-   struct may hold a direct reference field (`&'a T`/`&'a mut T`) and then
-   carries a lifetime parameter; since 2.6.0 a shared reference may also be
-   stored in `Vec`, `Box`, a fixed-size array, `Option` or `Result`, including
-   nested combinations. `HashMap` elements, `Rc` payloads, tuple payloads,
-   closure captures, mutable-reference elements and user-defined types that
-   themselves carry references are rejected with `E0498`. Version 1.5 adds `==` between
+   be used where a reference is expected. A shared reference may be captured by a
+   closure since 2.7.0; a reference still cannot be cast with `as`. Since 2.2.0
+   a struct, enum or tuple struct may hold a direct reference field
+   (`&'a T`/`&'a mut T`) and then carries a lifetime parameter; since 2.6.0 a
+   shared reference may also be stored in `Vec`, `Box`, a fixed-size array,
+   `Option` or `Result`, and since 2.7.0 in tuples and user-defined structs and
+   enums, nested in any combination. `HashMap` elements, `Rc` payloads,
+   mutable-reference elements and mutable-reference closure captures are
+   rejected with `E0498`. Version 1.5 adds `==` between
    references, which compares the pointed-to values. Mutable references work for
-   scalars, tuples, structs and enums, and for the owned heap types
-   `&mut String`, `&mut Vec<T>`, `&mut Rc<T>` and `&mut Box<T>`; `&mut` to a
-   user struct or enum that contains a heap field is still rejected (`E0498`).
+   scalars, tuples, structs and enums, including user types with heap fields, and
+   for the owned heap types `&mut String`, `&mut Vec<T>`, `&mut Rc<T>` and
+   `&mut Box<T>`.
    Lifetime syntax is limited to reference fields: a type path may omit its
    lifetime argument, and elision in function signatures follows fixed rules.
    Version 2.0 adds
@@ -62,7 +64,8 @@ release are listed in [Known limitations](limitations.md); the plan is in
    `&dyn Trait`/`&mut dyn Trait` — produced by coercion from `&Vec<T>`,
    `&String`, `&T` or by a slice expression; they are two-word values, and since
    2.2.0 a direct reference field of a struct, enum or tuple struct may hold one
-   (tuple-typed fields remain rejected; `Option<&T>` is accepted since 2.6.0). See
+   (tuples and user-defined struct and enum elements are accepted since 2.7.0;
+   `Option<&T>` is accepted since 2.6.0). See
    [References and borrowing](12-references-and-borrowing.md) and
    [Slices and str](26-slices-and-str.md).
 3. **Modules and packages are compile-time organisation.** Version 1.7 adds
@@ -102,9 +105,10 @@ release are listed in [Known limitations](limitations.md); the plan is in
 6. **Closures capture by value.** A closure owns its captured environment: it
    copies `Copy` values and moves move-only values into the closure, so the
    original binding becomes unusable unless its value is `Copy`. `move` is
-   accepted but changes nothing, and capturing a reference is rejected
-   (`E0498`). Shared mutable state inside a closure is done with a captured
-   `Rc<T>`. Closures and function values are move-only; since 1.5 they can be
+   accepted but changes nothing. Since 2.7.0 a shared reference, or a value whose
+   type contains only shared references, may be captured (the closure then holds
+   the loan); capturing a mutable reference is still `E0498`. Shared mutable
+   state inside a closure is done with a captured `Rc<T>`. Closures and function values are move-only; since 1.5 they can be
    stored in structs, enums, tuples, `Vec`, `Box` and as HashMap values. See
    [Closures](14-closures.md).
 7. **Integer defaults, suffixes and pointer-sized types.** The integer types are
@@ -193,7 +197,7 @@ release are listed in [Known limitations](limitations.md); the plan is in
     `iter()`, `keys()` and `values()` borrow instead of cloning; `HashMap::from`
     builds a map from a vector of pairs, and 2.4.0 adds the entry idioms
     `get_or_insert` and `get_or_insert_with` (a borrowed `Entry` value is deferred
-    to v2.7 by [RFC 0002](../../rfcs/0002-hashmap-entry.md)). The other collection
+    to v2.8 by [RFC 0002](../../rfcs/0002-hashmap-entry.md)). The other collection
     types gain constructors and accessors in 2.4.0, listed in the
     [standard library](15-standard-library.md#collections-beyond-hashmap). Formatting still
     has no named or indexed arguments and no integer bases. The `?` operator is
@@ -260,23 +264,25 @@ release are listed in [Known limitations](limitations.md); the plan is in
     struct may store direct `&'a T`/`&'a mut T` fields, declared with a lifetime
     parameter (`struct View<'a> { data: &'a [i64] }`) and named on `impl` blocks
     (`impl<'a> View<'a>`). Since 2.6.0 a shared reference may also be stored in
-    `Vec`, `Box`, a fixed-size array, `Option` or `Result`, nested in any
-    combination. A reference field must name a declared lifetime (`E0106`
+    `Vec`, `Box`, a fixed-size array, `Option` or `Result`; since 2.7.0 in
+    tuples and user-defined structs and enums, nested in any combination, and in
+    a closure capture. A reference field must name a declared lifetime (`E0106`
     otherwise), a lifetime argument must name a declared parameter (`E0261`),
     and `'static` is **not** accepted as a field lifetime:
     `struct View { text: &'static str }` is
     `error[E0498]: the 'static lifetime is not supported yet`, so every field
-    lifetime must be a declared named parameter. The checker is conservative:
-    it has no variance, no outlives relations, does not check that named
-    lifetimes are equal, and extends the `E0515`/`E0597` borrow checks to
-    aggregates. Stored references are tracked at whole-container granularity: a
-    move or drop of the referent while the container is live is `E0505`, and
+    lifetime must be a declared named parameter. A lifetime used only as a type
+    argument counts as used since 2.7.0, so `struct Table<'a> { rows: Vec<Row<'a>> }`
+    is accepted. The checker is conservative: it has no variance, no outlives
+    relations, does not check that named lifetimes are equal, and extends the
+    `E0515`/`E0597` borrow checks to aggregates. Stored references are tracked at
+    whole-container granularity: a move or drop of the referent while the
+    container, collected `Vec<&T>` or closure is live is `E0505`, and
     `Option::unwrap`/`expect` and `Result` equivalents transfer the loan.
-    `HashMap` elements, `Rc` payloads, tuple payloads, closure captures,
-    mutable-reference elements, user-defined types that themselves carry
-    references, are still rejected (`E0498`) and move to v2.7. Collecting
-    references into a `Vec` is deliberately rejected as a current limitation.
-    See [Lifetimes](29-lifetimes.md).
+    `HashMap` elements, `Rc` payloads, mutable-reference elements,
+    mutable-reference closure captures and `'static` storage are still rejected
+    (`E0498`); borrowed `HashMap` entries and lifetime relations are deferred to
+    v2.8. See [Lifetimes](29-lifetimes.md).
 17. **Error conversion through `From`.** The library provides the `From<T>`
     trait and the `Error` trait's `source` default method. In a function that
     returns a `Result`, `?` converts the found error type into the expected

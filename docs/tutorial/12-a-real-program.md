@@ -106,13 +106,12 @@ the: 3
 Three details are worth pausing on.
 
 First, counts.get(&key) returns Option<&i64>; the match dereferences the count
-before adding one. Second, counts.keys() borrows the map, and collect
-deliberately refuses to build a Vec<&String> (E0498), so the code maps each key
-to an owned String with clone before sorting. Since 2.6.0 a Vec of shared
-references can be built with push, but this tutorial keeps owned keys so the
-sorted report does not borrow the map. Third, keys.sort() sorts String values
-lexicographically; the map is only read after the keys are sorted, so iteration
-order is stable.
+before adding one. Second, counts.keys() borrows the map; since 2.7.0 collect
+can build a Vec<&String> and would keep the map borrowed for as long as that
+vector lives, so this tutorial maps each key to an owned String with clone
+before sorting. The report therefore does not borrow the map at all. Third,
+keys.sort() sorts String values lexicographically; the map is only read after
+the keys are sorted, so iteration order is stable.
 
 If the input is empty, counts stays empty, keys is empty and the program prints
 nothing. That is the correct result, not an error.
@@ -183,7 +182,7 @@ tools only when they pay for themselves.
 | Reading a line | stdin().read_line(&mut buf) returns Result<usize>; newline stays in buf | read_line() returns Option<String>; newline is stripped | **Different model.** EOF is Option::None, so no separate buffer and no unwrap on every read. |
 | Program arguments | env::args() includes the program name | args() excludes the program name | **Design tradeoff.** The common case indexes user arguments directly. |
 | Count map updates | Entry API, or get_mut/insert | get/match/insert, or get_or_insert | **Not implemented yet.** HashMap has no Entry API; get_or_insert covers some cases. |
-| Sorting map keys | collect, sort, iterate | map keys to owned Strings, sort, then look up | **Different model.** `collect` deliberately refuses to build a `Vec<&T>` (E0498), so keys are cloned before sorting. |
+| Sorting map keys | collect, sort, iterate | map keys to owned Strings, sort, then look up | **Different model.** Since 2.7.0 `collect` can build a `Vec<&T>`, but that keeps the source borrowed; this program clones the keys to end the borrow before sorting. |
 | Compile and run | cargo run | lsaca run | **Tooling.** Same idea; lsaca has no subcommand-level manifest resolution beyond the nearest package. |
 | Build output | target/debug or target/release | current directory, or -o DIR | **Tooling.** No workspace layout to navigate. |
 | Optimization flag | cargo run --release | lsaca run -r | **Tooling.** Same meaning, shorter spelling. |
@@ -199,8 +198,9 @@ tools only when they pay for themselves.
 * Read lines with the prelude helper and parse with `parse_i64`;
   `args()` excludes the program name, unlike `std::env::args()`.
 * Replace the Entry API with `get`/`match`/`insert` or
-  `get_or_insert`, and clone keys before sorting because `collect`
-  deliberately refuses to build a `Vec<&T>`.
+  `get_or_insert`. A borrowed collection such as `collect::<Vec<&String>>()`
+  is accepted since 2.7.0 but keeps the map borrowed; clone keys before sorting
+  when the report should own them.
 * Map `cargo run`, `cargo build`, `cargo check` and `cargo test` to
   the `lsaca` commands; output goes to the current directory or `-o`.
 * Open the documentation with `lsaca doc`; there is no registry or
@@ -211,8 +211,8 @@ tools only when they pay for themselves.
 * read_line() returns Option<String>; while let reads until EOF.
 * args() returns user arguments only, without the program name.
 * HashMap get/match/insert is the explicit replacement for Entry.
-* `collect` refuses to build a `Vec` of borrowed keys, so clone keys before
-  sorting them.
+* `collect::<Vec<&T>>()` is accepted since 2.7.0 but keeps the source
+  borrowed; clone keys before sorting when the result must outlive the borrow.
 * The workflow is lsaca check, lsaca build [-r], lsaca run and lsaca test; exit
   codes are 0 success, 1 failure, 2 usage, 101 panic.
 * `lsaca test` compiles and runs top-level `tests/*.ls` programs; with

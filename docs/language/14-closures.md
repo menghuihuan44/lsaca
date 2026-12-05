@@ -2,14 +2,19 @@
 
 A closure is an anonymous function value written inline with `|params|`. Closures
 have the same type shape as functions — `fn(Args) -> Ret` — and can be bound,
-passed, returned and called wherever a function value is expected. The one
-semantic difference from Rust is that lsaca captures **by value**: each variable
-the closure mentions is copied if it is `Copy` and **moved** into the closure
+passed, returned and called wherever a function value is expected. The main
+difference from Rust is that lsaca captures **by value**: each variable the
+closure mentions is copied if it is `Copy` and **moved** into the closure
 otherwise, so using a move-only variable after the closure is created is a
-compile error (`E0382`) — clone it first if both are needed. A closure never
-holds references to captured variables. Since 1.5.0 closures and function values
-can also be stored in structs, enums, tuples, `Vec`, `Box` and as HashMap values;
-see [Storing closures in aggregates](#storing-closures-in-aggregates).
+compile error (`E0382`) — clone it first if both are needed. A closure can,
+however, capture a shared reference or a value that contains only shared
+references: since 2.7.0 the closure owns that loan, so the referent cannot be
+moved or dropped while the closure is live (`E0505`), and a mutable reference
+still cannot be captured (`E0498`). See
+[Capturing a shared reference](#capturing-a-shared-reference). Since 1.5.0
+closures and function values can also be stored in structs, enums, tuples,
+`Vec`, `Box` and as HashMap values; see
+[Storing closures in aggregates](#storing-closures-in-aggregates).
 
 ## Syntax
 
@@ -51,8 +56,12 @@ When a closure mentions an outer variable, it captures that variable **by
 value** at the moment the closure is created. Copy values are copied, so the
 closure keeps a snapshot; move-only values (`String`, `Vec<T>`, `Rc<T>`, `Box<T>`,
 function values) are **moved** into the closure, so the outer binding cannot be
-used afterwards. This is the same capture rule as Rust, except that lsaca has no
-borrow capture at all: closures never capture a reference.
+used afterwards. This is the same capture rule as Rust, except that there is no
+implicit borrow capture: the closure never borrows a variable on its own. A
+variable that already holds a shared reference is captured by value like any
+other value, and the closure keeps the borrow alive (see
+[Capturing a shared reference](#capturing-a-shared-reference)); capturing a
+mutable reference is rejected (`E0498`).
 
 ```ls
 fn main() {
@@ -93,7 +102,9 @@ Output:
 11 0
 ```
 
-Captured values are ordinary lsaca values; a closure owns whatever it captured.
+Captured values are ordinary lsaca values; a closure owns whatever it captured,
+including any shared reference (see
+[Capturing a shared reference](#capturing-a-shared-reference)).
 
 ## The move keyword
 
@@ -324,13 +335,94 @@ Function values and closures do not support `==` (`E0369`), and a closure cannot
 call itself — there is no way to name it from inside its own body. To write a
 recursive function value, use a named `fn`.
 
-## Known limitations in 2.6.0
+## Capturing a shared reference
+
+`&T` is an ordinary value, so a variable holding one can be captured by value.
+Since 2.7.0 the closure keeps that borrow alive: it owns the loan, exactly as a
+tuple or user-defined aggregate does. The loan ends at the closure's last use.
+
+```ls
+fn main() {
+    let name = String::from("lsaca");
+    let view = &name;
+    let show = || println!("{}", *view);
+
+    show();
+    show();
+}
+```
+
+Output:
+```text
+lsaca
+lsaca
+```
+
+`view` is copied into the closure, since references are `Copy`; `name` itself
+stays where it is, and the outer binding of `view` stays usable as well. Moving or
+dropping `name` while `show` is still live is rejected with `E0505`:
+
+```ls,compile-fail
+fn main() {
+    let text = String::from("hi");
+    let view = &text;
+    let show = || println!("{}", *view);
+    let moved = text;
+    show();
+    println!("{}", moved);
+}
+```
+
+Error:
+```text
+error[E0505]: cannot move out of text because it is borrowed
+  --> example-14.ls:5:17
+   |
+ 5 |     let moved = text;
+   |                 ^^^^
+   = note: example-14.ls:3:16: shared borrow occurs here
+   = note: a move would leave the reference pointing at a value the program no longer owns; clone the value instead of moving it
+
+lsaca: example-14.ls: could not compile example-14.ls due to previous error(s)
+```
+
+A mutable reference is not captured at all; the closure cannot take an exclusive
+borrow of the variable:
+
+```ls,compile-fail
+fn main() {
+    let mut text = String::from("hi");
+    let view = &mut text;
+    let show = || view.push_str("!");
+    show();
+    println!("{}", text);
+}
+```
+
+Error:
+```text
+error[E0498]: mutable references cannot be captured by closures
+  --> example-15.ls:4:19
+   |
+ 4 |     let show = || view.push_str("!");
+   |                   ^^^^
+
+lsaca: example-15.ls: could not compile example-15.ls due to previous error(s)
+```
+
+To mutate through a closure, capture an owning value instead (for example an
+`Rc<T>` handle, as in [Shared state with Rc](#shared-state-with-rc)), or move the
+value into the closure.
+
+## Known limitations in 2.7.0
 
 * closures and function values are move-only and cannot be compared with `==`
   (`E0369`);
-* capture is by value only: there is no borrow capture (`E0498`) and no
-  `FnMut`/`FnOnce` distinction. The `move` keyword is accepted but changes
-  nothing;
+* capture is by value; since 2.7.0 a closure may capture a shared reference or
+  a value that contains only shared references and owns the loan (`E0505` when
+  the referent is moved while the closure is live), but capturing a mutable
+  reference is rejected (`E0498`). There is no `FnMut`/`FnOnce` distinction, and
+  the `move` keyword is accepted but changes nothing;
 * a closure cannot call itself because there is no way to name it inside its
   own body — use a named `fn` for recursive function values;
 * `.clone()` on a closure or on an aggregate holding one shares the captured

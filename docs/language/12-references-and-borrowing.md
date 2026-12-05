@@ -10,8 +10,10 @@ References are the second way to avoid copying data (the first is `Rc<T>`, the s
 *mutable* cell). They are deliberately small: lifetime annotations appear on reference
 fields and on functions that name them (since 2.2.0 a struct, enum or tuple struct
 may hold one). Since 2.6.0 a shared reference may also be stored in a `Vec`, `Box`,
-a fixed-size array, `Option` or `Result`, including nested combinations; `HashMap`,
-`Rc`, tuple payloads, closures and mutable-reference elements still reject one
+a fixed-size array, `Option` or `Result`; since 2.7.0 tuples, user-defined
+structs and enums accept one too, nested in any combination, and a closure may
+capture a shared reference. `HashMap` elements, `Rc` payloads, mutable-reference
+elements and closures that capture a mutable reference still reject one
 (`E0498`). Raw pointers are separate unsafe values.
 The compiler infers how long each borrow lives — the borrow ends at the last point
 where the reference is used — and rejects code that would let two conflicting
@@ -34,7 +36,7 @@ not keep its referent alive on its own, and the compiler only accepts a borrow w
 owner provably outlives its last use. Most lifetimes are inferred: a borrow ends at the last point where the reference is
 used, and the checker is conservative inside a single expression (two mutable borrows
 there are rejected even when Rust would accept them; see
-[Known limitations](#known-limitations-in-260)). Since 2.2.0 an explicit
+[Known limitations](#known-limitations-in-270)). Since 2.2.0 an explicit
 `'a` is needed only on reference fields and on functions whose elided signature
 cannot say which input is borrowed. Since 1.4 the ownership
 and move checks (E0382, E0507, E0505) run alongside the reference checks, so moving a
@@ -1233,23 +1235,25 @@ References are restricted to the places where their lifetime is obvious. They ma
 - reference fields of a struct, enum or tuple struct that declares the lifetime
   parameter (since 2.2.0);
 - stored inside `Vec<T>`, `Box<T>`, a fixed-size array `[T; N]`, `Option<T>` or
-  `Result<T, E>` as a shared reference (since 2.6.0).
+  `Result<T, E>` as a shared reference (since 2.6.0), and in tuples or
+  user-defined structs and enums (since 2.7.0), nested in any combination;
+- captured by a closure when the captured value is a shared reference or a value
+  that contains only shared references (since 2.7.0).
 
 They may **not** be:
 
 | Use | Result |
 | --- | --- |
 | stored in a struct, enum or tuple struct field without a declared lifetime | error E0106 (a named lifetime parameter makes the field legal since 2.2.0) |
-| stored in a `HashMap` element, `Rc` payload, tuple payload or as a mutable-reference element | error E0498 |
-| captured by a closure | error E0498 |
+| stored in a `HashMap` element, `Rc` payload or as a mutable-reference element | error E0498 |
+| captured by a closure as a mutable reference | error E0498 |
 | returned from a function that cannot name its source | error E0106 |
 | used as the `for` iterator | error E0277 |
 
 Since 1.5.0 references can be compared with `==`; the comparison reads the
 pointed-to values, so `a == b` is the same as `*a == *b`.
 
-The first example stores a reference in a field without a lifetime parameter; the
-second captures one in a closure:
+The first example stores a reference in a field without a lifetime parameter:
 
 ```ls,compile-fail
 struct Holder { value: &i64 }
@@ -1272,11 +1276,11 @@ error[E0106]: missing lifetime specifier
 lsaca: example-44.ls: could not compile example-44.ls due to previous error(s)
 ```
 
-A closure may take references as parameters, but it may not capture one: closures
-capture by value, references cannot be stored in the captured environment
-(`E0498`), and the closure could outlive the borrowed value.
+A closure may capture a shared reference since 2.7.0. It captures by value and
+takes its own loan on the referent, so moving or dropping the borrowed value
+while the closure is live is `E0505`; the loan ends at the closure's last use:
 
-```ls,compile-fail
+```ls
 fn main() {
     let n = 5;
     let r = &n;
@@ -1285,15 +1289,9 @@ fn main() {
 }
 ```
 
-Error:
+Output:
 ```text
-error[E0498]: references cannot be captured by closures
-  --> example-45.ls:4:17
-   |
- 4 |     let f = || *r;
-   |                 ^
-
-lsaca: example-45.ls: could not compile example-45.ls due to previous error(s)
+5
 ```
 
 Mutable references to owned heap types are supported in version 2.5.0: a
@@ -1320,10 +1318,12 @@ This makes in-place updates through a reference possible without cloning the
 container. A struct or enum may store one direct `&T` or `&mut T` field when the
 type declares a lifetime (a mutable-reference field makes the type non-Copy).
 Since 2.6.0 a shared reference may also be stored as a `Vec` element, a `Box`
-payload, a fixed-size array element, or an `Option`/`Result` payload, including
-nested combinations. `HashMap` elements, `Rc` payloads, tuple payloads, closure
-captures, mutable-reference elements and user-defined types that themselves carry
-references still reject a reference (`E0498`).
+payload, a fixed-size array element, or an `Option`/`Result` payload; since 2.7.0
+it may also sit in a tuple, a user-defined struct or enum, or any nesting of those
+types, and a closure may capture one. Moving or dropping the borrowed value while
+such a stored reference is live is `E0505`; the loan ends at the aggregate's
+last use. `HashMap` elements, `Rc` payloads, mutable-reference elements and
+mutable-reference closure captures still reject a reference (`E0498`).
 
 A `for` loop over a `Vec<T>` value moves the vector. Since 2.3.0 a loop over
 `&Vec<T>` borrows it instead and yields `&T` items; a loop over `&mut Vec<T>`
@@ -1413,7 +1413,7 @@ hi
 | copying | copies the pointer, no refcount change | increments the refcount | deep-copies the payload |
 | mutation | through `&mut` (`*r = v`) | `set()` on any handle, interior mutability | copies / no shared mutation |
 | can outlive the borrowed value | no — borrow checker forbids it | yes | yes |
-| can be stored in aggregates | no | yes | yes |
+| can be stored in aggregates | shared references: yes, in checked positions (since 2.7.0); mutable references: no | yes | yes |
 | cycles | never | possible | never |
 
 ## Under the hood
@@ -1468,8 +1468,8 @@ reference is permitted only where the compiler can prove the referent stays aliv
 | --- | --- | --- |
 | E0106 | `missing lifetime specifier` | a function returns a reference but has zero or two or more reference parameters, or a reference field has no declared lifetime |
 | E0261 | `use of undeclared lifetime name` | a type path names a lifetime the type does not declare |
-| E0498 | `references cannot be stored in this type (found &T)` | a reference in a `HashMap` element, `Rc` payload, tuple payload, closure capture, mutable-reference element, a `'static` reference field, or a user type that itself carries a reference |
-| E0498 | `references cannot be captured by closures` | a closure body uses a captured reference |
+| E0498 | `references cannot be stored in this type (found &T)` | a reference in a `HashMap` element, `Rc` payload, mutable-reference element or `'static` reference field |
+| E0498 | `mutable references cannot be captured by closures` | a closure body uses a captured mutable reference |
 | E0499 | `cannot borrow X as mutable more than once at a time` | two overlapping mutable borrows, including two mutable borrows inside one expression |
 | E0502 | `cannot borrow X as immutable because it is also borrowed as mutable` | shared borrow while a mutable borrow is alive |
 | E0506 | `cannot assign to X because it is borrowed` | assignment while a borrow is still in use |
@@ -1486,7 +1486,7 @@ reference is permitted only where the compiler can prove the referent stays aliv
 Errors without a code (parser level): `reference patterns are not supported; match a
 reference scrutinee directly, bindings become references`.
 
-## Known limitations in 2.6.0
+## Known limitations in 2.7.0
 
 Version 1.3.0 introduced references, 1.4.0 added ownership and moves on top of
 them, and 1.5.0 added `==` between references. The current restrictions are:
@@ -1496,15 +1496,19 @@ them, and 1.5.0 added `==` between references. The current restrictions are:
    elision rules or an explicit shared lifetime, and there are no lifetime bounds,
    outlives relations or `'static` fields (see [Lifetimes](29-lifetimes.md)). Since
    2.6.0 a shared reference may also be stored in `Vec`, `Box`, fixed-size arrays,
-   `Option` and `Result`, including nested combinations.
+   `Option` and `Result`; since 2.7.0 it may also sit in tuples and user-defined
+   structs and enums, nested in any combination, and a lifetime used only as a type
+   argument counts as used.
 2. **References cannot be stored in the remaining aggregates.** `HashMap` elements,
-   `Rc` payloads, tuple payloads, closures, mutable-reference elements and
-   user-defined types that themselves carry references still reject one (`E0498`),
-   and collecting references into a `Vec` is deliberately rejected.
-3. **Mutable references to user aggregates with heap fields are rejected.** `&mut` works
-   for Copy values and for `String`, `Vec<T>`, `Rc<T>` and `Box<T>`, but not for a user
-   struct or enum that contains a `String`, `Vec`, `Rc`, `Box` or Drop field (E0498).
-   Borrow those with a shared reference, or move them by value.
+   `Rc` payloads, mutable-reference elements and closures that capture a mutable
+   reference still reject one (`E0498`). A shared reference captured by a closure is
+   accepted, as is collecting one into a `Vec<&T>`; moving the borrowed value while
+   either is live is `E0505` and the loan ends at the last use.
+3. **Mutable references to user aggregates are supported.** `&mut` works for Copy
+   values, `String`, `Vec<T>`, `Rc<T>`, `Box<T>`, tuples, structs and enums, including
+   a struct with a direct reference field; `Option<T>` and `Result<T, E>` accept `&mut`
+   only when their payloads are plain values. `&mut` to an array and mutable-reference
+   elements are rejected (`E0498`).
 4. **By-value `self` cannot return a reference.** A method that takes `self` by value
    and returns `&T` or `&mut T` is rejected with `E0106` ("missing lifetime specifier");
    use a `&self` or `&mut self` receiver to return a field reference.
@@ -1545,15 +1549,17 @@ them, and 1.5.0 added `==` between references. The current restrictions are:
   `self` inside a method follows the same rule.
 - References never retain or release ORC allocations and cannot create cycles; ORC
   remains the only owner.
-- A shared reference can be stored in `Vec`, `Box`, a fixed-size array, `Option` or
-  `Result`, including nested combinations, as a field, local, parameter or return
-  value. `HashMap` elements, `Rc` payloads, tuple payloads, closure captures,
-  mutable-reference elements and user-defined types that carry references are
-  rejected with `E0498`, and so is collecting references into a `Vec`. Since 2.2.0 a
-  struct, enum or tuple struct field may hold a direct reference when the type names
-  a lifetime parameter. References can be compared with `==` since 1.5.0 (the
-  comparison reads the pointed-to values). Mutable references to `String`, `Vec`,
-  `Rc` and `Box` *are* allowed as parameters, locals and return values in version 2.5.0.
+- A shared reference can be stored in `Vec`, `Box`, a fixed-size array, `Option`,
+  `Result`, tuples and user-defined structs and enums, nested in any combination, as
+  a field, element, local, parameter or return value; a reference field must name a
+  declared lifetime. A closure may capture a shared reference. `HashMap` elements,
+  `Rc` payloads, mutable-reference elements and mutable-reference closure captures
+  are rejected with `E0498`. Moving or dropping the borrowed value while a stored
+  reference is live is `E0505`, and the loan ends at the aggregate's or closure's
+  last use. Collecting references into a `Vec<&T>` is supported. References can be
+  compared with `==` since 1.5.0 (the comparison reads the pointed-to values).
+  Mutable references to `String`, `Vec`, `Rc` and `Box` *are* allowed as parameters,
+  locals and return values in version 2.5.0, and to tuples, structs and enums too.
 
 ## What next
 

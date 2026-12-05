@@ -1,12 +1,13 @@
 # iter: iterators and adapters
 
-**Status in 2.6.0.** Implemented. `Iterator<T>`, the adapters and the terminal
+**Status in 2.7.0.** Implemented. `Iterator<T>`, the adapters and the terminal
 operations live in `stdlib/src/iter.ls` (`std::iter`) and are re-exported
 through the prelude, so they need no import. Version 2.3.0 added borrowed
 iteration (`iter`, `iter_mut`, `into_iter`, slice iterators), the `rev` and
-`flat_map` adapters, and borrowed `HashMap` iteration. Version 2.4.0 adds the
-`min` and `max` terminals and widens `product` to every numeric item type
-accepted by `min`/`max`.
+`flat_map` adapters, and borrowed `HashMap` iteration. Version 2.4.0 added the
+`min` and `max` terminals and widened `product` to every numeric item type
+accepted by `min`/`max`; since 2.7.0 `collect` also accepts borrowed items
+into `Vec<&T>`.
 
 An iterator is a value implementing `Iterator<T>` (see [core](core.md)). The trait is
 an ordinary trait: user types can implement it, and generic code can bound on it
@@ -78,12 +79,12 @@ so map to owned values first. `min` and `max` need the item type to support the
 comparison used by the numeric helper; the eight types above are the supported
 numeric types.
 
-`collect` needs a known `Vec<T>` target type and deliberately rejects borrowed
-items such as `Vec<&T>` with `E0498`: map them to owned values first, for example
-`.map(|value| *value)`. A `Vec` of shared references can be built with `push`
-since 2.6.0, but `collect` will not create one. `sum` and `product` likewise need
-owned numeric items. Over a borrowed chain the predicate and `find` closures
-receive a reference to the item, so dereference as needed.
+`collect` needs a known `Vec<T>` target type. Since 2.7.0 it also accepts
+borrowed items such as `Vec<&T>`; the collected vector adopts the iterator's
+loan, so the source cannot be moved or dropped while the vector is live.
+`sum` and `product` still need owned numeric items. Over a borrowed chain the
+predicate and `find` closures receive a reference to the item, so dereference as
+needed.
 
 ```ls
 fn main() {
@@ -110,7 +111,8 @@ largest item.
 ## Not provided
 
 * `size_hint` and double-ended iteration.
-* `collect` into anything but `Vec<T>`, and collecting borrowed items.
+* `collect` into anything but `Vec<T>`; borrowed items collect into `Vec<&T>`
+  since 2.7.0, but no other collection type is a `collect` target.
 * Iterators over `&str`; use `.chars()` or byte access instead.
 
 ## See also

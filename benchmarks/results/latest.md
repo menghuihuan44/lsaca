@@ -1,6 +1,6 @@
 # lsaca cross-language benchmarks
 
-Generated: 2026-12-05T15:52:28+08:00
+Generated: 2026-12-05T22:51:46+08:00
 Harness: python scripts/bench.py (see benchmarks/README.md)
 
 ## Environment
@@ -8,7 +8,7 @@ Harness: python scripts/bench.py (see benchmarks/README.md)
 - OS: Windows-11-10.0.26300-SP0
 - CPU: 12th Gen Intel(R) Core(TM) i7-1260P (16 logical CPUs)
 - RAM: 15.63 GiB
-- lsaca: lsaca 2.6.0 (target\bench-tools\lsaca.exe)
+- lsaca: lsaca 2.7.0 (target\bench-tools\lsaca.exe)
 - lsaca build backend: direct C compiler back end (default; --cmake available)
 - gcc: gcc.EXE (Rev6, Built by MSYS2 project) 16.2.0
 - rustc: rustc 1.100.0 (0ef1bc386 2026-11-09)
@@ -22,33 +22,34 @@ Harness: python scripts/bench.py (see benchmarks/README.md)
 
 | program | lsaca cold build (default back end) | lsaca cached build | lsaca emit-c + gcc | gcc -O2 | rustc -O | Python 3 | Node.js |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| fib | 1.080 | 0.192 | n/a | 0.352 | 0.516 | n/a | n/a |
-| fib_iter | 1.214 | 0.206 | n/a | 0.381 | n/a | n/a | n/a |
-| fib_memo | 0.951 | 0.164 | n/a | 0.409 | n/a | n/a | n/a |
-| loop_sum | 0.837 | 0.163 | n/a | 0.357 | 0.689 | n/a | n/a |
-| string_build | 0.986 | 0.179 | n/a | 0.497 | 0.757 | n/a | n/a |
-| vec_memory | 1.223 | 0.244 | n/a | 0.478 | 0.419 | n/a | n/a |
-| vec_ref_views | 1.082 | 0.195 | n/a | 0.382 | n/a | n/a | n/a |
-| line_views | 1.348 | 0.235 | n/a | 0.440 | n/a | n/a | n/a |
-| sort_i64 | 1.110 | 0.167 | n/a | 0.429 | 0.707 | n/a | n/a |
-| sort_insertion | 1.261 | 0.246 | n/a | 0.492 | n/a | n/a | n/a |
-| matrix_multiply | 1.065 | 0.181 | n/a | 0.416 | 0.440 | n/a | n/a |
-| binary_trees | 1.331 | 0.168 | n/a | 0.414 | 0.636 | n/a | n/a |
-| binary_trees_refs | 1.274 | 0.295 | n/a | 0.478 | 0.632 | n/a | n/a |
-| string_split | 1.323 | 0.176 | n/a | 0.418 | 0.634 | n/a | n/a |
-| sieve | 1.329 | 0.244 | n/a | 0.433 | 0.602 | n/a | n/a |
-| mandelbrot | 1.073 | 0.175 | n/a | 0.382 | 0.371 | n/a | n/a |
-| iterator_pipeline | 2.806 | 0.177 | n/a | 0.349 | 0.412 | n/a | n/a |
-| hashmap_wordcount | 1.101 | 0.182 | n/a | 0.408 | 0.634 | n/a | n/a |
-| array_wordcount | 0.822 | 0.143 | n/a | 0.332 | n/a | n/a | n/a |
-| generic_stack | 0.880 | 0.145 | n/a | 0.320 | 0.353 | n/a | n/a |
-| fn_pipeline | 2.537 | 0.202 | n/a | 0.315 | 0.386 | n/a | n/a |
-| string_unicode | 0.945 | 0.167 | n/a | 0.500 | 0.556 | n/a | n/a |
-| hashmap_i64 | 0.929 | 0.157 | n/a | 0.379 | 0.614 | n/a | n/a |
-| hashmap_string | 0.866 | 0.184 | n/a | 0.404 | 0.676 | n/a | n/a |
-| compile_large (compile-only) | 4.201 | 2.181 | n/a | n/a | n/a | n/a | n/a |
-| modules_compile (compile-only) | 6.386 | 1.202 | n/a | n/a | n/a | n/a | n/a |
-| package_compile (compile-only) | 2.888 | 0.308 | n/a | n/a | n/a | n/a | n/a |
+| fib | 1.215 | 0.191 | n/a | 0.451 | 0.713 | n/a | n/a |
+| fib_iter | 1.159 | 0.186 | n/a | 0.520 | n/a | n/a | n/a |
+| fib_memo | 1.359 | 0.241 | n/a | 0.535 | n/a | n/a | n/a |
+| loop_sum | 1.034 | 0.183 | n/a | 0.370 | 0.583 | n/a | n/a |
+| string_build | 1.008 | 0.175 | n/a | 0.372 | 0.644 | n/a | n/a |
+| vec_memory | 1.075 | 0.187 | n/a | 0.428 | 0.393 | n/a | n/a |
+| vec_ref_views | 1.042 | 0.173 | n/a | 0.385 | n/a | n/a | n/a |
+| line_views | 1.285 | 0.185 | n/a | 0.434 | n/a | n/a | n/a |
+| compose_views | 2.768 | 0.190 | n/a | 0.453 | n/a | n/a | n/a |
+| sort_i64 | 1.249 | 0.234 | n/a | 0.485 | 0.588 | n/a | n/a |
+| sort_insertion | 1.245 | 0.224 | n/a | 0.416 | n/a | n/a | n/a |
+| matrix_multiply | 1.265 | 0.214 | n/a | 0.447 | 0.501 | n/a | n/a |
+| binary_trees | 1.154 | 0.181 | n/a | 0.428 | 0.558 | n/a | n/a |
+| binary_trees_refs | 1.173 | 0.171 | n/a | 0.441 | 0.553 | n/a | n/a |
+| string_split | 1.263 | 0.202 | n/a | 0.372 | 0.642 | n/a | n/a |
+| sieve | 1.013 | 0.231 | n/a | 0.543 | 0.588 | n/a | n/a |
+| mandelbrot | 0.956 | 0.191 | n/a | 0.395 | 0.437 | n/a | n/a |
+| iterator_pipeline | 2.825 | 0.197 | n/a | 0.388 | 0.425 | n/a | n/a |
+| hashmap_wordcount | 1.129 | 0.226 | n/a | 0.536 | 0.765 | n/a | n/a |
+| array_wordcount | 0.890 | 0.178 | n/a | 0.377 | n/a | n/a | n/a |
+| generic_stack | 1.195 | 0.169 | n/a | 0.381 | 0.413 | n/a | n/a |
+| fn_pipeline | 2.897 | 0.183 | n/a | 0.348 | 0.405 | n/a | n/a |
+| string_unicode | 1.111 | 0.201 | n/a | 0.643 | 0.547 | n/a | n/a |
+| hashmap_i64 | 0.962 | 0.169 | n/a | 0.552 | 0.876 | n/a | n/a |
+| hashmap_string | 1.214 | 0.183 | n/a | 0.407 | 0.755 | n/a | n/a |
+| compile_large (compile-only) | 3.747 | 1.382 | n/a | n/a | n/a | n/a | n/a |
+| modules_compile (compile-only) | 5.875 | 1.292 | n/a | n/a | n/a | n/a | n/a |
+| package_compile (compile-only) | 2.384 | 0.321 | n/a | n/a | n/a | n/a | n/a |
 
 > lsaca cold build: the default `lsaca build -r`, repeated --compile-repeats times (default 3), each repeat starting from a fresh LSACA_CACHE_DIR. Since 1.2 the default build back end is the compiler's built-in direct C compiler back end: it emits the generated C and compiles it together with the cached runtime translation units using gcc. The cached build repeats the command against the same cache directory (the runtime objects and the content-addressed project are reused, so it mostly just re-links). The compiler still supports the older CMake + Ninja path via `lsaca build -r --cmake`; the harness does not measure it by default. Cold and cached compile times are medians of --compile-repeats runs (default 3); latest.json stores every run plus the minimum and maximum.
 
@@ -58,67 +59,67 @@ Harness: python scripts/bench.py (see benchmarks/README.md)
 
 ## Runtime (median (min), milliseconds; lower is better)
 
-| language | fib | fib_iter | fib_memo | loop_sum | string_build | vec_memory | vec_ref_views | line_views | sort_i64 | sort_insertion | matrix_multiply | binary_trees | binary_trees_refs | string_split | sieve | mandelbrot | iterator_pipeline | hashmap_wordcount | array_wordcount | generic_stack | fn_pipeline | string_unicode | hashmap_i64 | hashmap_string |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| lsaca | 33.6 (31.6) | 19.8 (19.1) | 15.7 (14.1) | 22.3 (17.7) | 111.1 (98.7) | 36.2 (32.2) | 54.4 (45.2) | 103.8 (87.6) | 48.5 (39.3) | 24.0 (17.5) | 22.3 (18.6) | 240.4 (216.5) | 46.7 (40.2) | 36.4 (29.2) | 68.6 (62.2) | 40.5 (35.9) | 24.7 (19.2) | 54.3 (42.1) | 16.0 (15.0) | 22.7 (18.1) | 16.2 (13.7) | 40.3 (37.3) | 258.5 (229.7) | 238.3 (206.0) |
-| C (gcc -O2) | 33.7 (31.1) | 16.0 (13.4) | 14.8 (13.2) | 17.8 (13.8) | 24.8 (22.3) | 27.5 (24.4) | 65.8 (58.8) | 70.3 (52.8) | 44.8 (40.2) | 18.2 (15.4) | 21.4 (18.8) | 28.7 (26.2) | 33.9 (26.0) | 21.4 (19.7) | 45.9 (43.9) | 38.9 (34.8) | 17.6 (16.2) | 31.4 (30.0) | 12.1 (11.1) | 17.1 (15.9) | 12.0 (10.2) | 19.1 (16.0) | 173.5 (169.0) | 238.9 (208.9) |
-| Rust (rustc -O) | 27.5 (22.2) | n/a | n/a | 25.8 (25.5) | 92.3 (91.3) | 30.1 (29.2) | n/a | n/a | 44.1 (42.3) | n/a | 19.0 (17.6) | 33.0 (28.6) | 35.5 (31.2) | 20.6 (18.0) | 51.4 (41.8) | 42.8 (33.6) | 21.5 (17.1) | 58.0 (53.9) | n/a | 18.8 (16.0) | 14.0 (11.4) | 15.9 (14.8) | 232.4 (207.3) | 282.6 (265.8) |
-| Python 3 | 1438.0 (1200.3) | n/a | n/a | 505.5 (412.7) | 260.4 (223.4) | 327.9 (299.0) | n/a | n/a | 658.9 (573.1) | n/a | 707.1 (570.1) | 130.8 (118.7) | 131.0 (112.4) | 68.1 (58.1) | 344.2 (318.4) | 1305.8 (1059.5) | 145.7 (136.4) | 96.4 (91.1) | n/a | 247.5 (233.3) | 39.3 (36.5) | 160.3 (150.8) | 1321.6 (1284.4) | 737.4 (703.5) |
-| Node.js | 210.7 (180.0) | n/a | n/a | 152.9 (134.8) | 178.6 (160.1) | 208.7 (194.8) | n/a | n/a | 190.0 (151.2) | n/a | 162.6 (154.9) | 117.7 (109.9) | 135.7 (130.3) | 121.9 (99.2) | 160.7 (147.7) | 163.4 (113.0) | 122.0 (112.0) | 109.5 (98.3) | n/a | 104.9 (98.2) | 110.2 (90.7) | 145.1 (136.3) | 711.3 (599.7) | 667.7 (597.9) |
+| language | fib | fib_iter | fib_memo | loop_sum | string_build | vec_memory | vec_ref_views | line_views | compose_views | sort_i64 | sort_insertion | matrix_multiply | binary_trees | binary_trees_refs | string_split | sieve | mandelbrot | iterator_pipeline | hashmap_wordcount | array_wordcount | generic_stack | fn_pipeline | string_unicode | hashmap_i64 | hashmap_string |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| lsaca | 38.3 (36.3) | 17.7 (16.9) | 22.1 (20.6) | 23.5 (20.8) | 116.3 (104.9) | 26.1 (24.9) | 54.5 (51.8) | 104.1 (90.5) | 80.7 (79.2) | 46.4 (44.1) | 20.1 (18.9) | 23.9 (22.9) | 295.8 (260.1) | 42.3 (40.4) | 41.0 (34.0) | 64.2 (55.2) | 50.9 (46.1) | 24.8 (23.6) | 54.8 (50.9) | 18.3 (17.8) | 21.4 (21.1) | 15.5 (14.8) | 49.3 (47.5) | 334.9 (302.7) | 248.9 (238.7) |
+| C (gcc -O2) | 41.4 (39.7) | 18.6 (17.2) | 16.9 (14.3) | 17.2 (16.2) | 20.8 (19.3) | 19.8 (18.6) | 61.0 (54.8) | 70.2 (64.3) | 53.9 (52.5) | 44.3 (41.1) | 21.2 (16.3) | 20.7 (19.4) | 26.0 (25.7) | 26.4 (24.3) | 19.9 (19.4) | 65.3 (57.9) | 48.2 (44.4) | 20.2 (18.8) | 42.1 (39.8) | 15.2 (14.8) | 19.6 (18.6) | 13.7 (13.0) | 21.9 (19.7) | 245.1 (224.7) | 244.0 (231.9) |
+| Rust (rustc -O) | 25.5 (22.7) | n/a | n/a | 22.8 (20.3) | 99.7 (88.9) | 21.0 (20.5) | n/a | n/a | n/a | 41.6 (39.1) | n/a | 21.7 (19.5) | 28.2 (27.4) | 30.0 (27.6) | 20.1 (19.4) | 51.6 (44.3) | 38.0 (37.1) | 17.4 (17.0) | 63.6 (59.7) | n/a | 20.6 (19.6) | 14.2 (13.9) | 19.2 (18.5) | 270.9 (250.7) | 362.7 (339.3) |
+| Python 3 | 1389.5 (1373.8) | n/a | n/a | 486.4 (444.6) | 239.2 (235.0) | 316.5 (303.3) | n/a | n/a | n/a | 572.6 (498.0) | n/a | 663.7 (616.1) | 113.7 (108.8) | 114.8 (112.4) | 65.3 (60.6) | 313.0 (299.4) | 1062.7 (1024.4) | 150.0 (130.9) | 103.8 (98.2) | n/a | 311.9 (276.4) | 44.0 (41.2) | 184.5 (171.8) | 1569.0 (1429.0) | 794.5 (746.8) |
+| Node.js | 230.6 (217.6) | n/a | n/a | 150.1 (144.4) | 158.1 (150.7) | 189.0 (187.8) | n/a | n/a | n/a | 169.7 (160.5) | n/a | 123.1 (121.5) | 123.0 (114.1) | 128.5 (108.8) | 123.6 (113.4) | 144.1 (136.6) | 154.6 (144.3) | 136.6 (128.3) | 145.5 (125.7) | n/a | 120.0 (113.5) | 92.1 (82.2) | 159.2 (153.3) | 886.4 (831.4) | 642.5 (588.5) |
 
 ## Peak memory (MiB, peak working set; lower is better)
 
-| language | fib | fib_iter | fib_memo | loop_sum | string_build | vec_memory | vec_ref_views | line_views | sort_i64 | sort_insertion | matrix_multiply | binary_trees | binary_trees_refs | string_split | sieve | mandelbrot | iterator_pipeline | hashmap_wordcount | array_wordcount | generic_stack | fn_pipeline | string_unicode | hashmap_i64 | hashmap_string |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| lsaca | 4.6 | 4.6 | 4.6 | 4.6 | 11.1 | 19.3 | 65.2 | 39.3 | 7.1 | 4.6 | 4.7 | 52.4 | 16.3 | 9.9 | 19.4 | 4.6 | 11.7 | 4.8 | 4.6 | 13.1 | 4.6 | 5.7 | 55.9 | 30.0 |
-| C (gcc -O2) | 4.1 | 4.1 | 4.1 | 4.1 | 7.3 | 18.9 | 64.6 | 12.8 | 5.1 | 4.1 | 4.4 | 7.7 | 7.7 | 4.1 | 18.9 | 4.1 | 11.2 | 4.3 | 4.1 | 12.6 | 4.1 | 4.4 | 52.5 | 19.7 |
-| Rust (rustc -O) | 4.2 | n/a | n/a | 4.2 | 7.5 | 18.9 | n/a | n/a | 5.2 | n/a | 4.5 | 7.7 | 7.8 | 4.4 | 19.0 | 4.2 | 11.3 | 4.5 | n/a | 12.7 | 4.2 | 4.8 | 55.9 | 19.8 |
-| Python 3 | 11.0 | n/a | n/a | 11.0 | 74.5 | 142.7 | n/a | n/a | 20.3 | n/a | 13.6 | 21.0 | 21.1 | 17.1 | 26.3 | 11.1 | 49.3 | 11.4 | n/a | 54.2 | 11.0 | 26.2 | 113.5 | 38.2 |
-| Node.js | 43.0 | n/a | n/a | 45.2 | 93.6 | 152.7 | n/a | n/a | 51.9 | n/a | 47.5 | 52.3 | 52.8 | 53.7 | 59.8 | 45.6 | 56.2 | 46.8 | n/a | 75.0 | 40.4 | 66.8 | 116.9 | 91.3 |
+| language | fib | fib_iter | fib_memo | loop_sum | string_build | vec_memory | vec_ref_views | line_views | compose_views | sort_i64 | sort_insertion | matrix_multiply | binary_trees | binary_trees_refs | string_split | sieve | mandelbrot | iterator_pipeline | hashmap_wordcount | array_wordcount | generic_stack | fn_pipeline | string_unicode | hashmap_i64 | hashmap_string |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| lsaca | 4.5 | 4.5 | 4.5 | 4.5 | 11.0 | 19.3 | 65.1 | 39.2 | 66.4 | 7.0 | 4.5 | 4.6 | 52.3 | 16.2 | 9.8 | 19.3 | 4.5 | 11.7 | 4.7 | 4.5 | 13.0 | 4.6 | 5.5 | 55.8 | 30.0 |
+| C (gcc -O2) | 4.0 | 4.0 | 4.0 | 4.0 | 7.3 | 18.8 | 64.5 | 12.8 | 51.8 | 5.0 | 4.0 | 4.3 | 7.6 | 7.6 | 4.0 | 18.8 | 4.0 | 11.1 | 4.2 | 4.0 | 12.5 | 4.0 | 4.3 | 52.4 | 19.6 |
+| Rust (rustc -O) | 4.1 | n/a | n/a | 4.1 | 7.3 | 18.9 | n/a | n/a | n/a | 5.2 | n/a | 4.2 | 7.7 | 7.7 | 4.3 | 18.9 | 4.1 | 11.2 | 4.4 | n/a | 12.6 | 4.1 | 4.7 | 55.8 | 19.7 |
+| Python 3 | 10.9 | n/a | n/a | 10.9 | 74.4 | 142.7 | n/a | n/a | n/a | 20.2 | n/a | 13.5 | 21.0 | 21.0 | 17.0 | 26.2 | 10.9 | 49.2 | 11.3 | n/a | 54.1 | 11.0 | 25.9 | 113.5 | 38.0 |
+| Node.js | 43.1 | n/a | n/a | 45.8 | 93.4 | 128.4 | n/a | n/a | n/a | 51.4 | n/a | 47.3 | 52.5 | 52.6 | 53.4 | 59.7 | 45.6 | 56.0 | 46.9 | n/a | 75.1 | 40.5 | 65.4 | 116.8 | 91.6 |
 
 ## Runtime by data scale (median (min), milliseconds; lower is better)
 
 | program | scale | lsaca | C (gcc -O2) | Rust (rustc -O) | Python 3 | Node.js |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| fib | small | 18.3 (16.6) | 13.9 (12.7) | 14.0 (12.8) | 53.6 (50.1) | 121.3 (115.3) |
-| fib | medium | 33.6 (31.6) | 33.7 (31.1) | 27.5 (22.2) | 1438.0 (1200.3) | 210.7 (180.0) |
-| fib | large | 58.5 (50.6) | 40.3 (39.3) | 19.8 (19.1) | 1865.7 (1849.0) | 380.6 (378.7) |
-| fib_iter | small | 22.3 (19.9) | 15.3 (14.8) | n/a | n/a | n/a |
-| fib_iter | medium | 19.8 (19.1) | 16.0 (13.4) | n/a | n/a | n/a |
-| fib_iter | large | 23.0 (19.5) | 14.0 (14.0) | n/a | n/a | n/a |
-| fib_memo | small | 22.2 (17.8) | 15.4 (12.8) | n/a | n/a | n/a |
-| fib_memo | medium | 15.7 (14.1) | 14.8 (13.2) | n/a | n/a | n/a |
-| fib_memo | large | 21.2 (20.0) | 16.5 (14.6) | n/a | n/a | n/a |
-| loop_sum | small | 18.5 (14.7) | 13.9 (13.2) | 20.3 (17.8) | 82.6 (82.2) | 99.3 (92.3) |
-| loop_sum | medium | 22.3 (17.7) | 17.8 (13.8) | 25.8 (25.5) | 505.5 (412.7) | 152.9 (134.8) |
-| loop_sum | large | 23.9 (23.8) | 14.2 (13.1) | 23.2 (21.3) | 617.1 (609.2) | 181.1 (177.2) |
-| string_build | small | 22.7 (19.2) | 21.2 (20.7) | 16.6 (16.2) | 56.2 (51.7) | 114.0 (111.8) |
-| string_build | medium | 111.1 (98.7) | 24.8 (22.3) | 92.3 (91.3) | 260.4 (223.4) | 178.6 (160.1) |
-| string_build | large | 515.8 (466.7) | 50.0 (49.3) | 370.7 (309.4) | 976.0 (933.3) | 561.6 (530.3) |
-| sort_i64 | small | 16.5 (13.9) | 17.9 (17.4) | 19.5 (17.1) | 56.5 (53.7) | 113.0 (97.3) |
-| sort_i64 | medium | 48.5 (39.3) | 44.8 (40.2) | 44.1 (42.3) | 658.9 (573.1) | 190.0 (151.2) |
-| sort_i64 | large | 99.9 (87.4) | 92.2 (79.4) | 107.5 (105.0) | 1454.9 (1452.3) | 243.3 (218.7) |
-| sort_insertion | small | 22.6 (21.9) | 19.2 (17.9) | n/a | n/a | n/a |
-| sort_insertion | medium | 24.0 (17.5) | 18.2 (15.4) | n/a | n/a | n/a |
-| sort_insertion | large | 31.5 (28.9) | 19.1 (17.0) | n/a | n/a | n/a |
-| binary_trees | small | 17.9 (14.9) | 14.6 (14.6) | 20.7 (18.4) | 67.7 (63.2) | 111.4 (103.8) |
-| binary_trees | medium | 240.4 (216.5) | 28.7 (26.2) | 33.0 (28.6) | 130.8 (118.7) | 117.7 (109.9) |
-| binary_trees | large | 1104.2 (1063.6) | 54.6 (52.9) | 77.8 (68.6) | 397.5 (366.3) | 149.0 (148.1) |
-| binary_trees_refs | small | 20.4 (18.3) | 17.1 (17.1) | 16.9 (16.5) | 58.3 (53.7) | 118.8 (116.6) |
-| binary_trees_refs | medium | 46.7 (40.2) | 33.9 (26.0) | 35.5 (31.2) | 131.0 (112.4) | 135.7 (130.3) |
-| binary_trees_refs | large | 145.2 (123.3) | 69.0 (62.5) | 109.4 (83.3) | 380.7 (371.8) | 189.6 (182.0) |
-| string_split | small | 22.5 (21.4) | 16.6 (15.8) | 17.3 (14.4) | 52.2 (48.8) | 101.9 (97.3) |
-| string_split | medium | 36.4 (29.2) | 21.4 (19.7) | 20.6 (18.0) | 68.1 (58.1) | 121.9 (99.2) |
-| string_split | large | 166.9 (157.6) | 73.2 (61.0) | 66.8 (59.1) | 272.1 (258.4) | 289.2 (287.7) |
-| sieve | small | 32.0 (29.4) | 17.0 (16.6) | 20.8 (17.0) | 58.1 (57.0) | 127.9 (102.4) |
-| sieve | medium | 68.6 (62.2) | 45.9 (43.9) | 51.4 (41.8) | 344.2 (318.4) | 160.7 (147.7) |
-| sieve | large | 154.0 (150.5) | 105.0 (103.8) | 107.5 (101.5) | 827.3 (741.5) | 273.7 (266.6) |
-| hashmap_wordcount | small | 22.2 (20.7) | 16.7 (15.4) | 18.7 (16.3) | 46.6 (43.0) | 86.8 (83.6) |
-| hashmap_wordcount | medium | 54.3 (42.1) | 31.4 (30.0) | 58.0 (53.9) | 96.4 (91.1) | 109.5 (98.3) |
-| hashmap_wordcount | large | 183.1 (169.0) | 119.5 (100.4) | 220.7 (218.0) | 309.1 (300.9) | 222.1 (210.7) |
-| array_wordcount | small | 14.7 (14.2) | 15.0 (14.5) | n/a | n/a | n/a |
-| array_wordcount | medium | 16.0 (15.0) | 12.1 (11.1) | n/a | n/a | n/a |
-| array_wordcount | large | 19.8 (16.9) | 17.9 (13.5) | n/a | n/a | n/a |
+| fib | small | 20.8 (18.0) | 17.3 (15.5) | 18.1 (16.3) | 64.4 (61.7) | 113.2 (101.9) |
+| fib | medium | 38.3 (36.3) | 41.4 (39.7) | 25.5 (22.7) | 1389.5 (1373.8) | 230.6 (217.6) |
+| fib | large | 93.6 (69.0) | 75.3 (65.8) | 28.8 (25.7) | 2639.9 (2610.9) | 342.7 (311.3) |
+| fib_iter | small | 28.5 (20.7) | 19.1 (18.8) | n/a | n/a | n/a |
+| fib_iter | medium | 17.7 (16.9) | 18.6 (17.2) | n/a | n/a | n/a |
+| fib_iter | large | 17.1 (17.1) | 19.9 (19.6) | n/a | n/a | n/a |
+| fib_memo | small | 23.3 (21.8) | 14.1 (13.8) | n/a | n/a | n/a |
+| fib_memo | medium | 22.1 (20.6) | 16.9 (14.3) | n/a | n/a | n/a |
+| fib_memo | large | 22.6 (21.0) | 15.6 (13.2) | n/a | n/a | n/a |
+| loop_sum | small | 21.8 (20.0) | 15.0 (13.9) | 16.3 (14.9) | 103.0 (99.0) | 121.4 (115.2) |
+| loop_sum | medium | 23.5 (20.8) | 17.2 (16.2) | 22.8 (20.3) | 486.4 (444.6) | 150.1 (144.4) |
+| loop_sum | large | 21.6 (21.0) | 18.9 (18.9) | 17.0 (17.0) | 709.0 (663.4) | 184.2 (182.7) |
+| string_build | small | 17.3 (14.8) | 18.1 (17.8) | 17.2 (15.8) | 44.0 (43.1) | 95.6 (88.8) |
+| string_build | medium | 116.3 (104.9) | 20.8 (19.3) | 99.7 (88.9) | 239.2 (235.0) | 158.1 (150.7) |
+| string_build | large | 348.3 (331.2) | 43.9 (42.3) | 303.7 (300.7) | 917.4 (914.4) | 459.2 (442.5) |
+| sort_i64 | small | 17.9 (17.7) | 16.8 (16.8) | 15.3 (14.1) | 57.8 (55.9) | 104.3 (100.9) |
+| sort_i64 | medium | 46.4 (44.1) | 44.3 (41.1) | 41.6 (39.1) | 572.6 (498.0) | 169.7 (160.5) |
+| sort_i64 | large | 103.3 (100.6) | 85.8 (80.1) | 80.5 (80.1) | 1706.6 (1589.8) | 239.9 (238.3) |
+| sort_insertion | small | 22.8 (19.2) | 17.5 (17.5) | n/a | n/a | n/a |
+| sort_insertion | medium | 20.1 (18.9) | 21.2 (16.3) | n/a | n/a | n/a |
+| sort_insertion | large | 28.8 (27.9) | 21.8 (19.8) | n/a | n/a | n/a |
+| binary_trees | small | 23.3 (21.1) | 14.2 (13.9) | 14.8 (14.4) | 58.5 (49.3) | 121.9 (111.1) |
+| binary_trees | medium | 295.8 (260.1) | 26.0 (25.7) | 28.2 (27.4) | 113.7 (108.8) | 123.0 (114.1) |
+| binary_trees | large | 1335.1 (1205.7) | 65.2 (65.1) | 65.7 (64.5) | 430.7 (428.1) | 166.2 (156.7) |
+| binary_trees_refs | small | 18.1 (17.3) | 14.2 (14.1) | 17.1 (15.9) | 51.7 (50.3) | 109.6 (102.3) |
+| binary_trees_refs | medium | 42.3 (40.4) | 26.4 (24.3) | 30.0 (27.6) | 114.8 (112.4) | 128.5 (108.8) |
+| binary_trees_refs | large | 123.5 (112.6) | 64.5 (62.5) | 66.7 (66.1) | 397.6 (387.0) | 174.2 (173.2) |
+| string_split | small | 23.8 (18.9) | 15.3 (14.7) | 14.6 (14.0) | 45.1 (43.3) | 101.9 (91.8) |
+| string_split | medium | 41.0 (34.0) | 19.9 (19.4) | 20.1 (19.4) | 65.3 (60.6) | 123.6 (113.4) |
+| string_split | large | 185.1 (184.4) | 78.7 (66.7) | 68.2 (67.0) | 303.7 (274.8) | 279.1 (274.4) |
+| sieve | small | 24.0 (22.7) | 21.2 (19.3) | 18.4 (17.3) | 52.8 (50.5) | 104.9 (96.3) |
+| sieve | medium | 64.2 (55.2) | 65.3 (57.9) | 51.6 (44.3) | 313.0 (299.4) | 144.1 (136.6) |
+| sieve | large | 132.2 (125.4) | 127.4 (116.8) | 109.6 (101.9) | 773.8 (714.9) | 262.9 (257.0) |
+| hashmap_wordcount | small | 26.8 (22.3) | 19.1 (17.5) | 27.9 (22.3) | 47.0 (45.0) | 99.1 (94.3) |
+| hashmap_wordcount | medium | 54.8 (50.9) | 42.1 (39.8) | 63.6 (59.7) | 103.8 (98.2) | 145.5 (125.7) |
+| hashmap_wordcount | large | 195.6 (192.8) | 142.7 (127.8) | 253.4 (252.3) | 336.7 (334.2) | 246.6 (240.6) |
+| array_wordcount | small | 19.1 (17.5) | 16.7 (15.3) | n/a | n/a | n/a |
+| array_wordcount | medium | 18.3 (17.8) | 15.2 (14.8) | n/a | n/a | n/a |
+| array_wordcount | large | 24.3 (23.1) | 15.1 (14.9) | n/a | n/a | n/a |
 
 > The medium scale reuses the primary measurement above (default arguments); the small and large scales pass explicit arguments, listed under Data scales below.
 
@@ -134,6 +135,7 @@ Harness: python scripts/bench.py (see benchmarks/README.md)
 | vec_memory | 253,226 | 23,866 | 38,393 | 131,584 |
 | vec_ref_views | 256,749 | 39,131 | 38,393 | n/a |
 | line_views | 257,573 | 43,175 | 39,409 | n/a |
+| compose_views | 392,080 | 215,271 | 39,256 | n/a |
 | sort_i64 | 257,043 | 43,846 | 40,404 | 141,824 |
 | sort_insertion | 256,025 | 38,257 | 39,892 | n/a |
 | matrix_multiply | 252,425 | 30,198 | 39,080 | 131,584 |
@@ -156,7 +158,7 @@ Harness: python scripts/bench.py (see benchmarks/README.md)
 
 ## Independent oracles
 
-> scripts/oracles.py reimplements every executed workload and recomputes its checksum line without running lsaca: 24 program checksums and 39 data-scale checksums agree with the expected output (mismatches: 0).
+> scripts/oracles.py reimplements every executed workload and recomputes its checksum line without running lsaca: 25 program checksums and 39 data-scale checksums agree with the expected output (mismatches: 0).
 
 ## Workloads
 
@@ -168,6 +170,7 @@ Harness: python scripts/bench.py (see benchmarks/README.md)
 - vec_memory: build a vector of 1,000,000 Point{x=i64, y=i64}, then checksum; expected stdout checksum=1499998500000
 - vec_ref_views: build a 4,000,000-element Vec<i64>, view every element through Vec<&i64> pushed from a borrowed iteration, sum by index and by iteration, then copy the last view out with pop; checksum is the indexed sum plus the last element, and the iterated sum; expected stdout checksum=8000001999999,7999998000000
 - line_views: build 300,000 decimal lines as Vec<String>, index them through Vec<&String>, store the views in a struct with Option<&String> and Result<&String, i64> fields, then fold every line length; checksum is the total digit count, the line count and the first line length counted as an option and as a result; expected stdout checksum=1688890,300000,2
+- compose_views: build a 2,000,000-element Vec<i64>, view it through Vec<Entry<'a>> with a borrowed field, collect Vec<&i64> from the owned values, call a closure that captures a reference, and sum a Vec<(&i64, i64)>; checksum is the weighted entry sum, the collected sum, the closure total, the tuple total and the first value; expected stdout checksum=5999995000000,1999999000000,1999999000000,5,0
 - sort_i64: sort 200,000 pseudo-random i64 values with an iterative quicksort written in the language; checksum is first,last,sum; expected stdout checksum=21749,2147481261,214813518297651
 - sort_insertion: insertion sort over the same 1,000 pseudo-random i64 values as sort_i64; alternative implementation for small inputs, checksum is first,last,sum; expected stdout checksum=91125,2140623151,1054904362226
 - matrix_multiply: multiply two 160x160 i64 matrices with the naive triple loop; checksum is the sum of the result entries; expected stdout checksum=1018924712000

@@ -780,7 +780,7 @@ and widens `product` to eight numeric item types.
 | `step_by(n)` | yields every `n`-th value, starting with the first; `n` is a `usize` (added in 2.1.0) |
 | `rev()` | yields the remaining values in reverse; buffers them on first use (2.3.0) |
 | `flat_map(f)` | applies `f: Fn(T) -> I` and yields the values of every `I` (a `Vec` or iterator) in order (2.3.0) |
-| `collect()` | collects into a `Vec<T>`; the target type must be known, and collecting borrowed items into `Vec<&T>` is rejected (`E0498`) |
+| `collect()` | collects into a `Vec<T>`; the target type must be known. Since 2.7.0 borrowed items can be collected too: `Vec<&T>` is accepted and adopts the iterator's loan |
 | `fold(init, f)` | folds with `f: Fn(U, T) -> U` |
 | `count()` / `sum()` | number of values (`usize`) / sum of numbers (`i32`, `i64`, `usize` or `f64`) |
 | `product()` | product of the numbers (`i32`, `i64`, `u32`, `u64`, `isize`, `usize`, `f32` or `f64`) |
@@ -847,7 +847,8 @@ value. Since 2.3.0 the map also iterates by borrow: `map.iter()` yields
 `fn() -> V` and calls it only on the absent path. The language has no generic
 methods, so that function type is concrete: a named function or a closure with
 the signature `fn() -> V` fits. Closures capture by value, so a capturing
-closure sees a snapshot of its captures, not live variables. Both entry idioms
+closure sees a snapshot of its captures, not live variables; since 2.7.0 a
+captured shared reference still points at the live value it borrows. Both entry idioms
 look the entry up again after an insert, because growing the table rehashes it;
 the returned reference comes from that fresh lookup. Iteration does not clone
 entries or consume the map. A map is move-only and owns its keys and

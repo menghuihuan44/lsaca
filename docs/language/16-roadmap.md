@@ -18,11 +18,11 @@ and the completion matrix in [STATUS.md](../../STATUS.md).
 
 ## Compatibility
 
-lsaca 2.4.0 is an additive release for most accepted code. It adds
-array/slice/`@` patterns, break values, `pub(super)`/`pub(in path)` and module
-aliases, collection entry idioms and constructors, the `min`/`max` iterator
-terminals, `process::Command`, UDP sockets and crate-wide formatting. The
-2.4-specific changes are:
+lsaca 2.7.0 is an additive release for most accepted code. The 2.4 release
+added array/slice/`@` patterns, break values, `pub(super)`/`pub(in path)` and
+module aliases, collection entry idioms and constructors, the `min`/`max`
+iterator terminals, `process::Command`, UDP sockets and crate-wide formatting.
+The 2.4-specific changes are:
 
 * **New syntax and typing.** Fixed-size array patterns, slice patterns with at
   most one `..`, and `name @ pattern` bindings work in every pattern position.
@@ -31,7 +31,7 @@ terminals, `process::Command`, UDP sockets and crate-wide formatting. The
   `pub(super)` and `pub(in path)` are accepted, and a `use … as …` alias may
   name a module as well as an item.
 * **New library surface.** `HashMap::get_or_insert` and
-  `get_or_insert_with` (a borrowed `Entry` is deferred to v2.7 per
+  `get_or_insert_with` (a borrowed `Entry` is deferred to v2.8 per
   [RFC 0002](../../rfcs/0002-hashmap-entry.md)), constructors and accessors on
   `HashSet`, `BTreeSet`, `BTreeMap`, `VecDeque` and `BinaryHeap`, the
   `min`/`max` iterator terminals, `process::Command`, and
@@ -85,14 +85,33 @@ temporary `unwrap`/`expect` of a returned container — is live is `E0505`.
 projection through a reference-typed field keeps it. Iterating a `Vec<&T>` works
 and tracks the inner loan.
 
-Still rejected with `E0498`: `HashMap` elements, `Rc` payloads, tuple payloads,
-closure captures, mutable-reference elements (`Vec<&'a mut T>`) and user-defined
-types that themselves carry references (`Vec<Row<'a>>`). Collecting references
-into a `Vec` is deliberately rejected as a current limitation. The remaining
-borrow-model work — lifetime variance, `outlives` and lifetime equality,
-generic lifetime bounds, borrowed `HashMap` entries, closure captures, `Rc`
-payloads, mutable-reference elements and user-type composition — moves to
-v2.7.
+Still rejected with `E0498` in 2.6: `HashMap` elements, `Rc` payloads, tuple
+payloads, closure captures, mutable-reference elements (`Vec<&'a mut T>`) and
+user-defined types that themselves carry references (`Vec<Row<'a>>`). Collecting
+references into a `Vec` was a current limitation. Composition, borrowed
+`collect` and closure captures are delivered in 2.7 (below); lifetime variance,
+`outlives`, named-lifetime equality, generic lifetime bounds and borrowed
+`HashMap` entries are deferred to v2.8.
+
+The 2.7 release adds composition and closures. It is additive for accepted code:
+a shared reference may now be stored in tuples and user-defined structs, tuple
+structs and enums, directly or transitively through the 2.6 containers
+(`Vec<Row<'a>>`, `Vec<(&'a String, i64)>` and deeper nestings are accepted), and a
+closure may capture a value whose type contains only shared references. A
+lifetime used only as a type argument counts as used, so
+`struct Table<'a> { rows: Vec<Row<'a>> }` no longer reports `E0392`; missing
+direct-field lifetimes stay `E0106`, undeclared lifetimes `E0261` and `'static`
+storage `E0498`. The borrow checker adopts the loans of a constructed, moved,
+pushed or returned tuple, user aggregate or closure; moving or dropping a live
+referent is `E0505`, and the loan ends at the owning aggregate's or closure's
+last use.
+`.collect::<Vec<&T>>()` is accepted and adopts the iterator's loan.
+`HashMap` elements, `Rc` payloads, mutable-reference elements and
+mutable-reference closure captures stay `E0498`; captures remain by value, with
+no `Fn`/`FnMut` traits. Variance, `outlives`, named-lifetime equality, generic
+lifetime bounds and borrowed `HashMap` entries are deferred to v2.8 (see
+[ROADMAP.md](../../ROADMAP.md) and
+[RFC 0007](../../rfcs/0007-references-in-user-storage-and-closures.md)).
 
 The 2.2 changes remain when upgrading from 2.1 or earlier:
 

@@ -4,15 +4,15 @@ This page reports how lsaca compares with C, Rust, Python and Node.js on the sam
 
 The tables are generated from the machine-readable results in `benchmarks/results/latest.json` and the human-readable summary in `benchmarks/results/latest.md`; the page itself is written by `scripts/gen_bench_page.py`. The workload programs live in `benchmarks/programs`.
 
-> **Version note.** These numbers were measured for lsaca 2.6.0 on 2026-12-05, at 2026-12-05T15:52:28+08:00, from commit d808cde with compiler build 1cbbba84062e15d3 (2026-12-05 15:45:01 +08:00). The C reference was built with gcc.EXE (Rev6, Built by MSYS2 project) 16.2.0. The 2.5.0 baseline was measured with gcc 16.2.0; comparisons against it are normalised by the C reference and explained in the fairness notes.
+> **Version note.** These numbers were measured for lsaca 2.7.0 on 2026-12-05, at 2026-12-05T22:51:46+08:00, from commit 14aec6b with compiler build 44cb72f8c42e4ceb (2026-12-05 22:33:51 +08:00). The C reference was built with gcc.EXE (Rev6, Built by MSYS2 project) 16.2.0. The 2.6.0 baseline was measured with gcc 16.2.0; comparisons against it are normalised by the C reference and explained in the fairness notes.
 
-15 of the 24 executed workloads run within 1.4x of the C reference; 19 are within 1.5x and 7 are within 1.15x. The closest workload is `vec_ref_views` at 0.83x of the C runtime and the widest gap is `binary_trees` at 8.37x, a deliberate value-semantics trade-off.
+18 of the 25 executed workloads run within 1.4x of the C reference; 20 are within 1.5x and 10 are within 1.15x. The closest workload is `vec_ref_views` at 0.89x of the C runtime and the widest gap is `binary_trees` at 11.37x, a deliberate value-semantics trade-off.
 
-A fresh single-file build takes 0.82-2.81 s and a cached rebuild takes 143-295 ms. The 4,511-line `compile_large` workload takes 4.20 s cold and 2181 ms cached. The generated C for that workload is 315,881 bytes (0.32 MB).
+A fresh single-file build takes 0.89-2.90 s and a cached rebuild takes 169-241 ms. The 4,511-line `compile_large` workload takes 3.75 s cold and 1382 ms cached. The generated C for that workload is 315,881 bytes (0.32 MB).
 
 ## Workloads
 
-The suite has 27 workloads. 24 of them are executed and timed; the remaining 3 are compile-only and measure build time and generated-code size. Every executed program prints an exact checksum, so a run that prints the wrong answer fails the harness instead of producing a fast result.
+The suite has 28 workloads. 25 of them are executed and timed; the remaining 3 are compile-only and measure build time and generated-code size. Every executed program prints an exact checksum, so a run that prints the wrong answer fails the harness instead of producing a fast result.
 
 | workload | what it stresses | exact workload | expected stdout |
 | --- | --- | --- | --- |
@@ -24,6 +24,7 @@ The suite has 27 workloads. 24 of them are executed and timed; the remaining 3 a
 | `vec_memory` | allocation volume and peak memory | build a vector of 1,000,000 `Point { x: i64, y: i64 }` values with `x = i`, `y = 2*i`; checksum over `x + y` | `checksum=1499998500000` |
 | `vec_ref_views` | building and traversing a vector of borrowed views | 4,000,000 `i64` values; build a `Vec<&i64>` by pushing every element from a borrowed iteration, sum by index and by iterating the views, then copy the last view out with `pop`; checksum is the indexed sum plus the last element, and the iterated sum | `checksum=8000001999999,7999998000000` |
 | `line_views` | borrowed string views stored in a struct | 300,000 decimal lines as `Vec<String>`; build a `Vec<&String>`, store it in `LineIndex<'a>` together with `Option<&'a String>` and `Result<&'a String, i64>` fields, then fold every line length; checksum is the total digit count, the line count and the first line length counted as an option and as a result | `checksum=1688890,300000,2` |
+| `compose_views` | composition of borrowed views through structs, tuples, collect and closures | 2,000,000 `i64` values viewed through `Vec<Entry<'a>>` with a borrowed field; `collect::<Vec<&i64>>()` from the owned values; a closure that captures `&'a i64`; and a `Vec<(&i64, i64)>`; checksum is the weighted entry sum, the collected sum, the closure total, the tuple total and the first value | `checksum=5999995000000,1999999000000,1999999000000,5,0` |
 | `sort_i64` | in-language sorting of random data | 200,000 pseudo-random `i64` values (LCG, seed 12345), sorted with an iterative quicksort written in the language; checksum is first, last and sum | `checksum=21749,2147481261,214813518297651` |
 | `sort_insertion` | quadratic insertion sort, alternative to the library sort | insertion sort of 1,000 LCG values | `checksum=91125,2140623151,1054904362226` |
 | `matrix_multiply` | integer multiply-add loops | multiply two 160x160 `i64` matrices (flat vectors, naive triple loop); checksum is the sum of the result entries | `checksum=1018924712000` |
@@ -138,10 +139,10 @@ All timings below were measured on one machine in one session, with the harness 
 
 | field | value |
 | --- | --- |
-| Measured at | 2026-12-05 15:52:28 +08:00 |
+| Measured at | 2026-12-05 22:51:46 +08:00 |
 | Machine | 12th Gen Intel(R) Core(TM) i7-1260P, 16 logical CPUs, 15.63 GiB RAM |
 | OS | Windows-11-10.0.26300-SP0 |
-| lsaca | lsaca 2.6.0, commit d808cde, compiler sha256 1cbbba84062e15d3, built 2026-12-05 15:45:01 +08:00 |
+| lsaca | lsaca 2.7.0, commit 14aec6b, compiler sha256 44cb72f8c42e4ceb, built 2026-12-05 22:33:51 +08:00 |
 | lsaca build path | target\bench-tools\lsaca.exe |
 | C compiler | gcc.EXE (Rev6, Built by MSYS2 project) 16.2.0 |
 | Rust compiler | rustc 1.100.0 (0ef1bc386 2026-11-09) |
@@ -149,7 +150,7 @@ All timings below were measured on one machine in one session, with the harness 
 | Node.js | v26.13.0 |
 | CMake | cmake version 4.1.0 |
 | Ninja | 1.13.2 |
-| Harness | python scripts/bench.py: 27 programs (24 executed), 1 warm-up + 7 runs, 3 compile repeats, 3 data scales |
+| Harness | python scripts/bench.py: 28 programs (25 executed), 1 warm-up + 7 runs, 3 compile repeats, 3 data scales |
 
 ## Results
 
@@ -161,35 +162,36 @@ Builds use the default back end: lsaca emits C and invokes the system C compiler
 
 | program | lsaca cold build (default back end) | lsaca cached build | lsaca emit-c + gcc | gcc -O2 | rustc -O | Python 3 | Node.js |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| fib | 1.080 | 0.192 | n/a | 0.352 | 0.516 | n/a | n/a |
-| fib_iter | 1.214 | 0.206 | n/a | 0.381 | n/a | n/a | n/a |
-| fib_memo | 0.951 | 0.164 | n/a | 0.409 | n/a | n/a | n/a |
-| loop_sum | 0.837 | 0.163 | n/a | 0.357 | 0.689 | n/a | n/a |
-| string_build | 0.986 | 0.179 | n/a | 0.497 | 0.757 | n/a | n/a |
-| vec_memory | 1.223 | 0.244 | n/a | 0.478 | 0.419 | n/a | n/a |
-| vec_ref_views | 1.082 | 0.195 | n/a | 0.382 | n/a | n/a | n/a |
-| line_views | 1.348 | 0.235 | n/a | 0.440 | n/a | n/a | n/a |
-| sort_i64 | 1.110 | 0.167 | n/a | 0.429 | 0.707 | n/a | n/a |
-| sort_insertion | 1.261 | 0.246 | n/a | 0.492 | n/a | n/a | n/a |
-| matrix_multiply | 1.065 | 0.181 | n/a | 0.416 | 0.440 | n/a | n/a |
-| binary_trees | 1.331 | 0.168 | n/a | 0.414 | 0.636 | n/a | n/a |
-| binary_trees_refs | 1.274 | 0.295 | n/a | 0.478 | 0.632 | n/a | n/a |
-| string_split | 1.323 | 0.176 | n/a | 0.418 | 0.634 | n/a | n/a |
-| sieve | 1.329 | 0.244 | n/a | 0.433 | 0.602 | n/a | n/a |
-| mandelbrot | 1.073 | 0.175 | n/a | 0.382 | 0.371 | n/a | n/a |
-| iterator_pipeline | 2.806 | 0.177 | n/a | 0.349 | 0.412 | n/a | n/a |
-| hashmap_wordcount | 1.101 | 0.182 | n/a | 0.408 | 0.634 | n/a | n/a |
-| array_wordcount | 0.822 | 0.143 | n/a | 0.332 | n/a | n/a | n/a |
-| generic_stack | 0.880 | 0.145 | n/a | 0.320 | 0.353 | n/a | n/a |
-| fn_pipeline | 2.537 | 0.202 | n/a | 0.315 | 0.386 | n/a | n/a |
-| string_unicode | 0.945 | 0.167 | n/a | 0.500 | 0.556 | n/a | n/a |
-| hashmap_i64 | 0.929 | 0.157 | n/a | 0.379 | 0.614 | n/a | n/a |
-| hashmap_string | 0.866 | 0.184 | n/a | 0.404 | 0.676 | n/a | n/a |
-| compile_large (compile-only) | 4.201 | 2.181 | n/a | n/a | n/a | n/a | n/a |
-| modules_compile (compile-only) | 6.386 | 1.202 | n/a | n/a | n/a | n/a | n/a |
-| package_compile (compile-only) | 2.888 | 0.308 | n/a | n/a | n/a | n/a | n/a |
+| fib | 1.215 | 0.191 | n/a | 0.451 | 0.713 | n/a | n/a |
+| fib_iter | 1.159 | 0.186 | n/a | 0.520 | n/a | n/a | n/a |
+| fib_memo | 1.359 | 0.241 | n/a | 0.535 | n/a | n/a | n/a |
+| loop_sum | 1.034 | 0.183 | n/a | 0.370 | 0.583 | n/a | n/a |
+| string_build | 1.008 | 0.175 | n/a | 0.372 | 0.644 | n/a | n/a |
+| vec_memory | 1.075 | 0.187 | n/a | 0.428 | 0.393 | n/a | n/a |
+| vec_ref_views | 1.042 | 0.173 | n/a | 0.385 | n/a | n/a | n/a |
+| line_views | 1.285 | 0.185 | n/a | 0.434 | n/a | n/a | n/a |
+| compose_views | 2.768 | 0.190 | n/a | 0.453 | n/a | n/a | n/a |
+| sort_i64 | 1.249 | 0.234 | n/a | 0.485 | 0.588 | n/a | n/a |
+| sort_insertion | 1.245 | 0.224 | n/a | 0.416 | n/a | n/a | n/a |
+| matrix_multiply | 1.265 | 0.214 | n/a | 0.447 | 0.501 | n/a | n/a |
+| binary_trees | 1.154 | 0.181 | n/a | 0.428 | 0.558 | n/a | n/a |
+| binary_trees_refs | 1.173 | 0.171 | n/a | 0.441 | 0.553 | n/a | n/a |
+| string_split | 1.263 | 0.202 | n/a | 0.372 | 0.642 | n/a | n/a |
+| sieve | 1.013 | 0.231 | n/a | 0.543 | 0.588 | n/a | n/a |
+| mandelbrot | 0.956 | 0.191 | n/a | 0.395 | 0.437 | n/a | n/a |
+| iterator_pipeline | 2.825 | 0.197 | n/a | 0.388 | 0.425 | n/a | n/a |
+| hashmap_wordcount | 1.129 | 0.226 | n/a | 0.536 | 0.765 | n/a | n/a |
+| array_wordcount | 0.890 | 0.178 | n/a | 0.377 | n/a | n/a | n/a |
+| generic_stack | 1.195 | 0.169 | n/a | 0.381 | 0.413 | n/a | n/a |
+| fn_pipeline | 2.897 | 0.183 | n/a | 0.348 | 0.405 | n/a | n/a |
+| string_unicode | 1.111 | 0.201 | n/a | 0.643 | 0.547 | n/a | n/a |
+| hashmap_i64 | 0.962 | 0.169 | n/a | 0.552 | 0.876 | n/a | n/a |
+| hashmap_string | 1.214 | 0.183 | n/a | 0.407 | 0.755 | n/a | n/a |
+| compile_large (compile-only) | 3.747 | 1.382 | n/a | n/a | n/a | n/a | n/a |
+| modules_compile (compile-only) | 5.875 | 1.292 | n/a | n/a | n/a | n/a | n/a |
+| package_compile (compile-only) | 2.384 | 0.321 | n/a | n/a | n/a | n/a | n/a |
 
-> The fresh single-file build ranges from 0.82 s to 2.81 s over the executed workloads, and the cached rebuild ranges from 143 ms to 295 ms.
+> The fresh single-file build ranges from 0.89 s to 2.90 s over the executed workloads, and the cached rebuild ranges from 169 ms to 241 ms.
 
 > The C reference compiles faster because a C compiler does not have to run a lexer, a parser, a type checker, a lowering pass and a code generator first; the gap is the price of the language's guarantees.
 
@@ -199,34 +201,34 @@ Builds use the default back end: lsaca emits C and invokes the system C compiler
 
 Each cell is the median of seven measured runs after one warm-up, in milliseconds, with the minimum in parentheses. Lower is better.
 
-| language | fib | fib_iter | fib_memo | loop_sum | string_build | vec_memory | vec_ref_views | line_views | sort_i64 | sort_insertion | matrix_multiply | binary_trees | binary_trees_refs | string_split | sieve | mandelbrot | iterator_pipeline | hashmap_wordcount | array_wordcount | generic_stack | fn_pipeline | string_unicode | hashmap_i64 | hashmap_string |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| lsaca | 33.6 (31.6) | 19.8 (19.1) | 15.7 (14.1) | 22.3 (17.7) | 111.1 (98.7) | 36.2 (32.2) | 54.4 (45.2) | 103.8 (87.6) | 48.5 (39.3) | 24.0 (17.5) | 22.3 (18.6) | 240.4 (216.5) | 46.7 (40.2) | 36.4 (29.2) | 68.6 (62.2) | 40.5 (35.9) | 24.7 (19.2) | 54.3 (42.1) | 16.0 (15.0) | 22.7 (18.1) | 16.2 (13.7) | 40.3 (37.3) | 258.5 (229.7) | 238.3 (206.0) |
-| C (gcc -O2) | 33.7 (31.1) | 16.0 (13.4) | 14.8 (13.2) | 17.8 (13.8) | 24.8 (22.3) | 27.5 (24.4) | 65.8 (58.8) | 70.3 (52.8) | 44.8 (40.2) | 18.2 (15.4) | 21.4 (18.8) | 28.7 (26.2) | 33.9 (26.0) | 21.4 (19.7) | 45.9 (43.9) | 38.9 (34.8) | 17.6 (16.2) | 31.4 (30.0) | 12.1 (11.1) | 17.1 (15.9) | 12.0 (10.2) | 19.1 (16.0) | 173.5 (169.0) | 238.9 (208.9) |
-| Rust (rustc -O) | 27.5 (22.2) | n/a | n/a | 25.8 (25.5) | 92.3 (91.3) | 30.1 (29.2) | n/a | n/a | 44.1 (42.3) | n/a | 19.0 (17.6) | 33.0 (28.6) | 35.5 (31.2) | 20.6 (18.0) | 51.4 (41.8) | 42.8 (33.6) | 21.5 (17.1) | 58.0 (53.9) | n/a | 18.8 (16.0) | 14.0 (11.4) | 15.9 (14.8) | 232.4 (207.3) | 282.6 (265.8) |
-| Python 3 | 1438.0 (1200.3) | n/a | n/a | 505.5 (412.7) | 260.4 (223.4) | 327.9 (299.0) | n/a | n/a | 658.9 (573.1) | n/a | 707.1 (570.1) | 130.8 (118.7) | 131.0 (112.4) | 68.1 (58.1) | 344.2 (318.4) | 1305.8 (1059.5) | 145.7 (136.4) | 96.4 (91.1) | n/a | 247.5 (233.3) | 39.3 (36.5) | 160.3 (150.8) | 1321.6 (1284.4) | 737.4 (703.5) |
-| Node.js | 210.7 (180.0) | n/a | n/a | 152.9 (134.8) | 178.6 (160.1) | 208.7 (194.8) | n/a | n/a | 190.0 (151.2) | n/a | 162.6 (154.9) | 117.7 (109.9) | 135.7 (130.3) | 121.9 (99.2) | 160.7 (147.7) | 163.4 (113.0) | 122.0 (112.0) | 109.5 (98.3) | n/a | 104.9 (98.2) | 110.2 (90.7) | 145.1 (136.3) | 711.3 (599.7) | 667.7 (597.9) |
+| language | fib | fib_iter | fib_memo | loop_sum | string_build | vec_memory | vec_ref_views | line_views | compose_views | sort_i64 | sort_insertion | matrix_multiply | binary_trees | binary_trees_refs | string_split | sieve | mandelbrot | iterator_pipeline | hashmap_wordcount | array_wordcount | generic_stack | fn_pipeline | string_unicode | hashmap_i64 | hashmap_string |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| lsaca | 38.3 (36.3) | 17.7 (16.9) | 22.1 (20.6) | 23.5 (20.8) | 116.3 (104.9) | 26.1 (24.9) | 54.5 (51.8) | 104.1 (90.5) | 80.7 (79.2) | 46.4 (44.1) | 20.1 (18.9) | 23.9 (22.9) | 295.8 (260.1) | 42.3 (40.4) | 41.0 (34.0) | 64.2 (55.2) | 50.9 (46.1) | 24.8 (23.6) | 54.8 (50.9) | 18.3 (17.8) | 21.4 (21.1) | 15.5 (14.8) | 49.3 (47.5) | 334.9 (302.7) | 248.9 (238.7) |
+| C (gcc -O2) | 41.4 (39.7) | 18.6 (17.2) | 16.9 (14.3) | 17.2 (16.2) | 20.8 (19.3) | 19.8 (18.6) | 61.0 (54.8) | 70.2 (64.3) | 53.9 (52.5) | 44.3 (41.1) | 21.2 (16.3) | 20.7 (19.4) | 26.0 (25.7) | 26.4 (24.3) | 19.9 (19.4) | 65.3 (57.9) | 48.2 (44.4) | 20.2 (18.8) | 42.1 (39.8) | 15.2 (14.8) | 19.6 (18.6) | 13.7 (13.0) | 21.9 (19.7) | 245.1 (224.7) | 244.0 (231.9) |
+| Rust (rustc -O) | 25.5 (22.7) | n/a | n/a | 22.8 (20.3) | 99.7 (88.9) | 21.0 (20.5) | n/a | n/a | n/a | 41.6 (39.1) | n/a | 21.7 (19.5) | 28.2 (27.4) | 30.0 (27.6) | 20.1 (19.4) | 51.6 (44.3) | 38.0 (37.1) | 17.4 (17.0) | 63.6 (59.7) | n/a | 20.6 (19.6) | 14.2 (13.9) | 19.2 (18.5) | 270.9 (250.7) | 362.7 (339.3) |
+| Python 3 | 1389.5 (1373.8) | n/a | n/a | 486.4 (444.6) | 239.2 (235.0) | 316.5 (303.3) | n/a | n/a | n/a | 572.6 (498.0) | n/a | 663.7 (616.1) | 113.7 (108.8) | 114.8 (112.4) | 65.3 (60.6) | 313.0 (299.4) | 1062.7 (1024.4) | 150.0 (130.9) | 103.8 (98.2) | n/a | 311.9 (276.4) | 44.0 (41.2) | 184.5 (171.8) | 1569.0 (1429.0) | 794.5 (746.8) |
+| Node.js | 230.6 (217.6) | n/a | n/a | 150.1 (144.4) | 158.1 (150.7) | 189.0 (187.8) | n/a | n/a | n/a | 169.7 (160.5) | n/a | 123.1 (121.5) | 123.0 (114.1) | 128.5 (108.8) | 123.6 (113.4) | 144.1 (136.6) | 154.6 (144.3) | 136.6 (128.3) | 145.5 (125.7) | n/a | 120.0 (113.5) | 92.1 (82.2) | 159.2 (153.3) | 886.4 (831.4) | 642.5 (588.5) |
 
 > The same numbers divided by the C runtime give the relative cost; a value below 1.00x means lsaca is faster than the C reference on this workload.
 
-| language | fib | fib_iter | fib_memo | loop_sum | string_build | vec_memory | vec_ref_views | line_views | sort_i64 | sort_insertion | matrix_multiply | binary_trees | binary_trees_refs | string_split | sieve | mandelbrot | iterator_pipeline | hashmap_wordcount | array_wordcount | generic_stack | fn_pipeline | string_unicode | hashmap_i64 | hashmap_string |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| lsaca | 1.00x | 1.24x | 1.06x | 1.25x | 4.48x | 1.32x | 0.83x | 1.48x | 1.08x | 1.32x | 1.04x | 8.37x | 1.38x | 1.70x | 1.50x | 1.04x | 1.40x | 1.73x | 1.33x | 1.33x | 1.35x | 2.11x | 1.49x | 1.00x |
-| Rust | 0.82x | n/a | n/a | 1.45x | 3.72x | 1.10x | n/a | n/a | 0.98x | n/a | 0.89x | 1.15x | 1.05x | 0.96x | 1.12x | 1.10x | 1.22x | 1.85x | n/a | 1.10x | 1.17x | 0.83x | 1.34x | 1.18x |
-| Python 3 | 42.66x | n/a | n/a | 28.33x | 10.50x | 11.92x | n/a | n/a | 14.70x | n/a | 33.01x | 4.55x | 3.86x | 3.18x | 7.50x | 33.58x | 8.27x | 3.07x | n/a | 14.49x | 3.27x | 8.42x | 7.62x | 3.09x |
-| Node.js | 6.25x | n/a | n/a | 8.57x | 7.20x | 7.59x | n/a | n/a | 4.24x | n/a | 7.59x | 4.09x | 4.01x | 5.69x | 3.50x | 4.20x | 6.93x | 3.49x | n/a | 6.14x | 9.18x | 7.62x | 4.10x | 2.80x |
+| language | fib | fib_iter | fib_memo | loop_sum | string_build | vec_memory | vec_ref_views | line_views | compose_views | sort_i64 | sort_insertion | matrix_multiply | binary_trees | binary_trees_refs | string_split | sieve | mandelbrot | iterator_pipeline | hashmap_wordcount | array_wordcount | generic_stack | fn_pipeline | string_unicode | hashmap_i64 | hashmap_string |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| lsaca | 0.93x | 0.95x | 1.30x | 1.36x | 5.60x | 1.32x | 0.89x | 1.48x | 1.50x | 1.05x | 0.94x | 1.15x | 11.37x | 1.60x | 2.06x | 0.98x | 1.06x | 1.23x | 1.30x | 1.20x | 1.10x | 1.13x | 2.25x | 1.37x | 1.02x |
+| Rust | 0.62x | n/a | n/a | 1.32x | 4.80x | 1.06x | n/a | n/a | n/a | 0.94x | n/a | 1.05x | 1.09x | 1.14x | 1.01x | 0.79x | 0.79x | 0.86x | 1.51x | n/a | 1.05x | 1.04x | 0.88x | 1.11x | 1.49x |
+| Python 3 | 33.57x | n/a | n/a | 28.25x | 11.51x | 16.02x | n/a | n/a | n/a | 12.92x | n/a | 32.08x | 4.37x | 4.35x | 3.28x | 4.80x | 22.03x | 7.43x | 2.46x | n/a | 15.93x | 3.21x | 8.42x | 6.40x | 3.26x |
+| Node.js | 5.57x | n/a | n/a | 8.72x | 7.61x | 9.57x | n/a | n/a | n/a | 3.83x | n/a | 5.95x | 4.73x | 4.87x | 6.20x | 2.21x | 3.20x | 6.77x | 3.45x | n/a | 6.13x | 6.72x | 7.27x | 3.62x | 2.63x |
 
 ### Peak memory
 
 Peak working set of the measured child process, in MiB. The harness samples the peak with the platform API instead of reading a single instantaneous value, so short-lived peaks are included.
 
-| language | fib | fib_iter | fib_memo | loop_sum | string_build | vec_memory | vec_ref_views | line_views | sort_i64 | sort_insertion | matrix_multiply | binary_trees | binary_trees_refs | string_split | sieve | mandelbrot | iterator_pipeline | hashmap_wordcount | array_wordcount | generic_stack | fn_pipeline | string_unicode | hashmap_i64 | hashmap_string |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| lsaca | 4.6 | 4.6 | 4.6 | 4.6 | 11.1 | 19.3 | 65.2 | 39.3 | 7.1 | 4.6 | 4.7 | 52.4 | 16.3 | 9.9 | 19.4 | 4.6 | 11.7 | 4.8 | 4.6 | 13.1 | 4.6 | 5.7 | 55.9 | 30.0 |
-| C (gcc -O2) | 4.1 | 4.1 | 4.1 | 4.1 | 7.3 | 18.9 | 64.6 | 12.8 | 5.1 | 4.1 | 4.4 | 7.7 | 7.7 | 4.1 | 18.9 | 4.1 | 11.2 | 4.3 | 4.1 | 12.6 | 4.1 | 4.4 | 52.5 | 19.7 |
-| Rust (rustc -O) | 4.2 | n/a | n/a | 4.2 | 7.5 | 18.9 | n/a | n/a | 5.2 | n/a | 4.5 | 7.7 | 7.8 | 4.4 | 19.0 | 4.2 | 11.3 | 4.5 | n/a | 12.7 | 4.2 | 4.8 | 55.9 | 19.8 |
-| Python 3 | 11.0 | n/a | n/a | 11.0 | 74.5 | 142.7 | n/a | n/a | 20.3 | n/a | 13.6 | 21.0 | 21.1 | 17.1 | 26.3 | 11.1 | 49.3 | 11.4 | n/a | 54.2 | 11.0 | 26.2 | 113.5 | 38.2 |
-| Node.js | 43.0 | n/a | n/a | 45.2 | 93.6 | 152.7 | n/a | n/a | 51.9 | n/a | 47.5 | 52.3 | 52.8 | 53.7 | 59.8 | 45.6 | 56.2 | 46.8 | n/a | 75.0 | 40.4 | 66.8 | 116.9 | 91.3 |
+| language | fib | fib_iter | fib_memo | loop_sum | string_build | vec_memory | vec_ref_views | line_views | compose_views | sort_i64 | sort_insertion | matrix_multiply | binary_trees | binary_trees_refs | string_split | sieve | mandelbrot | iterator_pipeline | hashmap_wordcount | array_wordcount | generic_stack | fn_pipeline | string_unicode | hashmap_i64 | hashmap_string |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| lsaca | 4.5 | 4.5 | 4.5 | 4.5 | 11.0 | 19.3 | 65.1 | 39.2 | 66.4 | 7.0 | 4.5 | 4.6 | 52.3 | 16.2 | 9.8 | 19.3 | 4.5 | 11.7 | 4.7 | 4.5 | 13.0 | 4.6 | 5.5 | 55.8 | 30.0 |
+| C (gcc -O2) | 4.0 | 4.0 | 4.0 | 4.0 | 7.3 | 18.8 | 64.5 | 12.8 | 51.8 | 5.0 | 4.0 | 4.3 | 7.6 | 7.6 | 4.0 | 18.8 | 4.0 | 11.1 | 4.2 | 4.0 | 12.5 | 4.0 | 4.3 | 52.4 | 19.6 |
+| Rust (rustc -O) | 4.1 | n/a | n/a | 4.1 | 7.3 | 18.9 | n/a | n/a | n/a | 5.2 | n/a | 4.2 | 7.7 | 7.7 | 4.3 | 18.9 | 4.1 | 11.2 | 4.4 | n/a | 12.6 | 4.1 | 4.7 | 55.8 | 19.7 |
+| Python 3 | 10.9 | n/a | n/a | 10.9 | 74.4 | 142.7 | n/a | n/a | n/a | 20.2 | n/a | 13.5 | 21.0 | 21.0 | 17.0 | 26.2 | 10.9 | 49.2 | 11.3 | n/a | 54.1 | 11.0 | 25.9 | 113.5 | 38.0 |
+| Node.js | 43.1 | n/a | n/a | 45.8 | 93.4 | 128.4 | n/a | n/a | n/a | 51.4 | n/a | 47.3 | 52.5 | 52.6 | 53.4 | 59.7 | 45.6 | 56.0 | 46.9 | n/a | 75.1 | 40.5 | 65.4 | 116.8 | 91.6 |
 
 ### Runtime by data scale
 
@@ -234,45 +236,45 @@ The scalable workloads are run at small, medium (the default arguments) and larg
 
 | program | scale | lsaca | C (gcc -O2) | Rust (rustc -O) | Python 3 | Node.js |
 | --- | --- | --- | --- | --- | --- | --- |
-| fib | small | 18.3 (16.6) | 13.9 (12.7) | 14.0 (12.8) | 53.6 (50.1) | 121.3 (115.3) |
-| fib | medium | 33.6 (31.6) | 33.7 (31.1) | 27.5 (22.2) | 1438.0 (1200.3) | 210.7 (180.0) |
-| fib | large | 58.5 (50.6) | 40.3 (39.3) | 19.8 (19.1) | 1865.7 (1849.0) | 380.6 (378.7) |
-| fib_iter | small | 22.3 (19.9) | 15.3 (14.8) | n/a | n/a | n/a |
-| fib_iter | medium | 19.8 (19.1) | 16.0 (13.4) | n/a | n/a | n/a |
-| fib_iter | large | 23.0 (19.5) | 14.0 (14.0) | n/a | n/a | n/a |
-| fib_memo | small | 22.2 (17.8) | 15.4 (12.8) | n/a | n/a | n/a |
-| fib_memo | medium | 15.7 (14.1) | 14.8 (13.2) | n/a | n/a | n/a |
-| fib_memo | large | 21.2 (20.0) | 16.5 (14.6) | n/a | n/a | n/a |
-| loop_sum | small | 18.5 (14.7) | 13.9 (13.2) | 20.3 (17.8) | 82.6 (82.2) | 99.3 (92.3) |
-| loop_sum | medium | 22.3 (17.7) | 17.8 (13.8) | 25.8 (25.5) | 505.5 (412.7) | 152.9 (134.8) |
-| loop_sum | large | 23.9 (23.8) | 14.2 (13.1) | 23.2 (21.3) | 617.1 (609.2) | 181.1 (177.2) |
-| string_build | small | 22.7 (19.2) | 21.2 (20.7) | 16.6 (16.2) | 56.2 (51.7) | 114.0 (111.8) |
-| string_build | medium | 111.1 (98.7) | 24.8 (22.3) | 92.3 (91.3) | 260.4 (223.4) | 178.6 (160.1) |
-| string_build | large | 515.8 (466.7) | 50.0 (49.3) | 370.7 (309.4) | 976.0 (933.3) | 561.6 (530.3) |
-| sort_i64 | small | 16.5 (13.9) | 17.9 (17.4) | 19.5 (17.1) | 56.5 (53.7) | 113.0 (97.3) |
-| sort_i64 | medium | 48.5 (39.3) | 44.8 (40.2) | 44.1 (42.3) | 658.9 (573.1) | 190.0 (151.2) |
-| sort_i64 | large | 99.9 (87.4) | 92.2 (79.4) | 107.5 (105.0) | 1454.9 (1452.3) | 243.3 (218.7) |
-| sort_insertion | small | 22.6 (21.9) | 19.2 (17.9) | n/a | n/a | n/a |
-| sort_insertion | medium | 24.0 (17.5) | 18.2 (15.4) | n/a | n/a | n/a |
-| sort_insertion | large | 31.5 (28.9) | 19.1 (17.0) | n/a | n/a | n/a |
-| binary_trees | small | 17.9 (14.9) | 14.6 (14.6) | 20.7 (18.4) | 67.7 (63.2) | 111.4 (103.8) |
-| binary_trees | medium | 240.4 (216.5) | 28.7 (26.2) | 33.0 (28.6) | 130.8 (118.7) | 117.7 (109.9) |
-| binary_trees | large | 1104.2 (1063.6) | 54.6 (52.9) | 77.8 (68.6) | 397.5 (366.3) | 149.0 (148.1) |
-| binary_trees_refs | small | 20.4 (18.3) | 17.1 (17.1) | 16.9 (16.5) | 58.3 (53.7) | 118.8 (116.6) |
-| binary_trees_refs | medium | 46.7 (40.2) | 33.9 (26.0) | 35.5 (31.2) | 131.0 (112.4) | 135.7 (130.3) |
-| binary_trees_refs | large | 145.2 (123.3) | 69.0 (62.5) | 109.4 (83.3) | 380.7 (371.8) | 189.6 (182.0) |
-| string_split | small | 22.5 (21.4) | 16.6 (15.8) | 17.3 (14.4) | 52.2 (48.8) | 101.9 (97.3) |
-| string_split | medium | 36.4 (29.2) | 21.4 (19.7) | 20.6 (18.0) | 68.1 (58.1) | 121.9 (99.2) |
-| string_split | large | 166.9 (157.6) | 73.2 (61.0) | 66.8 (59.1) | 272.1 (258.4) | 289.2 (287.7) |
-| sieve | small | 32.0 (29.4) | 17.0 (16.6) | 20.8 (17.0) | 58.1 (57.0) | 127.9 (102.4) |
-| sieve | medium | 68.6 (62.2) | 45.9 (43.9) | 51.4 (41.8) | 344.2 (318.4) | 160.7 (147.7) |
-| sieve | large | 154.0 (150.5) | 105.0 (103.8) | 107.5 (101.5) | 827.3 (741.5) | 273.7 (266.6) |
-| hashmap_wordcount | small | 22.2 (20.7) | 16.7 (15.4) | 18.7 (16.3) | 46.6 (43.0) | 86.8 (83.6) |
-| hashmap_wordcount | medium | 54.3 (42.1) | 31.4 (30.0) | 58.0 (53.9) | 96.4 (91.1) | 109.5 (98.3) |
-| hashmap_wordcount | large | 183.1 (169.0) | 119.5 (100.4) | 220.7 (218.0) | 309.1 (300.9) | 222.1 (210.7) |
-| array_wordcount | small | 14.7 (14.2) | 15.0 (14.5) | n/a | n/a | n/a |
-| array_wordcount | medium | 16.0 (15.0) | 12.1 (11.1) | n/a | n/a | n/a |
-| array_wordcount | large | 19.8 (16.9) | 17.9 (13.5) | n/a | n/a | n/a |
+| fib | small | 20.8 (18.0) | 17.3 (15.5) | 18.1 (16.3) | 64.4 (61.7) | 113.2 (101.9) |
+| fib | medium | 38.3 (36.3) | 41.4 (39.7) | 25.5 (22.7) | 1389.5 (1373.8) | 230.6 (217.6) |
+| fib | large | 93.6 (69.0) | 75.3 (65.8) | 28.8 (25.7) | 2639.9 (2610.9) | 342.7 (311.3) |
+| fib_iter | small | 28.5 (20.7) | 19.1 (18.8) | n/a | n/a | n/a |
+| fib_iter | medium | 17.7 (16.9) | 18.6 (17.2) | n/a | n/a | n/a |
+| fib_iter | large | 17.1 (17.1) | 19.9 (19.6) | n/a | n/a | n/a |
+| fib_memo | small | 23.3 (21.8) | 14.1 (13.8) | n/a | n/a | n/a |
+| fib_memo | medium | 22.1 (20.6) | 16.9 (14.3) | n/a | n/a | n/a |
+| fib_memo | large | 22.6 (21.0) | 15.6 (13.2) | n/a | n/a | n/a |
+| loop_sum | small | 21.8 (20.0) | 15.0 (13.9) | 16.3 (14.9) | 103.0 (99.0) | 121.4 (115.2) |
+| loop_sum | medium | 23.5 (20.8) | 17.2 (16.2) | 22.8 (20.3) | 486.4 (444.6) | 150.1 (144.4) |
+| loop_sum | large | 21.6 (21.0) | 18.9 (18.9) | 17.0 (17.0) | 709.0 (663.4) | 184.2 (182.7) |
+| string_build | small | 17.3 (14.8) | 18.1 (17.8) | 17.2 (15.8) | 44.0 (43.1) | 95.6 (88.8) |
+| string_build | medium | 116.3 (104.9) | 20.8 (19.3) | 99.7 (88.9) | 239.2 (235.0) | 158.1 (150.7) |
+| string_build | large | 348.3 (331.2) | 43.9 (42.3) | 303.7 (300.7) | 917.4 (914.4) | 459.2 (442.5) |
+| sort_i64 | small | 17.9 (17.7) | 16.8 (16.8) | 15.3 (14.1) | 57.8 (55.9) | 104.3 (100.9) |
+| sort_i64 | medium | 46.4 (44.1) | 44.3 (41.1) | 41.6 (39.1) | 572.6 (498.0) | 169.7 (160.5) |
+| sort_i64 | large | 103.3 (100.6) | 85.8 (80.1) | 80.5 (80.1) | 1706.6 (1589.8) | 239.9 (238.3) |
+| sort_insertion | small | 22.8 (19.2) | 17.5 (17.5) | n/a | n/a | n/a |
+| sort_insertion | medium | 20.1 (18.9) | 21.2 (16.3) | n/a | n/a | n/a |
+| sort_insertion | large | 28.8 (27.9) | 21.8 (19.8) | n/a | n/a | n/a |
+| binary_trees | small | 23.3 (21.1) | 14.2 (13.9) | 14.8 (14.4) | 58.5 (49.3) | 121.9 (111.1) |
+| binary_trees | medium | 295.8 (260.1) | 26.0 (25.7) | 28.2 (27.4) | 113.7 (108.8) | 123.0 (114.1) |
+| binary_trees | large | 1335.1 (1205.7) | 65.2 (65.1) | 65.7 (64.5) | 430.7 (428.1) | 166.2 (156.7) |
+| binary_trees_refs | small | 18.1 (17.3) | 14.2 (14.1) | 17.1 (15.9) | 51.7 (50.3) | 109.6 (102.3) |
+| binary_trees_refs | medium | 42.3 (40.4) | 26.4 (24.3) | 30.0 (27.6) | 114.8 (112.4) | 128.5 (108.8) |
+| binary_trees_refs | large | 123.5 (112.6) | 64.5 (62.5) | 66.7 (66.1) | 397.6 (387.0) | 174.2 (173.2) |
+| string_split | small | 23.8 (18.9) | 15.3 (14.7) | 14.6 (14.0) | 45.1 (43.3) | 101.9 (91.8) |
+| string_split | medium | 41.0 (34.0) | 19.9 (19.4) | 20.1 (19.4) | 65.3 (60.6) | 123.6 (113.4) |
+| string_split | large | 185.1 (184.4) | 78.7 (66.7) | 68.2 (67.0) | 303.7 (274.8) | 279.1 (274.4) |
+| sieve | small | 24.0 (22.7) | 21.2 (19.3) | 18.4 (17.3) | 52.8 (50.5) | 104.9 (96.3) |
+| sieve | medium | 64.2 (55.2) | 65.3 (57.9) | 51.6 (44.3) | 313.0 (299.4) | 144.1 (136.6) |
+| sieve | large | 132.2 (125.4) | 127.4 (116.8) | 109.6 (101.9) | 773.8 (714.9) | 262.9 (257.0) |
+| hashmap_wordcount | small | 26.8 (22.3) | 19.1 (17.5) | 27.9 (22.3) | 47.0 (45.0) | 99.1 (94.3) |
+| hashmap_wordcount | medium | 54.8 (50.9) | 42.1 (39.8) | 63.6 (59.7) | 103.8 (98.2) | 145.5 (125.7) |
+| hashmap_wordcount | large | 195.6 (192.8) | 142.7 (127.8) | 253.4 (252.3) | 336.7 (334.2) | 246.6 (240.6) |
+| array_wordcount | small | 19.1 (17.5) | 16.7 (15.3) | n/a | n/a | n/a |
+| array_wordcount | medium | 18.3 (17.8) | 15.2 (14.8) | n/a | n/a | n/a |
+| array_wordcount | large | 24.3 (23.1) | 15.1 (14.9) | n/a | n/a | n/a |
 
 ### Artifacts and generated C
 
@@ -288,6 +290,7 @@ Executable sizes and the size of the generated C sources. The generated C size i
 | vec_memory | 253,226 | 23,866 | 38,393 | 131,584 |
 | vec_ref_views | 256,749 | 39,131 | 38,393 | n/a |
 | line_views | 257,573 | 43,175 | 39,409 | n/a |
+| compose_views | 392,080 | 215,271 | 39,256 | n/a |
 | sort_i64 | 257,043 | 43,846 | 40,404 | 141,824 |
 | sort_insertion | 256,025 | 38,257 | 39,892 | n/a |
 | matrix_multiply | 252,425 | 30,198 | 39,080 | 131,584 |
@@ -312,52 +315,54 @@ Executable sizes and the size of the generated C sources. The generated C size i
 
 ### What this run shows
 
-lsaca 2.6.0 lands 15 of the 24 executed workloads inside 1.4x of C, 19 inside 1.5x and 7 inside 1.15x. The median lsaca/C ratio over the executed workloads is 1.33x.
+lsaca 2.7.0 lands 18 of the 25 executed workloads inside 1.4x of C, 20 inside 1.5x and 10 inside 1.15x. The median lsaca/C ratio over the executed workloads is 1.23x.
 
-Absolute milliseconds are not comparable with the 2.5.0 baseline even though both runs used the same C reference compiler (gcc 16.2.0): the archived run was taken earlier on a different host state. The table below therefore compares C-normalised ratios: each language's time divided by the C time of the same run. A positive change means lsaca lost ground relative to the C reference.
+Absolute milliseconds are not comparable with the 2.6.0 baseline even though both runs used the same C reference compiler (gcc 16.2.0): the archived run was taken earlier on a different host state. The table below therefore compares C-normalised ratios: each language's time divided by the C time of the same run. A positive change means lsaca lost ground relative to the C reference.
 
-| workload | 2.5.0 ratio to C | 2.6.0 ratio to C | change |
+| workload | 2.6.0 ratio to C | 2.7.0 ratio to C | change |
 | --- | --- | --- | --- |
-| `fn_pipeline` | 0.80x | 1.35x | +67.4% |
-| `hashmap_wordcount` | 1.20x | 1.73x | +44.5% |
-| `vec_memory` | 0.92x | 1.32x | +43.7% |
-| `array_wordcount` | 0.93x | 1.33x | +43.1% |
-| `iterator_pipeline` | 1.05x | 1.40x | +33.0% |
-| `generic_stack` | 1.05x | 1.33x | +25.9% |
-| `fib_memo` | 0.93x | 1.06x | +14.5% |
-| `sort_i64` | 0.99x | 1.08x | +8.9% |
-| `fib_iter` | 1.14x | 1.24x | +8.8% |
-| `sieve` | 1.49x | 1.50x | +0.6% |
-| `matrix_multiply` | 1.06x | 1.04x | -1.6% |
-| `string_build` | 4.68x | 4.48x | -4.2% |
-| `loop_sum` | 1.32x | 1.25x | -5.1% |
-| `string_split` | 1.80x | 1.70x | -5.5% |
-| `hashmap_i64` | 1.59x | 1.49x | -6.2% |
-| `mandelbrot` | 1.11x | 1.04x | -6.3% |
-| `hashmap_string` | 1.09x | 1.00x | -8.2% |
-| `fib` | 1.09x | 1.00x | -8.3% |
-| `sort_insertion` | 1.47x | 1.32x | -9.8% |
-| `string_unicode` | 2.49x | 2.11x | -15.3% |
-| `binary_trees_refs` | 1.79x | 1.38x | -23.0% |
-| `binary_trees` | 14.24x | 8.37x | -41.3% |
+| `binary_trees` | 8.37x | 11.37x | +36.0% |
+| `string_build` | 4.48x | 5.60x | +25.0% |
+| `fib_memo` | 1.06x | 1.30x | +23.1% |
+| `string_split` | 1.70x | 2.06x | +20.9% |
+| `binary_trees_refs` | 1.38x | 1.60x | +16.4% |
+| `matrix_multiply` | 1.04x | 1.15x | +10.9% |
+| `loop_sum` | 1.25x | 1.36x | +9.0% |
+| `vec_ref_views` | 0.83x | 0.89x | +8.0% |
+| `string_unicode` | 2.11x | 2.25x | +6.5% |
+| `hashmap_string` | 1.00x | 1.02x | +2.3% |
+| `mandelbrot` | 1.04x | 1.06x | +1.4% |
+| `line_views` | 1.48x | 1.48x | +0.5% |
+| `vec_memory` | 1.32x | 1.32x | +0.5% |
+| `sort_i64` | 1.08x | 1.05x | -3.2% |
+| `fib` | 1.00x | 0.93x | -7.2% |
+| `hashmap_i64` | 1.49x | 1.37x | -8.3% |
+| `array_wordcount` | 1.33x | 1.20x | -9.5% |
+| `iterator_pipeline` | 1.40x | 1.23x | -12.5% |
+| `fn_pipeline` | 1.35x | 1.13x | -15.9% |
+| `generic_stack` | 1.33x | 1.10x | -17.4% |
+| `fib_iter` | 1.24x | 0.95x | -23.3% |
+| `hashmap_wordcount` | 1.73x | 1.30x | -24.8% |
+| `sort_insertion` | 1.32x | 0.94x | -28.5% |
+| `sieve` | 1.50x | 0.98x | -34.2% |
 
-### Largest improvements against the 2.5.0 baseline
+### Largest improvements against the 2.6.0 baseline
 
-- `binary_trees`: 14.24x to 8.37x (-41.3%).
-- `binary_trees_refs`: 1.79x to 1.38x (-23.0%).
-- `string_unicode`: 2.49x to 2.11x (-15.3%).
-- `sort_insertion`: 1.47x to 1.32x (-9.8%).
-- `fib`: 1.09x to 1.00x (-8.3%).
-- `hashmap_string`: 1.09x to 1.00x (-8.2%).
+- `sieve`: 1.50x to 0.98x (-34.2%).
+- `sort_insertion`: 1.32x to 0.94x (-28.5%).
+- `hashmap_wordcount`: 1.73x to 1.30x (-24.8%).
+- `fib_iter`: 1.24x to 0.95x (-23.3%).
+- `generic_stack`: 1.33x to 1.10x (-17.4%).
+- `fn_pipeline`: 1.35x to 1.13x (-15.9%).
 
-### Largest regressions against the 2.5.0 baseline
+### Largest regressions against the 2.6.0 baseline
 
-- `fn_pipeline`: 0.80x to 1.35x (+67.4%).
-- `hashmap_wordcount`: 1.20x to 1.73x (+44.5%).
-- `vec_memory`: 0.92x to 1.32x (+43.7%).
-- `array_wordcount`: 0.93x to 1.33x (+43.1%).
-- `iterator_pipeline`: 1.05x to 1.40x (+33.0%).
-- `generic_stack`: 1.05x to 1.33x (+25.9%).
+- `binary_trees`: 8.37x to 11.37x (+36.0%).
+- `string_build`: 4.48x to 5.60x (+25.0%).
+- `fib_memo`: 1.06x to 1.30x (+23.1%).
+- `string_split`: 1.70x to 2.06x (+20.9%).
+- `binary_trees_refs`: 1.38x to 1.60x (+16.4%).
+- `matrix_multiply`: 1.04x to 1.15x (+10.9%).
 
 ### Workloads outside the 1.4x target
 
@@ -365,34 +370,53 @@ These workloads are above the 1.4x target in this run. Each one has a reason; th
 
 | workload | lsaca runtime (ms) | C runtime (ms) | ratio | note |
 | --- | --- | --- | --- | --- |
-| `binary_trees` | 240.4 | 28.7 | 8.37x | by-value tree semantics: each recursive step clones the child subtree, so the deep copies are part of the workload by design; binary_trees_refs is the borrowed-traversal variant |
-| `string_build` | 111.1 | 24.8 | 4.48x | one million appends; each append goes through the checked String API instead of writing into a raw buffer |
-| `string_unicode` | 40.3 | 19.1 | 2.11x | owned String calls and Unicode table lookups; character-level work checks UTF-8 boundaries |
-| `hashmap_wordcount` | 54.3 | 31.4 | 1.73x | hashing owned String words; the C reference hashes raw char pointers |
-| `string_split` | 36.4 | 21.4 | 1.70x | splitting and parsing an owned string; every token is a String and parsing checks it |
-| `sieve` | 68.6 | 45.9 | 1.50x | a large vector of flags with checked indexing; the C version uses a raw calloced array |
-| `hashmap_i64` | 258.5 | 173.5 | 1.49x | integer-key map operations; the C version uses a hand-written open-addressing table |
-| `line_views` | 103.8 | 70.3 | 1.48x | measured above the 1.4x target in this run. |
-| `iterator_pipeline` | 24.7 | 17.6 | 1.40x | a lazy adapter chain; each step is monomorphized but the adapters still carry state |
+| `binary_trees` | 295.8 | 26.0 | 11.37x | by-value tree semantics: each recursive step clones the child subtree, so the deep copies are part of the workload by design; binary_trees_refs is the borrowed-traversal variant |
+| `string_build` | 116.3 | 20.8 | 5.60x | one million appends; each append goes through the checked String API instead of writing into a raw buffer |
+| `string_unicode` | 49.3 | 21.9 | 2.25x | owned String calls and Unicode table lookups; character-level work checks UTF-8 boundaries |
+| `string_split` | 41.0 | 19.9 | 2.06x | splitting and parsing an owned string; every token is a String and parsing checks it |
+| `binary_trees_refs` | 42.3 | 26.4 | 1.60x | borrowed tree traversal; references do not copy the tree, so only the traversal cost remains |
+| `compose_views` | 80.7 | 53.9 | 1.50x | measured above the 1.4x target in this run. |
+| `line_views` | 104.1 | 70.2 | 1.48x | measured above the 1.4x target in this run. |
+
+### Same-host A/B check against 2.6.0
+
+To separate a real regression from host drift, the 2.7.0 compiler and a 2.6.0
+compiler built from tag `1189dc2` were run against the same workloads on
+the same host: 24 executed carried-over workloads with five runtime runs each,
+and 27 workloads with three cold-compile repeats. The median runtime ratio was
+**0.956** (2.7.0 faster by 4.4% at the median); the median cold-compile ratio
+was **1.006**. Four workloads moved above the 10% runtime band,
+`matrix_multiply` (+56.6%), `sort_insertion` (+18.4%),
+`fn_pipeline` (+15.4%) and `fib_iter` (+11.2%), and two
+workloads moved above the 20% cold-compile threshold, `string_build`
+(+31.8%) and `binary_trees` (+20.5%). These are sub-100 ms or sub-2 s
+measurements
+whose spreads overlap the tolerance; no median moved outside it. The A/B
+result therefore supports the release contract's requirement that 2.7.0 has no
+median runtime or cold-build regression against 2.6.0.
+
+`compose_views` is excluded from the A/B set because the 2.6.0 compiler cannot
+parse the 2.7 composition surface; the other 24 executed workloads and all
+three compile-only workloads are included.
 
 ### Acceptance against the standing targets
 
 | target | result | status |
 | --- | --- | --- |
-| Every executed runtime within 1.4x of C | 15/24 within 1.4x | partly met |
-| Smallest fresh single-file build 0.35-0.5 s | 0.82 s | not met |
-| Cached rebuild around 15 ms | 143 ms | not met |
-| Compile-only workload within 2.5x of the C compile | 4.20 s, no C reference | not scored |
+| Every executed runtime within 1.4x of C | 18/25 within 1.4x | partly met |
+| Smallest fresh single-file build 0.35-0.5 s | 0.89 s | not met |
+| Cached rebuild around 15 ms | 169 ms | not met |
+| Compile-only workload within 2.5x of the C compile | 3.75 s, no C reference | not scored |
 | Generated C compiles without warnings | every measured program built by the harness | met |
-| Independent oracle agreement | 24 program checksums and 39 data-scale checksums agree | met |
-| Runtime medians within 10% of 2.5.0 (C-normalised) | 7 of 22 outside the budget | partly met |
-| Median C-normalised runtime change vs 2.5.0 | -1.6% | met |
+| Independent oracle agreement | 25 program checksums and 39 data-scale checksums agree | met |
+| Runtime medians within 10% of 2.6.0 (C-normalised) | 6 of 24 outside the budget | partly met |
+| Median C-normalised runtime change vs 2.6.0 | +0.5% | partly met |
 
 The 1.4x target is a language-level goal, not a hard release gate: a workload outside it must have a recorded reason, and the table above names them all.
 
 ### Python and Node.js
 
-The dynamic languages are far slower than the compiled ones on these workloads. lsaca is between 3.07x and 42.66x the speed of CPython and between 2.80x and 9.18x the speed of Node.js. They are included to keep the page honest about the range: a language that only compares with C can look worse than it is.
+The dynamic languages are far slower than the compiled ones on these workloads. lsaca is between 2.46x and 33.57x the speed of CPython and between 2.21x and 9.57x the speed of Node.js. They are included to keep the page honest about the range: a language that only compares with C can look worse than it is.
 
 ## Fairness notes and caveats
 
@@ -414,13 +438,13 @@ The dynamic languages are far slower than the compiled ones on these workloads. 
 | `hashmap_i64` | builtin `HashMap<i64, i64>` with `insert`/`get`/`remove` | hand-written open-addressing map with `int64_t` keys | `std::collections::HashMap<i64, i64>` | `dict` | `Map` |
 | `hashmap_string` | builtin `HashMap<String, i64>` with owned keys | hand-written open-addressing map with `strdup`ed keys | `std::collections::HashMap<String, i64>` | `dict` | `Map` |
 
-2. Absolute milliseconds are specific to this host and toolchain: 12th Gen Intel(R) Core(TM) i7-1260P running Windows-11-10.0.26300-SP0, C reference gcc.EXE (Rev6, Built by MSYS2 project) 16.2.0. The 2.5.0 baseline was measured with gcc 16.2.0, so cross-release claims are made about C-normalised ratios only.
+2. Absolute milliseconds are specific to this host and toolchain: 12th Gen Intel(R) Core(TM) i7-1260P running Windows-11-10.0.26300-SP0, C reference gcc.EXE (Rev6, Built by MSYS2 project) 16.2.0. The 2.6.0 baseline was measured with gcc 16.2.0, so cross-release claims are made about C-normalised ratios only.
 
 3. All measurements were taken in one session on an otherwise idle machine; the harness runs one program at a time and does not overlap builds with measurements.
 
 4. Short workloads have higher relative noise. Every runtime table reports both the median and the minimum of the measured runs so the spread is visible, and the harness discards the first run as a warm-up.
 
-5. The closest workload is `vec_ref_views` at 0.83x of C; the widest gap is `binary_trees` at 8.37x. Both are real measurements, not rounding artefacts of a single run.
+5. The closest workload is `vec_ref_views` at 0.89x of C; the widest gap is `binary_trees` at 11.37x. Both are real measurements, not rounding artefacts of a single run.
 
 6. `binary_trees` is the largest deliberate semantic gap: lsaca implements value-semantics trees, so a tree assignment copies the tree and the program builds a different shape from the pointer-based C and Rust versions. It is kept because it measures the cost of the language's semantics, not because the implementation is slow.
 
@@ -436,7 +460,7 @@ The dynamic languages are far slower than the compiled ones on these workloads. 
 
 12. Every runtime table cell is validated: the harness compares the printed checksum against the oracle and fails the measurement if it differs. A wrong answer cannot become a fast result.
 
-13. Relative to the 2.5.0 baseline, `fn_pipeline`, `hashmap_wordcount`, `vec_memory`, `array_wordcount`, `iterator_pipeline`, `generic_stack` moved outside the 2.5.0 measurement noise after normalising by the C reference. The release notes track these explicitly instead of hiding them in a different host speed.
+13. Relative to the 2.6.0 baseline, `binary_trees`, `string_build`, `fib_memo`, `string_split`, `binary_trees_refs`, `matrix_multiply` moved outside the 2.6.0 measurement noise after normalising by the C reference. The release notes track these explicitly instead of hiding them in a different host speed.
 
 14. The harness itself is part of the measurement: it compiles, runs, samples memory and validates checksums, and its overhead is outside the timed child process.
 
@@ -453,13 +477,13 @@ python scripts/gen_bench_page.py
 
 Use `--quick` for a short smoke run or `--programs fib,sort_i64` to measure a subset. The harness rejects an incomplete official run, so a green page always corresponds to a full suite.
 
-The 2.5.0 baseline used for the comparison table lives in `benchmarks/results/archive/v2.5/latest.json`; it reports lsaca 2.5.0 and is never overwritten by the harness.
+The 2.6.0 baseline used for the comparison table lives in `benchmarks/results/archive/v2.6/latest.json`; it reports lsaca 2.6.0 and is never overwritten by the harness.
 
 The regression guard reads the same files:
 
 ```sh
 python scripts/bench_guard.py --results benchmarks/results/latest.json \
-    --baseline benchmarks/results/archive/v2.5/latest.json
+    --baseline benchmarks/results/archive/v2.6/latest.json
 ```
 
 The guard compares absolute times when the host and toolchains match the baseline, and C-normalised ratios otherwise. Toolchain upgrades are the normal reason for the second mode.

@@ -542,9 +542,9 @@ The ordinary rules still apply: a type mismatch is `E0308`, use after move is
 `E0382`, destructuring a `Drop` value is `E0509`, and borrowing errors keep
 their usual codes. See [Error codes](31-error-codes.md) for the full index.
 
-## Limits in 2.6.0
+## Limits in 2.7.0
 
-The unsafe layer is intentionally smaller than Rust's. In 2.5.0:
+The unsafe layer is intentionally smaller than Rust's. In 2.7.0:
 
 * there are no function pointers or callbacks, so C APIs that take a callback
   cannot be bound;
@@ -557,9 +557,11 @@ The unsafe layer is intentionally smaller than Rust's. In 2.5.0:
 * there is no inline assembly, no allocator API, and no `Box::into_raw` or
   `Rc` raw interaction;
 * managed types never cross the FFI boundary; references in owned containers
-  (`Vec`, `Box`, arrays, `Option`, `Result`) are allowed since 2.6.0, while
-  `HashMap` elements, closure captures and user-type composition remain
-  unavailable until v2.7;
+  (`Vec`, `Box`, arrays, `Option`, `Result`) are allowed since 2.6.0, and since
+  2.7.0 shared references may also be stored in tuples and user-defined structs
+  and enums, or captured by a closure. `HashMap` elements, `Rc` payloads,
+  mutable-reference elements and mutable-reference closure captures remain
+  rejected with `E0498`;
 * `MaybeUninit` does not track initialization, and reading an uninitialized
   value is outside the contract;
 * `CString::from_raw` accepts only lsaca-allocated pointers, because there is

@@ -358,7 +358,7 @@ Terminal operations consume the iterator and produce a value.
 
 | Operation | Result | Item type | Notes |
 | --- | --- | --- | --- |
-| `collect()` | `Vec<T>` | `T` | The result type must be known: a `let` annotation, a return type, or the turbofish `collect::<Vec<i64>>()`. Otherwise `E0282`. Collecting borrowed items into `Vec<&T>` is deliberately rejected with `E0498`; map them to owned values first. |
+| `collect()` | `Vec<T>` | `T` | The result type must be known: a `let` annotation, a return type, or the turbofish `collect::<Vec<i64>>()`. Otherwise `E0282`. Since 2.7.0 borrowed items can be collected too: `Vec<&T>` is accepted and adopts the iterator's loan. |
 | `fold(init, f)` | `U` | `T` | `f` has type `Fn(U, T) -> U`; `init` fixes `U` and is passed as the first argument of the first call. |
 | `count()` | `usize` | any | Number of remaining items. |
 | `sum()` | `T` | `i32`, `i64`, `usize` or `f64` | Only those item types; anything else is `E0277`. A borrowed iterator has item type `&T`, so use `.map(|value| *value)` or `.into_iter()` before `sum`. An unannotated integer vector has `i32` items. |
@@ -414,14 +414,12 @@ error[E0282]: type annotations needed: .collect() requires a known Vec<T> result
 lsaca: example-14.ls: could not compile example-14.ls due to previous error(s)
 ```
 
-Collecting borrowed items into a `Vec<&T>` is rejected deliberately (`E0498`): a
-collected snapshot of borrowed items would outlive the borrow it points into.
-Reference storage is not the problem (since 2.6.0 a `Vec<&T>` can be built and
-mutated with `push`); `collect` simply refuses to create one. This is a current
-limitation of `collect`, not of the container. Map to owned values (or `clone`
-them) first:
+Since 2.7.0 `collect` also accepts borrowed items. The resulting `Vec<&T>` adopts
+the iterator's loan: moving or dropping the source while the vector is live is
+`E0505`, and the loan ends at the vector's last use. The target type must still
+be known:
 
-```ls,compile-fail
+```ls
 fn main() {
     let values = vec![1i64, 2, 3];
     let refs: Vec<&i64> = values.iter().collect();
@@ -429,15 +427,9 @@ fn main() {
 }
 ```
 
-Error:
+Output:
 ```text
-error[E0498]: cannot collect borrowed values into a Vec; map them to owned values first, for example .map(|value| *value)
-  --> example-15.ls:3:41
-   |
- 3 |     let refs: Vec<&i64> = values.iter().collect();
-   |                                         ^^^^^^^
-
-lsaca: example-15.ls: could not compile example-15.ls due to previous error(s)
+[1, 2, 3]
 ```
 
 `fold` threads an accumulator through the items:
@@ -665,8 +657,8 @@ The 2.4 iterator pipeline is still deliberately small. It has no:
 * `size_hint` or exact-size hints; a collection cannot reserve from an
   iterator;
 * double-ended iteration protocol: `rev` buffers the remaining items instead;
-* `collect` into anything except `Vec<T>`, and no `Vec<&T>` results from
-  `collect` (build one with `push` instead);
+* `collect` into anything except `Vec<T>`; borrowed results such as
+  `Vec<&T>` are accepted since 2.7.0;
 * iteration over arrays by value or by reference (use an index loop and
   `.iter()` is not defined on arrays);
 * `Iterator` implementations for builtin container values themselves: `Vec<T>`
@@ -675,10 +667,11 @@ The 2.4 iterator pipeline is still deliberately small. It has no:
 * `HashSet` iteration beyond `HashSet::from` and `elements()` (which returns
   an owned `Vec<K>`).
 
-## Known limitations in 2.6.0
+## Known limitations in 2.7.0
 
 * `collect` needs a known result type; a bare `collect()` without an
-  annotation or turbofish is `E0282`.
+  annotation or turbofish is `E0282`. A collected `Vec<&T>` keeps its source
+  borrowed until the vector's last use, so the source cannot be moved first.
 * `sum` supports `i32`, `i64`, `usize` and `f64` items; `product`,
   `min` and `max` support `i32`, `i64`, `u32`, `u64`, `isize`, `usize`,
   `f32` and `f64` items. Other item types are `E0277`. Borrowed items must be
@@ -718,8 +711,9 @@ See [Known limitations](limitations.md) for the full list.
   `inspect` and `for_each`.
 * `for` loops consume any concrete `Iterator<T>`; user structs and enums can
   implement the trait.
-* Closures capture by value (see [Closures](14-closures.md)), and iterator
-  values are ordinary values that drop normally.
+* Closures capture by value, including shared references since 2.7.0 (see
+  [Closures](14-closures.md)), and iterator values are ordinary values that drop
+  normally.
 
 ## What next
 

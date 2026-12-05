@@ -1,6 +1,6 @@
 # hash_set: HashSet<T>
 
-**Status in 2.6.0.** Implemented in `stdlib/src/collections.ls`. Version 2.3.0
+**Status in 2.7.0.** Implemented in `stdlib/src/collections.ls`. Version 2.3.0
 added `HashSet::from(Vec<T>)`; version 2.4.0 adds `HashSet::extend(Vec<T>)`.
 Version 2.5.0 renames the set-algebra method `union` to `union_with`, because
 `union` is now a reserved keyword.
@@ -46,7 +46,7 @@ internal slot order.
   already present is ignored, so the insertion order of the set is unchanged.
 * Lengths are `usize` since 2.1.0.
 
-## Limitations in 2.6.0
+## Limitations in 2.7.0
 
 There is no `for` loop over a `HashSet` and no borrowing iterator yet: read the
 values with `elements()` or `to_vec()` (both clone) and iterate the resulting

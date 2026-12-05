@@ -8,6 +8,56 @@ Release dates before 2.3 were not recorded in the repository. This file was
 reconstructed on 2026-11-15 from the release documentation; entries describe
 user-visible behaviour, not the internal refactoring history.
 
+## [2.7.0] - 2026-12-05
+
+Borrowed values compose. A shared reference can now be stored inside the
+language's own aggregates and tuples, collected out of an owned iterator, and
+captured by a closure, and the borrow checker keeps the referent alive in all
+three cases. The release scope was frozen in [ROADMAP.md](ROADMAP.md) and
+designed in
+[RFC 0007](rfcs/0007-references-in-user-storage-and-closures.md).
+
+### Added
+
+- A shared reference `&'a T` may be stored, directly or transitively, in tuples
+  and in user-defined structs, tuple structs and enums, including through the
+  v2.6 containers: `Vec<Row<'a>>`, `struct Table<'a> { rows: Vec<Row<'a>> }`,
+  `Vec<(&'a String, i64)>` and nested combinations are accepted. A user type
+  that declares a rejected position is still rejected at its declaration.
+- Construction and movement of a tuple or user aggregate that stores references
+  adopts its loans; moving or dropping a referent while a live aggregate holds
+  a reference is `E0505`, and the loan ends at the aggregate's last use.
+- `.collect::<Vec<&T>>()` is accepted when the iterator yields those
+  references. The collected vector adopts the iterator's loan, moving the source
+  while the vector is live is `E0505`, and the loan ends at the vector's last
+  use.
+- A closure may capture a value whose type contains only shared references. The
+  closure value owns a loan on every referent, so moving or dropping the
+  referent while the closure is live is `E0505`, and the loan ends at the
+  closure's last use.
+
+### Fixed
+
+- A lifetime used only as a type argument counts as used, so
+  `struct Table<'a> { rows: Vec<Row<'a>> }` no longer reports `E0392`.
+
+### Changed
+
+- `E0498` keeps its number and now narrows to the storage and capture positions
+  that stay unsupported: `HashMap` elements, `Rc` payloads, mutable-reference
+  elements, mutable-reference closure captures and `'static` storage. Its
+  message names the positions that are allowed.
+- The language reference, limitations page, standard-library iterator page and
+  tutorial describe composition, borrowed collect and closure captures, and
+  move the remaining promises to v2.8.
+
+### Not in this release
+
+`HashMap` elements and a borrowed `Entry` (v2.8), references inside `Rc`
+payloads, mutable-reference elements, mutable closure captures, lifetime
+variance, outlives relations, named-lifetime equality, `'static` storage,
+self-referential structures, threads, and `Fn`/`FnMut` closure traits.
+
 ## [2.6.0] - 2026-12-05
 
 References become usable inside the owned containers lsaca already has. A shared

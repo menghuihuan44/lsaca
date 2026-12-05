@@ -492,16 +492,107 @@ Exit criteria (all required):
 - [x] the workspace is 2.6.0, the docs site rebuilds from this tree (deployment
       follows the push) and `v2.6.0` is tagged locally.
 
-### v2.7 - Borrow-model completion (direction)
+### v2.7 - Composition and closures (contract frozen 2026-12-05)
 
-The rest of the reference story: `HashMap` elements and the borrowed `Entry`
-decision from [RFC 0002](rfcs/0002-hashmap-entry.md), references captured by
-closures, mutable-reference elements, references inside `Rc` payloads,
-composition through user-defined reference-carrying types (which also fixes the
-`E0392` false positive on lifetimes used only as type arguments), and the
-lifetime relations deferred since v2.2 - variance, outlives and named-lifetime
-equality. The self-referential ADR's decision is implemented here if it schedules
-pin-like support rather than deferring it to v3.
+Theme: finish the reference story for the language's own aggregates and for
+closures, without a second pointer abstraction or a general lifetime model. A
+stored reference stays a non-owning edge; the borrow checker keeps the referent
+alive. The scope is frozen: anything not listed here is a v2.8 or later item.
+This contract supersedes every earlier "v2.7" promise in the tree; the pages
+that promised `HashMap` elements, `Rc` payloads or lifetime relations in v2.7
+are re-dated to v2.8.
+
+1. **User-aggregate storage.** A shared reference `&'a T` may be stored,
+   directly or transitively, in tuples and in user-defined structs, tuple
+   structs and enums, at any field depth, including through the supported v2.6
+   containers. `Vec<Row<'a>>`, `struct Table<'a> { rows: Vec<Row<'a>> }`,
+   `Vec<(&'a String, i64)>` and nested combinations are accepted. A user type
+   containing a rejected position stays rejected at its declaration, and an
+   aggregate containing such a type is rejected at use. Direct reference fields
+   keep their v2.2 rule (`&'a Row<'a>` is accepted).
+2. **Lifetime accounting.** A lifetime used only as a type argument counts as
+   used, so `struct Table<'a> { rows: Vec<Row<'a>> }` no longer reports
+   `E0392`. Missing direct-field lifetimes stay `E0106`, undeclared lifetimes
+   stay `E0261`, and `'static` storage stays `E0498`. Lifetimes remain
+   erased: no variance, no outlives relations, no named-lifetime equality.
+3. **Loan transfer through composition.** Constructing, moving, pushing or
+   returning a tuple or user aggregate that stores references adopts its loans;
+   moving or dropping a referent while a live aggregate holds a reference is
+   `E0505`; the loan ends at the aggregate's last use. Granularity stays
+   whole-aggregate, like the existing `Vec` rule. Copying a reference out of an
+   aggregate registers a fresh loan.
+4. **Borrowed collect.** `.collect::<Vec<&T>>()` is accepted when the iterator
+   yields those references. The collected vector adopts the iterator's loan;
+   moving the source while the vector is live is `E0505`, and the loan ends at
+   the vector's last use. Collecting into a vector of owned values is unchanged.
+5. **Closure captures.** A closure may capture a value whose type contains only
+   shared references; the closure value owns a loan on every referent, so moving
+   or dropping the referent while the closure is live is `E0505` and the loan
+   ends at the closure's last use. A capture containing a mutable reference stays
+   `E0498` ("mutable references cannot be captured by closures"). Captures remain
+   by value; there are no `Fn` traits or by-reference capture modes.
+6. **ORC and code generation.** References inside user aggregates, tuples and
+   closure environments never retain, release, trace or drop their referent.
+   `Ty::Ref` stays untraceable and `Rc` payloads stay strict, so the cycle
+   collector is unchanged. The emitted C for construction, field access, moves,
+   iteration, `collect` and closure calls must compile warning-free, and FFI
+   behavior is unchanged.
+7. **Diagnostics and truth gates.** No new diagnostic code is introduced;
+   `E0498` keeps its number and narrows to `HashMap` elements, `Rc` payloads,
+   mutable-reference elements, mutable captures, `'static` storage and any
+   other unsupported position. `E0392` stops firing for lifetimes used only as
+   type arguments. `scripts/check_limitations.py` gains acceptance cases for
+   every new position and keeps rejection cases for every excluded one. The
+   language reference (29-lifetimes, limitations, deviations, 16-roadmap,
+   20-hashmap, 32-unsafe-and-ffi), the stdlib iterator page and the tutorial
+   chapters are updated, and every v2.7 promise that moved is re-dated to v2.8.
+8. **Release.** Bump the workspace to 2.7.0, write the CHANGELOG entry, update
+   STATUS rows and targets, rerun the benchmark matrix against the v2.6 archive
+   with at least one new composition/closure workload, republish the docs site
+   and tag `v2.7.0`. The fifth real program requirement was satisfied in v2.6;
+   this release may reuse the existing five and must record that decision.
+
+Not in v2.7: `HashMap` elements and the borrowed `Entry` (v2.8 per
+[RFC 0002](rfcs/0002-hashmap-entry.md)), references inside `Rc` payloads,
+mutable-reference elements (`Vec<&'a mut T>`, `Option<&'a mut T>` fields),
+mutable closure captures, variance, outlives relations, named-lifetime equality,
+`'static` storage, self-referential implementation, threads (v3.0), and
+`Fn`/`FnMut` closure traits.
+
+Definition of done: type checking for every new storage and capture position,
+lowering and codegen where applicable, stable diagnostic codes and messages,
+standard-library documentation, unit and e2e tests with exact output, a STATUS.md
+row and a CHANGELOG entry. The shared exit criteria apply unchanged; the
+limitation truth gate grows with every acceptance and rejection claimed above.
+
+Exit criteria (all required):
+
+- [x] `Vec<Row<'a>>`, `struct Table<'a> { rows: Vec<Row<'a>> }`,
+      `Vec<(&'a String, i64)>` and nested user aggregates are accepted and have
+      runtime tests with exact output;
+- [x] `E0392` no longer fires for a lifetime used only as a type argument; the
+      missing/undeclared/`'static` field diagnostics are unchanged;
+- [x] moving or dropping a referent while a live tuple or user aggregate holds a
+      reference is `E0505`, and the loan ends at the aggregate's last use;
+- [x] `.collect::<Vec<&T>>()` is accepted, moving the source while the collected
+      vector is live is `E0505`, and the loan ends at the vector's last use;
+- [x] a closure capturing a shared reference blocks moving its referent with
+      `E0505` until the closure's last use, while a mutable-reference capture is
+      `E0498`;
+- [x] the excluded positions (`HashMap` elements, `Rc` payloads,
+      mutable-reference elements, mutable captures, `'static` storage) are still
+      rejected with the documented codes and messages, and the error index count
+      is unchanged;
+- [x] the generated C for every new position compiles warning-free, the
+      collector still skips references, and FFI behavior is unchanged;
+- [x] the language reference, limitations page, stdlib iterator page, tutorial,
+      STATUS.md and CHANGELOG.md are updated; docs drift, link, status,
+      limitation, tutorial and error-index gates are green;
+- [x] benchmarks are rerun against the v2.6 archive with the new workload, with
+      no runtime median regression and no cold-compile median regression above
+      20%; the results are archived under `benchmarks/results/archive/v2.7/`;
+- [x] the workspace is 2.7.0, the docs site rebuilds from this tree, and
+      `v2.7.0` is tagged locally.
 
 ### v3.0 - Memory model and concurrency decision (direction)
 
@@ -514,12 +605,12 @@ only release allowed to make breaking changes without a prior deprecation cycle.
 
 ### Performance budget
 
-The official 2.5.0 results are published in
+The official 2.7.0 results are published in
 [docs/language/21-benchmarks.md](docs/language/21-benchmarks.md) and frozen in
-[benchmarks/results/archive/v2.5/](benchmarks/results/archive/v2.5/): 22 executed
-workloads, 14 within 1.4x of C, 16 within 1.5x and 12 within 1.15x, a median of
-1.14x, typical cold single-file builds of 0.83-2.76 s (median 1.06 s) and cached
-rebuilds of 140-233 ms on the reference machine. The comparison with the 2.3.0
+[benchmarks/results/archive/v2.7/](benchmarks/results/archive/v2.7/): 25 executed
+workloads, 18 within 1.4x of C, 20 within 1.5x and 10 within 1.15x, a median of
+1.23x, typical cold single-file builds of 0.89-2.90 s (median 1.17 s) and cached
+rebuilds of 169-241 ms on the reference machine. The comparison with the 2.6.0
 baseline is made on C-normalised ratios and cross-checked with a same-host A/B
 run, because host state alone moves individual ratios by tens of percent. Every
 release:

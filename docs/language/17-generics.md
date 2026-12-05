@@ -206,9 +206,12 @@ counted as type arguments for inference. An `impl` block repeats them:
 `impl<'a> View<'a> { … }`.
 
 Lifetime parameters are required by reference fields and by fields whose type is
-a supported reference-storing container such as `Vec<&'a T>` or
-`Option<&'a T>`, and every stored reference must name a declared parameter; an unused lifetime parameter is `E0392`, and a
-field with an elided reference lifetime is `E0106`. A struct type path may omit
+a supported reference-storing container or user type such as `Vec<&'a T>`,
+`Option<&'a T>` or `Row<'a>`, and every stored reference must name a declared
+parameter; a
+lifetime used only as a type argument of a user type (`struct Table<'a> { row:
+Row<'a> }`) counts as used since 2.7.0, while an unused lifetime parameter is
+`E0392`, and a field with an elided reference lifetime is `E0106`. A struct type path may omit
 the lifetime argument, as in `fn first(view: View) -> i64`; the omitted
 lifetime is inferred from the argument. See [Lifetimes](29-lifetimes.md) and
 [Reference fields and lifetime parameters](10-structs-enums-and-impl.md#reference-fields-and-lifetime-parameters).

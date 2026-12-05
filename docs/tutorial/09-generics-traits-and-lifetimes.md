@@ -354,17 +354,23 @@ lsaca: example-07.ls: could not compile example-07.ls due to previous error(s)
 ```
 
 The note gives the shape of the fix. An undeclared lifetime (`E0261`) and an
-unused lifetime parameter (`E0392`) are separate errors. A `'static` reference
-field is rejected with `E0498`, because storing a static borrow in a struct is
-not supported yet; an explicit `'static` in a function signature is fine.
+unused lifetime parameter (`E0392`) are separate errors. A lifetime parameter
+used only as a type argument counts as used, so `struct Table<'a> { row:
+Row<'a> }` is accepted; `E0392` means the parameter never appears at all. A
+`'static` reference field is rejected with `E0498`, because storing a static
+borrow in a struct is not supported in 2.7.0; an explicit `'static` in a
+function signature is fine.
 
-## References in containers
+## References in containers and aggregates
 
 Since 2.6.0 a shared reference may be stored in an owned container: `Vec<T>`,
 `Box<T>`, a fixed-size array `[T; N]`, `Option<T>` and `Result<T, E>`, nested
 in any combination, as a struct or enum field, a local, a parameter or a return
-value. The reference must still name a declared lifetime, and a `'static`
-reference field is rejected with `E0498`. This example prints `hi`:
+value. Since 2.7.0 tuples and user-defined structs, tuple structs and enums can
+hold them too, transitively through those containers — a `Vec<Row<'a>>` or a
+`Vec<(&'a String, i64)>` — and a closure may capture a value containing only
+shared references. The reference must still name a declared lifetime, and a
+`'static` reference field is rejected with `E0498`. This example prints `hi`:
 
 ```ls
 struct Holder<'a> {
@@ -384,16 +390,15 @@ Output:
 hi
 ```
 
-`HashMap` elements, `Rc` payloads, tuple payloads, closure captures,
-mutable-reference elements (`Vec<&'a mut T>`) and user-defined types that
-themselves carry references (`Vec<Row<'a>>`; use `Vec<&'a Row<'a>>` instead)
-are still rejected with `E0498`. Collecting references into a `Vec` is
-deliberately rejected as a current limitation.
+`HashMap` elements, `Rc` payloads, mutable-reference elements
+(`Vec<&'a mut T>`) and mutable-reference closure captures are still rejected
+with `E0498`. Collecting references into a `Vec` is accepted since 2.7.0:
+`.iter().collect::<Vec<&T>>()` adopts the iterator's borrow, and the target
+must still be written as a concrete `Vec<T>` type.
 
 The remaining borrow-model work — lifetime variance, outlives relations,
-lifetime equality, generic lifetime bounds, borrowed `HashMap` entries, closure
-captures, `Rc` payloads, mutable-reference elements and user-type composition —
-moves to v2.7. Until then, store owned values (`String`, `Vec<T>`, `Box<T>`),
+lifetime equality, generic lifetime bounds and borrowed `HashMap` entries —
+moves to v2.8. Until then, store owned values (`String`, `Vec<T>`, `Box<T>`),
 store indices or ranges instead of references, or pass a borrowed slice as a
 function argument and borrow only for the call.
 
@@ -409,9 +414,9 @@ the authority on each item:
 * no lifetime bounds or outlives clauses such as `'a: 'b`, no variance, no
   subtyping between lifetime-parameterized types, and no way to require two
   lifetimes to be equal;
-* no references in `HashMap` elements, `Rc` payloads, tuple payloads, closure
-  captures, mutable-reference elements or user-defined types that carry
-  references;
+* no references in `HashMap` elements, `Rc` payloads, mutable-reference
+  elements or mutable-reference closure captures (shared references are
+  accepted in tuples, user-defined types and closure captures since 2.7.0);
 * no user-defined `Copy` or `Clone`, and no derive attributes.
 
 The lifetime checker is conservative and single-pass. It rejects many programs
@@ -433,10 +438,10 @@ reference and keep the borrow short.
 | Associated types, constants, generic methods | Yes | No | **Not implemented yet.** Use a separate trait or a free function. |
 | Supertraits and blanket impls | Yes | No | **Not implemented yet.** Repeat the bounds where needed. |
 | Const generics and default type parameters | Yes | No | **Not implemented yet.** Use a fixed-size type or a runtime length. |
-| Named lifetimes on reference storage | `struct S<'a> { field: &'a T }` | Same, plus shared references in `Vec`, `Box`, arrays, `Option` and `Result` since 2.6.0 | **Same for those containers.** A reference field must name a declared lifetime. |
+| Named lifetimes on reference storage | `struct S<'a> { field: &'a T }` | Same, plus shared references in `Vec`, `Box`, arrays, `Option` and `Result` since 2.6.0, and in tuples and user-defined types since 2.7.0 | **Same for those positions.** A reference field must name a declared lifetime. |
 | Lifetime elision | Full elision rules | One input reference flows to the output | **Different model.** A simplified rule; write the lifetime explicitly when there is more than one input. |
-| Variance, outlives and lifetime equality | Yes | No | **Not implemented yet (v2.7).** The checker stays conservative. |
-| References in containers | `Vec<&T>`, `Option<&T>`, `Box<&T>`, `HashMap` values | Shared references in `Vec`, `Box`, arrays, `Option` and `Result` since 2.6.0 | **Different model.** `HashMap` elements, `Rc` payloads, tuple payloads, mutable-reference elements and user-type composition are rejected. |
+| Variance, outlives and lifetime equality | Yes | No | **Not implemented yet (v2.8).** The checker stays conservative. |
+| References in containers and aggregates | `Vec<&T>`, `Option<&T>`, `Box<&T>`, `HashMap` values | Shared references in `Vec`, `Box`, arrays, `Option` and `Result` since 2.6.0, in tuples and user-defined types since 2.7.0 | **Different model.** `HashMap` elements, `Rc` payloads, mutable-reference elements and mutable-reference closure captures are rejected. |
 | `'static` reference fields | Yes | Rejected with `E0498` | **Not implemented yet.** Use a named lifetime parameter instead. |
 | Trait objects | `dyn Trait` anywhere | Behind `Box`, `Rc`, `&` or `&mut` only | **Different model.** Generic bounds are static dispatch; trait objects are a separate, narrower feature. |
 | Generated code | LLVM with monomorphization | One C function per instantiation | **Tooling.** The generated C is readable and names are mangled with crate and module qualifiers. |
@@ -450,11 +455,12 @@ reference and keep the borrow short.
   foreign and built-in types cannot receive user impls.
 * Write the lifetime explicitly when more than one input reference could
   flow to the output; elision is deliberately simpler than Rust.
-* A shared reference can be stored in `Vec`, `Box`, arrays, `Option` and
-  `Result` since 2.6.0; `HashMap`, `Rc`, tuple payloads, mutable-reference
-  elements and user types that carry references are still rejected. Generic
-  bodies are checked per instantiation, so exercise every instantiation you
-  ship.
+* A shared reference can be stored in `Vec`, `Box`, arrays, `Option`,
+  `Result`, tuples and user-defined types (since 2.6.0 for the containers,
+  2.7.0 for tuples and user types) and captured by a closure; `HashMap`, `Rc`,
+  mutable-reference elements and mutable-reference captures are still rejected.
+  Generic bodies are checked per instantiation, so exercise every instantiation
+  you ship.
 
 ## Summary
 
@@ -470,10 +476,10 @@ reference and keep the borrow short.
   repeats it.
 * Lifetimes are elided in simple signatures and erased before code generation.
 * Shared references in `Vec`, `Box`, arrays, `Option` and `Result` are
-  supported since 2.6.0; variance, outlives and lifetime equality are not
-  implemented yet, and `HashMap` elements, `Rc` payloads, tuple payloads,
-  closures, mutable-reference elements and user-type composition remain
-  rejected.
+  supported since 2.6.0, and in tuples and user-defined types since 2.7.0;
+  variance, outlives and lifetime equality are not implemented yet, and
+  `HashMap` elements, `Rc` payloads, mutable-reference elements and
+  mutable-reference closure captures remain rejected.
 
 ## Exercises
 
@@ -485,7 +491,9 @@ reference and keep the borrow short.
 3. Change `Excerpt` to store an `i64` index instead of a `&str`, and write a
    method that takes the original text as an argument. Which version is easier
    to use across several strings?
-4. Try to put a `&str` in an `Option` field, read the `E0498` diagnostic, then
-   rewrite the field as an owned `String`. Run `lsaca check` after each step.
+4. Try to put a `&str` in a struct field without declaring a lifetime, read the
+   `E0106` diagnostic, then declare `'a` and store `Option<&'a str>`. Rewrite
+   the field as an owned `String` and compare. Run `lsaca check` after each
+   step.
 
 Next: [10. Closures](10-closures.md).

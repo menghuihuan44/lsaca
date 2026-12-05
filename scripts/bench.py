@@ -127,6 +127,16 @@ PROGRAMS = {
         "workload": {"n": 300000, "storage": "Vec<&String> and borrowed fields"},
         "languages": ["lsaca", "c"],
     },
+    "compose_views": {
+        "expected": "checksum=5999995000000,1999999000000,1999999000000,5,0",
+        "description": "build a 2,000,000-element Vec<i64>, view it through Vec<Entry<'a>> "
+                       "with a borrowed field, collect Vec<&i64> from the owned values, "
+                       "call a closure that captures a reference, and sum a Vec<(&i64, i64)>; "
+                       "checksum is the weighted entry sum, the collected sum, the closure "
+                       "total, the tuple total and the first value",
+        "workload": {"n": 2000000, "storage": "Vec<Entry<'a>>, collect, closure capture"},
+        "languages": ["lsaca", "c"],
+    },
     "sort_i64": {
         "expected": "checksum=21749,2147481261,214813518297651",
         "description": "sort 200,000 pseudo-random i64 values with an iterative quicksort "

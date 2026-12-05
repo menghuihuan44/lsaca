@@ -80,7 +80,7 @@ Type checking, inference, generic instantiation, trait matching, and member look
 | `E0283` | The compiler cannot infer the generic arguments of a call and a type annotation is needed. | `crates/lsaca/src/typeck/generics.rs`, `crates/lsaca/src/typeck/exprs/generic_calls.rs` |
 | `E0308` | Mismatched types, including errors in operator and cast operand types, a fixed-size array pattern whose length differs from the array, and a value on `continue`. | `crates/lsaca/src/parser.rs`, `crates/lsaca/src/typeck/check.rs`, `crates/lsaca/src/typeck/exprs/ops.rs`, `crates/lsaca/src/typeck/generics.rs`, `crates/lsaca/src/typeck/patterns.rs` |
 | `E0369` | A binary operator cannot be applied to these operand types, or cannot be used as an assignment operator. | `crates/lsaca/src/typeck/exprs/ops.rs` |
-| `E0392` | A lifetime parameter is declared but never used. | `crates/lsaca/src/typeck/items.rs` |
+| `E0392` | A lifetime parameter is declared but never used. A lifetime used only as a type argument (for example `struct Table<'a> { row: Row<'a> }`, since 2.7.0) counts as used. | `crates/lsaca/src/typeck/items.rs` |
 | `E0403` | A generic parameter name is already used by another generic parameter. | `crates/lsaca/src/typeck/items.rs`, `crates/lsaca/src/typeck/traits.rs` |
 | `E0405` | A trait name cannot be resolved in this scope. | `crates/lsaca/src/typeck/items.rs`, `crates/lsaca/src/typeck/generics.rs`, `crates/lsaca/src/typeck/traits.rs` |
 | `E0407` | A method is not a member of the trait it is implemented for. | `crates/lsaca/src/typeck/traits.rs` |
@@ -105,10 +105,10 @@ Move checking and the borrow checker.
 | Code | Meaning | Raised in |
 | --- | --- | --- |
 | `E0382` | A value is used after it was moved. | `crates/lsaca/src/moveck.rs` |
-| `E0498` | A reference is stored, captured, or given a `'static` lifetime in a position that does not support it, or a mutable reference targets an unsupported type. Shared references are supported in `Vec`, `Box`, `Option`, `Result` and fixed-size arrays, including nesting; `HashMap`, `Rc`, tuples, closures, mutable-reference elements and user types that carry references are rejected. | `crates/lsaca/src/typeck/refs.rs`, `crates/lsaca/src/typeck/items.rs`, `crates/lsaca/src/typeck/check.rs` |
+| `E0498` | A reference is stored, captured, or given a `'static` lifetime in a position that does not support it, or a mutable reference targets an unsupported type. Shared references are supported in `Vec`, `Box`, `Option`, `Result`, fixed-size arrays, tuples and user-defined structs and enums, including nesting, and a closure may capture one (since 2.7.0); `HashMap` elements, `Rc` payloads, mutable-reference elements and closures that capture a mutable reference are rejected. | `crates/lsaca/src/typeck/refs.rs`, `crates/lsaca/src/typeck/items.rs`, `crates/lsaca/src/typeck/check.rs` |
 | `E0499` | A value is borrowed as mutable more than once at a time. | `crates/lsaca/src/borrow.rs` |
 | `E0502` | A value is borrowed as immutable while it is also borrowed as mutable. | `crates/lsaca/src/borrow.rs` |
-| `E0505` | A value is moved while it is borrowed. | `crates/lsaca/src/borrow.rs` |
+| `E0505` | A value is moved while it is borrowed. Since 2.7.0 the live borrow can be a reference stored in a supported container or user aggregate, a collected `Vec<&T>`, or a shared reference captured by a closure. | `crates/lsaca/src/borrow.rs` |
 | `E0506` | A value is assigned while it is borrowed. | `crates/lsaca/src/borrow.rs` |
 | `E0507` | A value is moved out of a place that cannot be moved from, such as a borrowed value, a field of a borrowed value, or a match guard. | `crates/lsaca/src/moveck.rs`, `crates/lsaca/src/typeck/exprs.rs` |
 | `E0509` | A value that implements `Drop` is destructured by value in a pattern. | `crates/lsaca/src/typeck/patterns.rs` |

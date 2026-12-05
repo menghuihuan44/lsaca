@@ -107,37 +107,62 @@ lsaca: example-04.ls: could not compile example-04.ls due to previous error(s)
 Clone before creating the closure when the outer scope still needs the value.
 The same rule applies to a Vec, an Rc handle or a Box.
 
-## No borrow capture
+## Shared borrow capture
 
-Rust closures can borrow their environment. lsaca closures cannot: capture is
-always by value, and a closure that mentions a reference is rejected. This is a
-recorded limitation, not a different spelling of the same rule:
+Rust closures borrow their environment. lsaca closures still capture by value,
+but since 2.7.0 a shared reference — or a value whose type contains only shared
+references — may be captured. The closure owns the loan, so the referent stays
+alive while the closure is live:
 
-```ls,compile-fail
+```ls
 fn main() {
     let text = String::from("hi");
     let view = &text;
     let show = || println!("{}", *view);
     show();
+    show();
+}
+```
+
+Output:
+
+```text
+hi
+hi
+```
+
+The captured `view` is a Copy reference; the closure environment stores the
+two-word view, never the `String`. The borrow checker adopts the loan when the
+closure is created: moving or dropping `text` while `show` is live is `E0505`,
+and the loan ends at the closure's last use.
+
+A mutable reference is still rejected, because the closure environment may not
+hold one:
+
+```ls,compile-fail
+fn main() {
+    let mut text = String::from("hi");
+    let view = &mut text;
+    let show = || view.push_str("!");
+    show();
+    println!("{}", text);
 }
 ```
 
 Error:
 
 ```text
-error[E0498]: references cannot be captured by closures
-  --> example-05.ls:4:35
+error[E0498]: mutable references cannot be captured by closures
+  --> example-06.ls:4:19
    |
- 4 |     let show = || println!("{}", *view);
-   |                                   ^^^^
+ 4 |     let show = || view.push_str("!");
+   |                   ^^^^
 
-lsaca: example-05.ls: could not compile example-05.ls due to previous error(s)
+lsaca: example-06.ls: could not compile example-06.ls due to previous error(s)
 ```
 
-The workaround is to capture an owned value. Clone the String, or capture an Rc
-handle that the outer scope keeps a copy of. The reason is visible in the
-closure's representation: a captured environment is stored inline and must be
-owned, and references cannot yet be stored in that environment.
+The alternative for a mutable capture is to capture an owned value: clone the
+String, or capture an Rc handle that the outer scope keeps a copy of.
 
 ## The move keyword
 
@@ -293,9 +318,9 @@ or trait objects to be stored, and their types mention borrows and lifetimes.
 
 lsaca gives every closure the ordinary fn(Args) -> Ret type. Capture is by
 value, so the closure owns its environment, the type stays simple, and a closure
-can be returned or stored without impl Fn or Box<dyn Fn>. The price is that
-closures cannot borrow, which is the limitation above; closure capture of a
-reference remains planned for v2.7.
+can be returned or stored without impl Fn or Box<dyn Fn>. A shared reference can
+be captured since 2.7.0, and the closure then owns that loan; a mutable
+reference still cannot be captured.
 
 ## lsaca and Rust
 
@@ -303,8 +328,8 @@ reference remains planned for v2.7.
 | --- | --- | --- | --- |
 | Closure syntax | \|x\| x + 1 | \|x\| x + 1 | **Same.** |
 | Closure type | Unique anonymous type | Ordinary fn(Args) -> Ret | **Different model.** One function-value type keeps storage and returns simple; no impl Fn or Box<dyn Fn>. |
-| Capture | By reference by default; move to force ownership | By value always, at creation time | **Different model.** The closure owns its environment, so it cannot dangle; there is no borrow capture. |
-| Capture of a reference | Allowed | error[E0498]: references cannot be captured by closures | **Not implemented yet (v2.7).** Recorded in the limitations and planned with the rest of the borrow model. |
+| Capture | By reference by default; move to force ownership | By value always, at creation time | **Different model.** The closure owns its environment, so it cannot dangle; shared references may be captured since 2.7.0, but there is no general by-reference capture. |
+| Capture of a reference | Allowed | Shared references and values containing only shared references: allowed since 2.7.0; mutable references: error[E0498]: mutable references cannot be captured by closures | **Partially implemented.** A shared-reference capture is checked like any other stored loan; mutable capture is deferred. |
 | move keyword | Forces capture by value | Accepted, but capture is already by value, so it changes nothing | **Design tradeoff.** Accepting it lets Rust code compile unchanged. |
 | Fn, FnMut, FnOnce | Three capture traits | No distinction; a closure is just fn(...) | **Design tradeoff.** The by-value rule removes the need for the three traits. |
 | Returning a capturing closure | Needs impl Fn(..) or Box<dyn Fn(..)> | Returns fn(i64) -> i64 directly | **Different model.** The environment is owned by the closure value, not borrowed from the stack. |
@@ -316,8 +341,9 @@ reference remains planned for v2.7.
 
 * Expect a closure to be an ordinary `fn(...) -> ...` value that owns its
   captured environment; `move` is accepted but changes nothing.
-* Clone or share an `Rc<T>` instead of capturing a reference; capturing
-  `&T` is rejected with `E0498`.
+* Capturing `&T` (or a value containing only shared references) is accepted
+  since 2.7.0; share an `Rc<T>` instead of capturing a `&mut T`, which is
+  rejected with `E0498`.
 * There are no `Fn`, `FnMut` or `FnOnce` bounds and no `impl Fn`:
   store and return `fn(..)` values directly.
 * An aggregate that holds a closure is move-only; use `Rc<T>` for shared
@@ -328,7 +354,9 @@ reference remains planned for v2.7.
 * A closure has type fn(Args) -> Ret; annotation is optional.
 * Captured variables are captured by value at creation; Copy values are
   snapshotted, move-only values are moved.
-* Capture of a reference is rejected with E0498; clone or share an Rc instead.
+* Capture of a shared reference is accepted since 2.7.0 and the closure owns the
+  loan; capture of a mutable reference is rejected with E0498; clone or share an
+  Rc instead.
 * move is accepted and is a no-op.
 * Captured state can be mutated inside the closure; use Rc to share it.
 * Closures can be passed, returned and stored; an aggregate holding one is
@@ -342,7 +370,7 @@ reference remains planned for v2.7.
    type do you need?
 3. Write a function that returns a closure adding a fixed offset, then store
    three such closures in a Vec and call each one.
-4. Try to capture &name in a closure. Read the diagnostic and explain which
-   representation cannot yet hold a reference.
+4. Try to capture `&mut name` in a closure. Read the diagnostic and explain why
+   the closure environment rejects a mutable reference.
 
 Next: [11. Smart pointers and shared state](11-smart-pointers-and-shared-state.md).
