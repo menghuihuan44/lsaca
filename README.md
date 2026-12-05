@@ -1202,7 +1202,7 @@ check and tees its output to `target/check-status.log`; the
 
 `scripts/bench_guard.py` compares a result file produced by `scripts/bench.py`
 with the most recently released baseline,
-`benchmarks/results/archive/v2.5/latest.json` (2.5.0). The limits are a runtime
+`benchmarks/results/archive/v2.6/latest.json` (2.6.0). The limits are a runtime
 median regression of at most 10% and a cold compile median regression of at
 most 20% against the previous release in each case. The guard is a hard check
 when the measurement host matches the baseline; on the shared CI runners it
