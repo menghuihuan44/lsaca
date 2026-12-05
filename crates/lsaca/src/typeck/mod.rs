@@ -3189,6 +3189,29 @@ fn main() {
     }
 
     #[test]
+    fn allows_a_lifetime_used_only_as_a_type_argument() {
+        // v2.7: a lifetime that appears only as a type argument still counts
+        // as used, so Table<'a> with a Vec<Row<'a>> field no longer reports
+        // E0392 ("lifetime parameter is never used").
+        expect_ok(
+            r#"struct Row<'a> {
+    value: &'a i64,
+}
+
+struct Table<'a> {
+    rows: Vec<Row<'a>>,
+}
+
+fn main() {
+    let number = 1;
+    let row = Row { value: &number };
+    let table = Table { rows: vec![row] };
+    println!("{}", table.rows.len());
+}"#,
+        );
+    }
+
+    #[test]
     fn allows_references_stored_in_vector_elements() {
         // v2.6: shared references may be stored in Vec elements. The borrow
         // checker keeps the referent alive for as long as the vector is used.
@@ -3228,11 +3251,27 @@ fn main() {
     }
 
     #[test]
-    fn rejects_references_captured_by_closures() {
-        let diagnostics = analyze(
+    fn allows_shared_references_captured_by_closures() {
+        // v2.7: a closure may capture a shared reference; the borrow checker
+        // keeps the referent alive for as long as the closure owns the loan.
+        expect_ok(
             r#"fn main() {
     let value = 1;
     let reference = &value;
+    let read = || *reference;
+    println!("{}", read());
+}"#,
+        );
+    }
+
+    #[test]
+    fn rejects_mutable_references_captured_by_closures() {
+        // Mutable captures stay out of the v2.7 grammar: a closure value can be
+        // copied into several places, which would alias a mutable borrow.
+        let diagnostics = expect_errors(
+            r#"fn main() {
+    let mut value = 1;
+    let reference = &mut value;
     let read = || *reference;
     println!("{}", read());
 }"#,
@@ -3244,7 +3283,7 @@ fn main() {
         );
         assert!(has_message(
             &diagnostics,
-            "references cannot be captured by closures"
+            "mutable references cannot be captured by closures"
         ));
     }
 

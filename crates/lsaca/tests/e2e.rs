@@ -1485,6 +1485,14 @@ fn cases() -> Vec<Case> {
             exit: 0,
             stderr_contains: &[],
         },
+        Case {
+            name: "compose_references",
+            source: include_str!("programs/compose_references.ls"),
+            args: &[],
+            stdout: "2 5 4\n5 2\n5\n2 5 2\n5\n2 3 5\n5\n",
+            exit: 0,
+            stderr_contains: &[],
+        },
     ]
 }
 

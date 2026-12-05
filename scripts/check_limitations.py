@@ -95,16 +95,18 @@ fn main() {
     ),
     Case(
         area="Reference storage",
-        name="user_type_composition_rejected",
+        name="user_type_composition",
         source="""\
 struct Row<'a> { value: &'a i64 }
 
-struct Table<'a> { rows: Vec<Row<'a>> }
+struct Table<'a> { rows: Vec<Row<'a>>, pair: (&'a i64, i64) }
 
-fn main() {}
+fn main() {
+    let x = 1i64;
+    let table = Table { rows: vec![Row { value: &x }], pair: (&x, 2i64) };
+    println!("{} {} {}", table.rows.len(), table.rows[0].value, table.pair.0);
+}
 """,
-        code="E0498",
-        contains=("references cannot be stored in this type", "Row"),
     ),
     Case(
         area="Reference storage",
@@ -147,16 +149,14 @@ fn main() {
     ),
     Case(
         area="Reference storage",
-        name="tuple_reference_element_rejected",
+        name="tuple_reference_elements",
         source="""\
 fn main() {
     let text = String::from("x");
     let values: Vec<(&String, i64)> = vec![(&text, 1i64)];
-    println!("{}", values.len());
+    println!("{} {}", values.len(), values[0].0.len());
 }
 """,
-        code="E0498",
-        contains=("references cannot be stored in this type", "(&String, i64)"),
     ),
     Case(
         area="Reference storage",
@@ -169,8 +169,17 @@ fn main() {
     println!("{}", f());
 }
 """,
-        code="E0498",
-        contains=("references cannot be captured by closures",),
+    ),
+    Case(
+        area="Reference storage",
+        name="collect_reference_views",
+        source="""\
+fn main() {
+    let owned = vec![String::from("one"), String::from("three")];
+    let views: Vec<&String> = owned.iter().collect();
+    println!("{} {}", views.len(), views[1].len());
+}
+""",
     ),
     # Mutable references: a struct with a heap field and a struct with a
     # reference field are both mutable-borrow targets.
@@ -611,6 +620,95 @@ fn main() {
         code="E0505",
         contains=("cannot move out of s because it is borrowed",),
     ),
+    Case(
+        area="Move checking",
+        name="user_type_field_blocks_move",
+        source="""\
+struct Row<'a> { value: &'a String }
+
+fn consume(s: String) {
+    println!("{}", s);
+}
+
+fn main() {
+    let s = String::from("x");
+    let row = Row { value: &s };
+    consume(s);
+    println!("{}", row.value.len());
+}
+""",
+        code="E0505",
+        contains=("cannot move out of s because it is borrowed",),
+    ),
+    Case(
+        area="Move checking",
+        name="tuple_reference_blocks_move",
+        source="""\
+fn consume(s: String) {
+    println!("{}", s);
+}
+
+fn main() {
+    let s = String::from("x");
+    let pair = (&s, 1i64);
+    consume(s);
+    println!("{}", pair.0.len());
+}
+""",
+        code="E0505",
+        contains=("cannot move out of s because it is borrowed",),
+    ),
+    Case(
+        area="Move checking",
+        name="closure_capture_blocks_move",
+        source="""\
+fn consume(s: String) {
+    println!("{}", s);
+}
+
+fn main() {
+    let s = String::from("x");
+    let view = &s;
+    let measure = || view.len();
+    consume(s);
+    println!("{}", measure());
+}
+""",
+        code="E0505",
+        contains=("cannot move out of s because it is borrowed",),
+    ),
+    Case(
+        area="Move checking",
+        name="collect_reference_blocks_move",
+        source="""\
+fn consume(values: Vec<String>) {
+    println!("{}", values.len());
+}
+
+fn main() {
+    let owned = vec![String::from("one")];
+    let views: Vec<&String> = owned.iter().collect();
+    consume(owned);
+    println!("{}", views[0].len());
+}
+""",
+        code="E0505",
+        contains=("cannot move out of owned because it is borrowed",),
+    ),
+    Case(
+        area="Move checking",
+        name="closure_capture_loan_ends_at_last_use",
+        source="""\
+fn main() {
+    let s = String::from("x");
+    let view = &s;
+    let measure = || view.len();
+    println!("{}", measure());
+    let gone = s;
+    println!("{}", gone);
+}
+""",
+    ),
     # Lifetimes: container fields follow the same lifetime rules as direct
     # reference fields.
     Case(
@@ -635,11 +733,11 @@ fn main() {}
         code="E0261",
         contains=("use of undeclared lifetime name 'b'",),
     ),
-    # Lifetimes: a lifetime used only as a type argument of a user type is
-    # reported unused (E0392), although it is used by Row<'a>.
+    # Lifetimes: a lifetime used as a type argument of a user type counts as
+    # used, so Table<'a> no longer reports the v2.2 E0392 false positive.
     Case(
         area="Lifetimes",
-        name="lifetime_type_argument_reported_unused",
+        name="lifetime_type_argument_counts_as_used",
         source="""\
 struct Row<'a> { name: &'a String }
 
@@ -647,8 +745,6 @@ struct Table<'a> { row: Row<'a>, mark: i64 }
 
 fn main() {}
 """,
-        code="E0392",
-        contains=("lifetime parameter 'a' is never used",),
     ),
 )
 

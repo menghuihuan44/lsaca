@@ -2598,12 +2598,11 @@ fn accepts_reference_stored_in_vector() {
 }
 
 #[test]
-fn rejects_reference_inside_a_tuple_stored_in_vector() {
-    expect_v22_rejected(
+fn accepts_reference_inside_a_tuple_stored_in_vector() {
+    // v2.7 allows shared references inside tuple payloads and user aggregates.
+    expect_v22_accepted(
         "v22-vector-of-reference-tuples",
         "fn main() {\n    let value: i64 = 1;\n    let references: Vec<(&i64, i64)> = Vec::new();\n    println!(\"{} {}\", value, references.len());\n}\n",
-        "E0498",
-        Some("references cannot be stored in this type"),
     );
 }
 

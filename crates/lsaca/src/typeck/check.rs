@@ -789,9 +789,9 @@ impl<'a> Checker<'a> {
                 span,
             );
         }
-        if self.type_contains_ref(ty) {
+        if self.type_contains_mut_ref(ty) {
             self.error_code(
-                "references cannot be captured by closures".to_string(),
+                "mutable references cannot be captured by closures".to_string(),
                 span,
                 "E0498",
             );

@@ -977,9 +977,34 @@ impl<'a> Checker<'a> {
                 self.check_field_lifetime_ty(inner, declared, used);
             }
             TypeExpr::Lifetime(lifetime) => {
-                // A lifetime in field position is only valid as a generic
-                // argument; resolve_ty reports a misplaced one elsewhere.
-                let _ = lifetime;
+                // A lifetime used only as a type argument (Row<'a>) still
+                // counts as a use of the parameter. The same rules that apply
+                // to a direct reference field apply here: 'static storage is
+                // not supported, '_ is missing, and an undeclared name is
+                // E0261. resolve_ty reports a lifetime in a non-argument
+                // position separately.
+                if lifetime.name == "static" {
+                    self.error_code_note(
+                        "the 'static lifetime is not supported yet".to_string(),
+                        lifetime.span,
+                        "E0498",
+                        "use a named lifetime parameter declared by the type".to_string(),
+                    );
+                } else if lifetime.name == "_" {
+                    self.error_code(
+                        "missing lifetime specifier: write a named lifetime parameter".to_string(),
+                        lifetime.span,
+                        "E0106",
+                    );
+                } else if !declared.contains(&lifetime.name) {
+                    self.error_code(
+                        format!("use of undeclared lifetime name '{}'", lifetime.name),
+                        lifetime.span,
+                        "E0261",
+                    );
+                } else if !used.contains(&lifetime.name) {
+                    used.push(lifetime.name.clone());
+                }
             }
         }
     }

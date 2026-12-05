@@ -609,15 +609,6 @@ impl<'a> Checker<'a> {
                         return Some(self.never_expr(span));
                     }
                 };
-                if self.type_contains_ref(&elem) {
-                    self.error_code(
-                        "cannot collect borrowed values into a Vec; map them to owned values first, for example .map(|value| *value)"
-                            .to_string(),
-                        method_span,
-                        "E0498",
-                    );
-                    return Some(self.never_expr(span));
-                }
                 if self.infer.unify(&elem, &item).is_err() {
                     self.report_mismatch(&elem, &item, method_span);
                 }

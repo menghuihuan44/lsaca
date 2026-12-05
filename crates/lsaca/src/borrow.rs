@@ -1472,7 +1472,11 @@ impl<'a> FnChecker<'a> {
                 self.bind_ref_local(id, &pat.ty, init, span);
                 return;
             }
-            if self.ty_contains_refs(&pat.ty)
+            // A closure's function type does not mention its capture types, so
+            // check the initializer as well as the binding type.
+            let closure_init =
+                init.is_some_and(|init| matches!(&init.kind, HExprKind::Closure { .. }));
+            if (self.ty_contains_refs(&pat.ty) || closure_init)
                 && let Some(init) = init
             {
                 let carried = self.carried_loans(init);
@@ -2097,6 +2101,15 @@ impl<'a> FnChecker<'a> {
                     path: Vec::new(),
                     loan,
                 });
+            }
+            return loans;
+        }
+        // A closure's function type does not mention its capture types, so the
+        // captures are inspected directly instead of relying on the type walk.
+        if let HExprKind::Closure { captures, .. } = &expr.kind {
+            for capture in captures {
+                let child = self.carried_loans(capture);
+                loans.extend(Self::flatten_loans(child));
             }
             return loans;
         }
@@ -6253,6 +6266,73 @@ mod tests {
             fn main() {
                 let mut text = String::new();
                 text.push_str(&format!("value {}", 1));
+            }
+            "#,
+        );
+    }
+
+    #[test]
+    fn user_struct_field_reference_blocks_move_of_referent() {
+        expect_rejected_with_stdlib(
+            r#"
+            struct Row<'a> { value: &'a String }
+
+            fn main() {
+                let text = String::from("abc");
+                let row = Row { value: &text };
+                let moved = text;
+                println!("{}", row.value.len());
+                println!("{}", moved.len());
+            }
+            "#,
+            "E0505",
+        );
+    }
+
+    #[test]
+    fn tuple_reference_blocks_move_of_referent() {
+        expect_rejected_with_stdlib(
+            r#"
+            fn main() {
+                let text = String::from("abc");
+                let pair = (&text, 2);
+                let moved = text;
+                println!("{}", pair.0.len());
+                println!("{}", moved.len());
+            }
+            "#,
+            "E0505",
+        );
+    }
+
+    #[test]
+    fn closure_capture_reference_blocks_move_of_referent() {
+        expect_rejected_with_stdlib(
+            r#"
+            fn main() {
+                let text = String::from("abc");
+                let view = &text;
+                let measure = || view.len();
+                let moved = text;
+                println!("{}", measure());
+                println!("{}", moved.len());
+            }
+            "#,
+            "E0505",
+        );
+    }
+
+    #[test]
+    fn closure_capture_reference_loan_ends_at_last_use() {
+        expect_accepted_with_stdlib(
+            r#"
+            fn main() {
+                let text = String::from("abc");
+                let view = &text;
+                let measure = || view.len();
+                println!("{}", measure());
+                let moved = text;
+                println!("{}", moved.len());
             }
             "#,
         );

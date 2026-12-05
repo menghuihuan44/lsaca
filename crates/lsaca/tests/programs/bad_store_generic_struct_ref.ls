@@ -1,14 +1,12 @@
-// A user type that carries references is not a storage payload (E0498).
+// A generic user type instantiated with an unsupported payload stays E0498.
 struct Holder<T> {
     value: T,
 }
 
-struct Row<'a> {
-    value: &'a i64,
-}
-
 fn main() {
-    let number = 1;
-    let holder: Holder<Row> = Holder { value: Row { value: &number } };
-    println!("{}", *holder.value.value);
+    let text = String::from("name");
+    let mut map: HashMap<String, &String> = HashMap::new();
+    map.insert(String::from("k"), &text);
+    let holder: Holder<HashMap<String, &String>> = Holder { value: map };
+    println!("{}", holder.value.len());
 }
