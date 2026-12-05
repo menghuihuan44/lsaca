@@ -1477,6 +1477,14 @@ fn cases() -> Vec<Case> {
             exit: 0,
             stderr_contains: &[],
         },
+        Case {
+            name: "store_references",
+            source: include_str!("programs/store_references.ls"),
+            args: &[],
+            stdout: "2 2\n5\n5\n4\n5\n5\n5\n5\n5\n1 4 5\n5\n9\n2 3\n0\n",
+            exit: 0,
+            stderr_contains: &[],
+        },
     ]
 }
 
@@ -1567,6 +1575,16 @@ fn real_programs_match_expected_output() {
             "wordstats",
             &["data/sample.txt"] as &[&str],
             include_str!("real_programs/expected/wordstats_file.out"),
+        ),
+        (
+            "lineindex",
+            &[] as &[&str],
+            include_str!("real_programs/expected/lineindex.out"),
+        ),
+        (
+            "lineindex",
+            &["data/sample_lines.txt"] as &[&str],
+            include_str!("real_programs/expected/lineindex_file.out"),
         ),
     ];
     let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/programs");
@@ -2492,7 +2510,7 @@ fn v15_feature_errors_are_reported() {
         (
             "bad_store_option_ref_field",
             include_str!("programs/bad_store_option_ref_field.ls"),
-            &["error[E0498]", "references cannot be stored"],
+            &["error[E0106]", "missing lifetime specifier"],
         ),
         (
             "bad_store_tuple_ref_map_value",

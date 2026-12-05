@@ -243,6 +243,11 @@ struct FnChecker<'a> {
     loan_extra_owners: HashMap<LoanId, Vec<NameId>>,
     /// Loan created by every borrow expression, keyed by its HIR address.
     ptr_loan: HashMap<usize, LoanId>,
+    /// Extra loans a reference-valued expression hands out (a container
+    /// element may carry several referents at whole-container granularity).
+    ptr_extra_loans: HashMap<usize, Vec<LoanId>>,
+    /// Extra loans owned by a reference-typed local besides its principal loan.
+    ref_extra_loans: HashMap<NameId, Vec<LoanId>>,
     /// Scope end event and declaration span of every local.
     scope_end: HashMap<NameId, (usize, Span)>,
     decl_span: HashMap<NameId, Span>,
@@ -298,6 +303,8 @@ impl<'a> FnChecker<'a> {
             aggregate_loans: HashMap::new(),
             loan_extra_owners: HashMap::new(),
             ptr_loan: HashMap::new(),
+            ptr_extra_loans: HashMap::new(),
+            ref_extra_loans: HashMap::new(),
             scope_end: HashMap::new(),
             decl_span: HashMap::new(),
             loop_ranges: Vec::new(),
@@ -1619,6 +1626,40 @@ impl<'a> FnChecker<'a> {
         }
     }
 
+    /// Keep every non-principal loan a reference value carries alive until the
+    /// binding's last use. A view into a container may reach any of the
+    /// container's elements, so the whole set travels with the view.
+    fn adopt_reference_extras(&mut self, id: NameId, init: Option<&HExpr>) {
+        let mut extra = Vec::new();
+        if let Some(init) = init {
+            if let Some(list) = self.ptr_extra_loans.get(&expr_address(init)) {
+                extra.extend(list.iter().copied());
+            }
+            if let HExprKind::Local { c_name, .. } = &init.kind
+                && let Some(source) = self.lookup(c_name)
+                && let Some(list) = self.ref_extra_loans.get(&source)
+            {
+                extra.extend(list.iter().copied());
+            }
+        }
+        extra.sort_unstable();
+        extra.dedup();
+        let principal = self.loan_of(id);
+        extra.retain(|loan| Some(*loan) != principal);
+        for loan in &extra {
+            if let Some(item) = self.loans.get_mut(*loan) {
+                match item.owner {
+                    None => item.owner = Some(id),
+                    Some(owner) if owner != id => {
+                        self.loan_extra_owners.entry(*loan).or_default().push(id);
+                    }
+                    Some(_) => {}
+                }
+            }
+        }
+        self.ref_extra_loans.insert(id, extra);
+    }
+
     fn bind_ref_local(&mut self, id: NameId, ty: &Ty, init: Option<&HExpr>, span: Span) {
         let provenance = match init {
             Some(init) => self.provenance_value(init),
@@ -1658,6 +1699,7 @@ impl<'a> FnChecker<'a> {
             },
         );
         self.ref_loan.insert(id, loan);
+        self.adopt_reference_extras(id, init);
     }
 
     /// Rebind an existing reference-typed local on assignment.
@@ -1689,6 +1731,7 @@ impl<'a> FnChecker<'a> {
             },
         );
         self.ref_loan.insert(id, loan);
+        self.adopt_reference_extras(id, Some(value));
     }
 
     /// Walk a consuming context: a single binding, an argument, a payload, a
@@ -1803,31 +1846,69 @@ impl<'a> FnChecker<'a> {
         }
     }
 
-    /// Whether a v2.2 type owns the loans of the reference fields it stores.
+    /// Whether a type owns the loans of the reference fields it stores.
     ///
-    /// References may be stored in user structs/enums, tuples, arrays and
-    /// `Option`; `Vec`, `Result`, `HashMap`, `Rc`, `Box`, slices and closures
-    /// still reject them, so they are not searched.
+    /// References may be stored in user structs/enums, tuples, arrays,
+    /// `Option`, `Vec`, `Result` and `Box`; `HashMap`, `Rc`, slices and
+    /// closures still reject them, so they are not searched. Recursive types
+    /// are cut off at a fixed depth, like the type checker's own walker.
     fn ty_contains_refs(&self, ty: &Ty) -> bool {
+        let mut path = Vec::new();
+        self.ty_contains_refs_at(ty, 0, &mut path)
+    }
+
+    fn ty_contains_refs_at(&self, ty: &Ty, depth: usize, path: &mut Vec<(u8, usize)>) -> bool {
+        if depth > 64 {
+            return false;
+        }
         match ty {
             Ty::Ref { .. } => true,
             Ty::Tuple(elements) => elements
                 .iter()
-                .any(|element| self.ty_contains_refs(element)),
-            Ty::Option(inner) | Ty::Array(inner, _) => self.ty_contains_refs(inner),
-            Ty::Struct(id) => self.program.structs.get(*id).is_some_and(|item| {
-                item.fields
-                    .iter()
-                    .any(|field| self.ty_contains_refs(&field.ty))
-            }),
-            Ty::Enum(id) => self.program.enums.get(*id).is_some_and(|item| {
-                item.variants.iter().any(|variant| {
-                    variant
-                        .fields
+                .any(|element| self.ty_contains_refs_at(element, depth + 1, path)),
+            Ty::Option(inner) | Ty::Array(inner, _) | Ty::Vec(inner) | Ty::Box(inner) => {
+                self.ty_contains_refs_at(inner, depth + 1, path)
+            }
+            Ty::Result(ok, err) => {
+                self.ty_contains_refs_at(ok, depth + 1, path)
+                    || self.ty_contains_refs_at(err, depth + 1, path)
+            }
+            Ty::Struct(id) => {
+                // Recursive types are ordinary, so keep the nominal types on
+                // the current path: revisiting one cannot discover a reference
+                // the first visit did not already see. Without this guard the
+                // walk is exponential in the depth limit for recursive
+                // containers.
+                let key = (0u8, *id);
+                if path.contains(&key) {
+                    return false;
+                }
+                path.push(key);
+                let found = self.program.structs.get(*id).is_some_and(|item| {
+                    item.fields
                         .iter()
-                        .any(|field| self.ty_contains_refs(field))
-                })
-            }),
+                        .any(|field| self.ty_contains_refs_at(&field.ty, depth + 1, path))
+                });
+                path.pop();
+                found
+            }
+            Ty::Enum(id) => {
+                let key = (1u8, *id);
+                if path.contains(&key) {
+                    return false;
+                }
+                path.push(key);
+                let found = self.program.enums.get(*id).is_some_and(|item| {
+                    item.variants.iter().any(|variant| {
+                        variant
+                            .fields
+                            .iter()
+                            .any(|field| self.ty_contains_refs_at(field, depth + 1, path))
+                    })
+                });
+                path.pop();
+                found
+            }
             _ => false,
         }
     }
@@ -1855,6 +1936,36 @@ impl<'a> FnChecker<'a> {
             }
         }
         projected
+    }
+
+    /// Rebase container element loans on the container itself. Elements are
+    /// tracked at whole-container granularity, so the element path is dropped.
+    fn flatten_loans(entries: Vec<AggregateLoan>) -> Vec<AggregateLoan> {
+        entries
+            .into_iter()
+            .map(|entry| AggregateLoan {
+                path: Vec::new(),
+                loan: entry.loan,
+            })
+            .collect()
+    }
+
+    /// Loans owned by the place a reference points at. A function returning an
+    /// aggregate built from a reference to a container hands out references
+    /// into the container's elements, so the caller must also keep those
+    /// referents alive.
+    fn referent_loans(&self, source: &HExpr) -> Vec<AggregateLoan> {
+        if !source.ty.is_ref() {
+            return Vec::new();
+        }
+        let provenance = self.provenance_value(source);
+        let Target::Local(id, path) = provenance.target else {
+            return Vec::new();
+        };
+        let Some(entries) = self.aggregate_loans.get(&id) else {
+            return Vec::new();
+        };
+        Self::flatten_loans(Self::carried_projection(entries, &path))
     }
 
     fn prefix_loans(prefix: &[u32], entries: Vec<AggregateLoan>) -> Vec<AggregateLoan> {
@@ -1938,6 +2049,48 @@ impl<'a> FnChecker<'a> {
     /// are relative to the value.
     fn carried_loans(&mut self, expr: &HExpr) -> Vec<AggregateLoan> {
         let mut loans = Vec::new();
+        // A container owns its elements at whole-container granularity: every
+        // reference element is credited to the container root, so reading any
+        // element keeps every referent alive. Popping or removing an element
+        // hands the container's loans to the extracted value.
+        if let HExprKind::BuiltinMethod {
+            receiver, method, ..
+        } = &expr.kind
+        {
+            match method {
+                HBuiltinMethod::VecPop
+                | HBuiltinMethod::VecRemove
+                | HBuiltinMethod::VecFirst
+                | HBuiltinMethod::VecLast
+                | HBuiltinMethod::VecGet => {
+                    let carried = self.carried_loans(receiver);
+                    return Self::flatten_loans(carried);
+                }
+                HBuiltinMethod::VecClear => return loans,
+                _ => {}
+            }
+        }
+        // Vec's inherent methods are ordinary stdlib functions, so they arrive
+        // as DirectCall. Reading an element hands the container's loan to the
+        // result even when the result is Option<T> rather than &T.
+        if let HExprKind::DirectCall {
+            fn_id,
+            receiver: Some(receiver),
+            ..
+        } = &expr.kind
+            && let Some(access) = self.direct_vec_access(*fn_id, receiver)
+            && matches!(
+                access,
+                VecAccess::Pop
+                    | VecAccess::Remove
+                    | VecAccess::First
+                    | VecAccess::Last
+                    | VecAccess::Get
+            )
+        {
+            let carried = self.carried_loans(receiver);
+            return Self::flatten_loans(carried);
+        }
         if expr.ty.is_ref() {
             if let Some(loan) = self.reference_loan_of(expr) {
                 loans.push(AggregateLoan {
@@ -1949,6 +2102,47 @@ impl<'a> FnChecker<'a> {
         }
         if !self.ty_contains_refs(&expr.ty) {
             return loans;
+        }
+        // A function returning an aggregate that stores references hands
+        // the loans of its source argument to the result. When the source is
+        // itself a reference to a container, the referents of the container's
+        // elements stay alive too, so both loans travel with the result.
+        if let HExprKind::DirectCall {
+            fn_id,
+            receiver,
+            args,
+        } = &expr.kind
+            && let Some(function) = self.program.fns.get(*fn_id)
+            && !function.ret.is_ref()
+            && self.ty_contains_refs(&function.ret)
+        {
+            let source_index = return_source_param(function).or_else(|| {
+                function
+                    .params
+                    .iter()
+                    .position(|param| param.ty.is_ref() || self.ty_contains_refs(&param.ty))
+            });
+            if let Some(source_index) = source_index {
+                let source = if function.is_method() {
+                    if source_index == 0 {
+                        receiver.as_deref()
+                    } else {
+                        args.get(source_index - 1)
+                    }
+                } else {
+                    args.get(source_index)
+                };
+                if let Some(source) = source {
+                    let mut carried = self.carried_loans(source);
+                    carried.extend(self.referent_loans(source));
+                    // A source without stored loans still goes through the
+                    // generic call path, which records the loan of a
+                    // `&mut self` method on the receiver place.
+                    if !carried.is_empty() {
+                        return carried;
+                    }
+                }
+            }
         }
         // `unwrap`/`expect` move the payload out of the receiver, so the
         // loans stored under the receiver's constructor prefix become loans
@@ -1993,6 +2187,22 @@ impl<'a> FnChecker<'a> {
                     loans.extend(Self::prefix_loans(&[index as u32], child));
                 }
             }
+            HExprKind::VecLit { elems } | HExprKind::Array { elems } => {
+                for value in elems {
+                    let child = self.carried_loans(value);
+                    loans.extend(Self::flatten_loans(child));
+                }
+            }
+            HExprKind::VecRepeat { value, .. } | HExprKind::ArrayRepeat { value, .. } => {
+                let child = self.carried_loans(value);
+                loans.extend(Self::flatten_loans(child));
+            }
+            HExprKind::BuiltinAssoc { func, args, .. } if *func == HBuiltinAssoc::BoxNew => {
+                if let Some(value) = args.first() {
+                    let child = self.carried_loans(value);
+                    loans.extend(Self::flatten_loans(child));
+                }
+            }
             HExprKind::OptionSome(inner) => {
                 let child = self.carried_loans(inner);
                 loans.extend(Self::prefix_loans(&[1, 0], child));
@@ -2004,16 +2214,6 @@ impl<'a> FnChecker<'a> {
             HExprKind::ResultErr(inner) => {
                 let child = self.carried_loans(inner);
                 loans.extend(Self::prefix_loans(&[1, 0], child));
-            }
-            HExprKind::Array { elems } => {
-                for (index, value) in elems.iter().enumerate() {
-                    let child = self.carried_loans(value);
-                    loans.extend(Self::prefix_loans(&[index as u32], child));
-                }
-            }
-            HExprKind::ArrayRepeat { value, .. } => {
-                let child = self.carried_loans(value);
-                loans.extend(Self::prefix_loans(&[u32::MAX], child));
             }
             HExprKind::Block(block) => {
                 if let Some(tail) = &block.tail {
@@ -2104,6 +2304,115 @@ impl<'a> FnChecker<'a> {
         self.payload_loan_of(receiver, prefix)
     }
 
+    /// Record every loan a reference-valued expression hands out. The first
+    /// is the principal loan the provenance keeps; the rest are kept alive by
+    /// the binding that receives the value.
+    fn record_ptr_loans(&mut self, expr: &HExpr, loans: Vec<LoanId>) {
+        let mut unique = Vec::new();
+        for loan in loans {
+            if !unique.contains(&loan) {
+                unique.push(loan);
+            }
+        }
+        let address = expr_address(expr);
+        match unique.split_first() {
+            Some((first, rest)) => {
+                self.ptr_loan.insert(address, *first);
+                if rest.is_empty() {
+                    self.ptr_extra_loans.remove(&address);
+                } else {
+                    self.ptr_extra_loans.insert(address, rest.to_vec());
+                }
+            }
+            None => {
+                self.ptr_loan.remove(&address);
+                self.ptr_extra_loans.remove(&address);
+            }
+        }
+    }
+
+    /// Every loan a by-value `unwrap`/`expect` receiver hands to its result.
+    fn value_self_payload_loans(&mut self, fn_id: usize, receiver: &HExpr) -> Vec<LoanId> {
+        let Some(function) = self.program.fns.get(fn_id) else {
+            return Vec::new();
+        };
+        if !function.is_method() || function.self_kind != Some(SelfKind::Value) {
+            return Vec::new();
+        }
+        let Some(method) = function.name.rsplit("::").next() else {
+            return Vec::new();
+        };
+        if !matches!(method, "unwrap" | "expect") {
+            return Vec::new();
+        }
+        let Some(prefix) = Self::consumed_payload_prefix(&receiver.ty) else {
+            return Vec::new();
+        };
+        self.payload_loans_of(receiver, prefix)
+    }
+
+    /// Every loan stored under `prefix` inside an aggregate expression. A
+    /// container may carry loans to several referents, and a view into it can
+    /// reach any of them, so all of them travel together.
+    fn payload_loans_of(&mut self, expr: &HExpr, prefix: &[u32]) -> Vec<LoanId> {
+        let mut loans = Vec::new();
+        if let Some((id, mut path)) = self.place_projection(expr) {
+            path.extend(prefix);
+            if let Some(entries) = self.aggregate_loans.get(&id) {
+                for entry in entries {
+                    if Self::aggregate_paths_overlap(&entry.path, &path) {
+                        loans.push(entry.loan);
+                    }
+                }
+            }
+        }
+        if !loans.is_empty() {
+            return loans;
+        }
+        match &expr.kind {
+            HExprKind::OptionSome(inner) if prefix == [1, 0] => {
+                if let Some(loan) = self.reference_loan_value(inner) {
+                    loans.push(loan);
+                }
+            }
+            HExprKind::ResultOk(inner) if prefix == [0, 0] => {
+                if let Some(loan) = self.reference_loan_value(inner) {
+                    loans.push(loan);
+                }
+            }
+            HExprKind::Block(block) => {
+                if let Some(tail) = block.tail.as_deref() {
+                    loans = self.payload_loans_of(tail, prefix);
+                }
+            }
+            // `unwrap` through `&Option<&T>` auto-derefs the receiver. The
+            // container's stored loans stay on the place the reference points
+            // at, so a view read through the reference carries them too.
+            HExprKind::Deref { expr: inner } if inner.ty.is_ref() => {
+                for entry in self.referent_loans(inner) {
+                    loans.push(entry.loan);
+                }
+            }
+            // A temporary call result has no binding to store aggregate loans
+            // on; its loans are carried by the expression itself.
+            HExprKind::DirectCall { .. } | HExprKind::BuiltinMethod { .. } => {
+                if let Some(loan) = self.ptr_loan.get(&expr_address(expr)).copied() {
+                    loans.push(loan);
+                }
+                if let Some(extra) = self.ptr_extra_loans.get(&expr_address(expr)) {
+                    loans.extend(extra.iter().copied());
+                }
+                if loans.is_empty() {
+                    for entry in self.carried_loans(expr) {
+                        loans.push(entry.loan);
+                    }
+                }
+            }
+            _ => {}
+        }
+        loans
+    }
+
     /// The loan stored under `prefix` inside an aggregate expression.
     fn payload_loan_of(&self, expr: &HExpr, prefix: &[u32]) -> Option<LoanId> {
         if let Some((id, mut path)) = self.place_projection(expr) {
@@ -2121,6 +2430,16 @@ impl<'a> FnChecker<'a> {
                 .tail
                 .as_deref()
                 .and_then(|tail| self.payload_loan_of(tail, prefix)),
+            // Reading the payload through `&Option<&T>` keeps the container's
+            // stored loans rather than losing them behind the reference.
+            HExprKind::Deref { expr: inner } if inner.ty.is_ref() => {
+                self.referent_loans(inner).first().map(|entry| entry.loan)
+            }
+            // A Vec accessor such as `v.pop()` records the element loan on
+            // the call expression; a following unwrap adopts it.
+            HExprKind::DirectCall { .. } | HExprKind::BuiltinMethod { .. } => {
+                self.ptr_loan.get(&expr_address(expr)).copied()
+            }
             _ => None,
         }
     }
@@ -2251,6 +2570,37 @@ impl<'a> FnChecker<'a> {
             return;
         };
         let carried = self.carried_loans(value);
+        self.adopt_loans(id, &path, &carried);
+    }
+
+    /// Containers track reference elements at whole-container granularity.
+    /// Storing an element adopts its loan into the receiver place; clearing
+    /// the container releases the loans it owned.
+    fn transfer_container_loans(
+        &mut self,
+        method: HBuiltinMethod,
+        receiver: &HExpr,
+        args: &[HExpr],
+    ) {
+        let Some((id, path)) = self.place_projection(receiver) else {
+            return;
+        };
+        if method == HBuiltinMethod::VecClear {
+            self.release_loans(id, &path);
+            return;
+        }
+        let stored = match method {
+            HBuiltinMethod::VecPush | HBuiltinMethod::VecExtend | HBuiltinMethod::BoxSet => {
+                args.first()
+            }
+            HBuiltinMethod::VecInsert => args.get(1),
+            _ => None,
+        };
+        let Some(stored) = stored else {
+            return;
+        };
+        let carried = self.carried_loans(stored);
+        let carried = Self::flatten_loans(carried);
         self.adopt_loans(id, &path, &carried);
     }
 
@@ -2403,13 +2753,39 @@ impl<'a> FnChecker<'a> {
                 for arg in args {
                     self.walk_consumed(arg);
                 }
-                // A by-value `unwrap`/`expect` result carries the loan of
+                if let Some(receiver) = receiver
+                    && let Some(access) = self.direct_vec_access(*fn_id, receiver)
+                {
+                    self.transfer_direct_loans(access, receiver, args);
+                    // Popping or removing an element hands the container's
+                    // loan to the result, which may be `Option<T>` rather
+                    // than `&T`; recording the loan on the call expression
+                    // lets a following `.unwrap()` find it.
+                    if matches!(
+                        access,
+                        VecAccess::Pop
+                            | VecAccess::Remove
+                            | VecAccess::First
+                            | VecAccess::Last
+                            | VecAccess::Get
+                    ) {
+                        let loans = self
+                            .carried_loans(receiver)
+                            .into_iter()
+                            .map(|entry| entry.loan)
+                            .collect();
+                        self.record_ptr_loans(expr, loans);
+                    }
+                }
+                // A by-value `unwrap`/`expect` result carries every loan of
                 // the payload it moved out, like the builtin-method form.
                 if expr.ty.is_ref()
                     && let Some(receiver) = receiver
-                    && let Some(loan) = self.value_self_payload_loan(*fn_id, receiver)
                 {
-                    self.ptr_loan.insert(expr_address(expr), loan);
+                    let loans = self.value_self_payload_loans(*fn_id, receiver);
+                    if !loans.is_empty() {
+                        self.record_ptr_loans(expr, loans);
+                    }
                 }
             }
             HExprKind::BuiltinMethod {
@@ -2428,19 +2804,35 @@ impl<'a> FnChecker<'a> {
                 // `unwrap`/`expect` hand the payload's loan to the result.
                 if expr.ty.is_ref()
                     && let Some(prefix) = consuming_payload_prefix(*method)
-                    && let Some(loan) = self
+                {
+                    let loans: Vec<LoanId> = self
                         .payload_loans(receiver, prefix)
                         .into_iter()
-                        .find(|entry| entry.path.is_empty())
+                        .filter(|entry| entry.path.is_empty())
                         .map(|entry| entry.loan)
-                {
-                    self.ptr_loan.insert(expr_address(expr), loan);
+                        .collect();
+                    if !loans.is_empty() {
+                        self.record_ptr_loans(expr, loans);
+                    }
                 }
                 for (index, arg) in args.iter().enumerate() {
                     if builtin_method_arg_moves(*method, index) {
                         self.walk_consumed(arg);
                     } else {
                         self.walk_expr(arg);
+                    }
+                }
+                self.transfer_container_loans(*method, receiver, args);
+                // Removing an element hands the container's loan to the
+                // returned reference.
+                if expr.ty.is_ref() && *method == HBuiltinMethod::VecRemove {
+                    let loans: Vec<LoanId> = self
+                        .carried_loans(receiver)
+                        .into_iter()
+                        .map(|entry| entry.loan)
+                        .collect();
+                    if !loans.is_empty() {
+                        self.record_ptr_loans(expr, loans);
                     }
                 }
             }
@@ -2726,6 +3118,53 @@ impl<'a> FnChecker<'a> {
             .unwrap_or(false)
     }
 
+    /// The standard-library Vec method a direct call names. Vec's inherent
+    /// methods are ordinary stdlib functions backed by extern intrinsics, so
+    /// they arrive as DirectCall rather than BuiltinMethod.
+    fn direct_vec_access(&self, fn_id: usize, receiver: &HExpr) -> Option<VecAccess> {
+        if !matches!(receiver.ty, Ty::Vec(_)) {
+            return None;
+        }
+        let function = self.program.fns.get(fn_id)?;
+        if !function.is_method() {
+            return None;
+        }
+        match function.name.rsplit("::").next()? {
+            "push" => Some(VecAccess::Push),
+            "pop" => Some(VecAccess::Pop),
+            "insert" => Some(VecAccess::Insert),
+            "remove" => Some(VecAccess::Remove),
+            "clear" => Some(VecAccess::Clear),
+            "extend" => Some(VecAccess::Extend),
+            "first" => Some(VecAccess::First),
+            "last" => Some(VecAccess::Last),
+            "get" => Some(VecAccess::Get),
+            _ => None,
+        }
+    }
+
+    /// Move the stored element's loan into the receiver container, or end the
+    /// container's loans when it is cleared.
+    fn transfer_direct_loans(&mut self, access: VecAccess, receiver: &HExpr, args: &[HExpr]) {
+        let Some((id, path)) = self.place_projection(receiver) else {
+            return;
+        };
+        if access == VecAccess::Clear {
+            self.release_loans(id, &path);
+            return;
+        }
+        let stored = match access {
+            VecAccess::Push | VecAccess::Extend => args.first(),
+            VecAccess::Insert => args.get(1),
+            _ => None,
+        };
+        let Some(stored) = stored else {
+            return;
+        };
+        let carried = Self::flatten_loans(self.carried_loans(stored));
+        self.adopt_loans(id, &path, &carried);
+    }
+
     fn record_mutation(&mut self, place: &HExpr) {
         let (target, via) = self.mutation_of_place(place);
         self.mutations.push(Mutation {
@@ -2735,6 +3174,20 @@ impl<'a> FnChecker<'a> {
             span: place.span,
         });
     }
+}
+
+/// The standard-library Vec methods the borrow checker tracks at a call site.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum VecAccess {
+    Push,
+    Pop,
+    Insert,
+    Remove,
+    Clear,
+    Extend,
+    First,
+    Last,
+    Get,
 }
 
 fn empty_span() -> Span {
@@ -3724,6 +4177,213 @@ mod tests {
                  let gone = owned;
                  let n = (**view).len();
              }",
+            "E0505",
+        );
+    }
+
+    #[test]
+    fn vector_push_reference_blocks_move_of_referent() {
+        expect_rejected_with_stdlib(
+            "fn main() {
+                 let text = String::from(\"hi\");
+                 let mut values: Vec<&String> = Vec::new();
+                 values.push(&text);
+                 let gone = text;
+                 let n = values[0].len();
+                 println!(\"{} {}\", n, gone.len());
+             }",
+            "E0505",
+        );
+    }
+
+    #[test]
+    fn vector_pop_reference_blocks_move_of_referent() {
+        expect_rejected_with_stdlib(
+            "fn main() {
+                 let text = String::from(\"hi\");
+                 let mut values = vec![&text];
+                 let popped = values.pop();
+                 let gone = text;
+                 let n = popped.unwrap().len();
+                 println!(\"{} {}\", n, gone.len());
+             }",
+            "E0505",
+        );
+    }
+
+    #[test]
+    fn reference_to_option_reference_blocks_move_of_referent() {
+        expect_rejected_with_stdlib(
+            "fn main() {
+                 let text = String::from(\"hi\");
+                 let option: Option<&String> = Some(&text);
+                 let borrowed = &option;
+                 let view = borrowed.unwrap();
+                 let gone = text;
+                 println!(\"{} {}\", view.len(), gone.len());
+             }",
+            "E0505",
+        );
+    }
+
+    #[test]
+    fn reference_to_option_reference_loan_ends_at_last_use() {
+        expect_accepted_with_stdlib(
+            "fn main() {
+                 let text = String::from(\"hi\");
+                 let option: Option<&String> = Some(&text);
+                 let borrowed = &option;
+                 let view = borrowed.unwrap();
+                 println!(\"{}\", view.len());
+                 let gone = text;
+                 println!(\"{}\", gone.len());
+             }",
+        );
+    }
+
+    #[test]
+    fn vector_remove_reference_blocks_move_of_referent() {
+        expect_rejected_with_stdlib(
+            "fn main() {
+                 let text = String::from(\"hi\");
+                 let mut values = vec![&text];
+                 let removed = values.remove(0);
+                 let gone = text;
+                 let n = removed.len();
+                 println!(\"{} {}\", n, gone.len());
+             }",
+            "E0505",
+        );
+    }
+
+    #[test]
+    fn vector_clear_releases_the_referent() {
+        expect_accepted_with_stdlib(
+            "fn main() {
+                 let text = String::from(\"hi\");
+                 let mut values = vec![&text];
+                 values.clear();
+                 let gone = text;
+                 println!(\"{} {}\", values.len(), gone.len());
+             }",
+        );
+    }
+
+    #[test]
+    fn vector_reference_loan_ends_at_last_use() {
+        expect_accepted_with_stdlib(
+            "fn main() {
+                 let text = String::from(\"hi\");
+                 let mut values: Vec<&String> = Vec::new();
+                 values.push(&text);
+                 println!(\"{}\", values.len());
+                 let gone = text;
+                 println!(\"{}\", gone.len());
+             }",
+        );
+    }
+
+    #[test]
+    fn borrowed_iteration_over_a_vector_of_references_is_accepted() {
+        expect_accepted_with_stdlib(
+            "fn main() {
+                 let a = String::from(\"hi\");
+                 let b = String::from(\"there\");
+                 let values = vec![&a, &b];
+                 let mut total = 0;
+                 for item in &values { total = total + item.len() as i64; }
+                 println!(\"{} {}\", total, values.len());
+                 let words = vec![\"one\", \"three\"];
+                 println!(\"{} {}\", words.len(), words[0].len());
+             }",
+        );
+    }
+
+    #[test]
+    fn borrowed_iteration_reference_blocks_move_of_referent() {
+        expect_rejected_with_stdlib(
+            "fn main() {
+                 let text = String::from(\"hi\");
+                 let values = vec![&text];
+                 for item in &values { println!(\"{}\", item.len()); }
+                 let gone = text;
+                 println!(\"{} {}\", values.len(), gone.len());
+             }",
+            "E0505",
+        );
+    }
+
+    #[test]
+    fn temporary_unwrap_of_returned_reference_blocks_move() {
+        expect_rejected_with_stdlib(
+            r#"
+            fn maybe<'a>(r: &'a String) -> Option<&'a String> {
+                return Some(r);
+            }
+            fn main() {
+                let text = String::from("hi");
+                let view = maybe(&text).unwrap();
+                let gone = text;
+                println!("{} {}", view.len(), gone.len());
+            }
+            "#,
+            "E0505",
+        );
+    }
+
+    #[test]
+    fn temporary_unwrap_loan_ends_at_last_use() {
+        expect_accepted_with_stdlib(
+            r#"
+            fn maybe<'a>(r: &'a String) -> Option<&'a String> {
+                return Some(r);
+            }
+            fn main() {
+                let text = String::from("hi");
+                let view = maybe(&text).unwrap();
+                println!("{}", view.len());
+                let gone = text;
+                println!("{}", gone.len());
+            }
+            "#,
+        );
+    }
+
+    #[test]
+    fn view_into_borrowed_vector_blocks_move_of_any_referent() {
+        expect_rejected_with_stdlib(
+            r#"
+            fn first_of<'a>(items: &'a Vec<&'a String>) -> Option<&'a String> {
+                return items.first();
+            }
+            fn main() {
+                let a = String::from("alpha");
+                let b = String::from("beta");
+                let values = vec![&a, &b];
+                let view = first_of(&values).unwrap();
+                let gone = a;
+                println!("{} {}", view.len(), gone.len());
+            }
+            "#,
+            "E0505",
+        );
+    }
+
+    #[test]
+    fn copied_temporary_view_keeps_the_referent_alive() {
+        expect_rejected_with_stdlib(
+            r#"
+            fn maybe<'a>(r: &'a String) -> Option<&'a String> {
+                return Some(r);
+            }
+            fn main() {
+                let text = String::from("hi");
+                let view = maybe(&text).unwrap();
+                let copy = view;
+                let gone = text;
+                println!("{} {}", copy.len(), gone.len());
+            }
+            "#,
             "E0505",
         );
     }

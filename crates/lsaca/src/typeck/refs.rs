@@ -335,6 +335,25 @@ impl<'a> Checker<'a> {
             // field, so this internal exemption does not weaken user code.
             return true;
         }
+        self.validate_storable_payload(&resolved, span, 0)
+    }
+
+    /// Reject a type that stores a reference anywhere. This is the strict
+    /// variant of [Self::validate_storage_type], for owned positions that are
+    /// deliberately outside the v2.6 storage grammar: HashMap elements, Rc
+    /// payloads and HashMap closure results. Those containers would otherwise
+    /// let a reference escape the loan tracking that v2.6 adds for Vec, Box,
+    /// arrays, Option and Result.
+    pub fn validate_strict_storage_type(&mut self, ty: &ITy, span: Span) -> bool {
+        let resolved = self.infer.resolve(ty);
+        if resolved.is_unsized() {
+            let message = Self::unsized_type_message(&resolved);
+            self.error_code(message, span, "E0001");
+            return false;
+        }
+        if self.allow_ref_storage {
+            return true;
+        }
         if self.type_contains_ref(&resolved) {
             if std::env::var_os("LSACA_TRACE_STORAGE").is_some() {
                 eprintln!(
@@ -342,18 +361,81 @@ impl<'a> Checker<'a> {
                     std::backtrace::Backtrace::force_capture()
                 );
             }
-            let described = self.describe_resolved(&resolved);
-            self.error_code(
-                format!(
-                    "references cannot be stored in this type (found {})",
-                    described
-                ),
-                span,
-                "E0498",
-            );
+            self.report_storage_ref(&resolved, span);
             return false;
         }
         true
+    }
+
+    /// The v2.6 storage grammar:
+    ///
+    /// ```text
+    /// storage := &'a T
+    ///          | Vec<storage>
+    ///          | Box<storage>
+    ///          | [storage; N]
+    ///          | Option<storage>
+    ///          | Result<storage, E>
+    ///          | Result<T, storage>
+    /// ```
+    ///
+    /// A reference payload is a shared reference to an ordinary type; the
+    /// pointee is not inspected, so `Vec<&Row<'a>>` is storage while
+    /// `Vec<Row<'a>>` is not. Nominal user types are not storage containers:
+    /// a struct or enum that itself carries a reference stays rejected. Mutable
+    /// references are not storage payloads in v2.6.
+    fn validate_storable_payload(&mut self, ty: &ITy, span: Span, depth: usize) -> bool {
+        if depth > 64 {
+            return true;
+        }
+        let resolved = self.infer.resolve(ty);
+        match &resolved {
+            ITy::Ref { mutable: false, .. } => true,
+            ITy::Ref { mutable: true, .. } => {
+                let described = self.describe_resolved(&resolved);
+                self.error_code(
+                    format!(
+                        "mutable references cannot be stored in this type (found {}); v2.6 only allows shared references in Vec, Box, arrays, Option and Result",
+                        described
+                    ),
+                    span,
+                    "E0498",
+                );
+                false
+            }
+            ITy::Vec(inner) | ITy::Box(inner) | ITy::Array(inner, _) => {
+                self.validate_storable_payload(inner, span, depth + 1)
+            }
+            ITy::Option(inner) => self.validate_storable_payload(inner, span, depth + 1),
+            ITy::Result(ok, err) => {
+                self.validate_storable_payload(ok, span, depth + 1)
+                    && self.validate_storable_payload(err, span, depth + 1)
+            }
+            _ => {
+                // Every other container position (HashMap, Rc, tuples, user
+                // structs and enums, closure environments) is outside the v2.6
+                // grammar. A type that does not carry a reference is still
+                // storable, so only borrowing values are rejected.
+                if self.type_contains_ref(&resolved) {
+                    self.report_storage_ref(&resolved, span);
+                    false
+                } else {
+                    true
+                }
+            }
+        }
+    }
+
+    fn report_storage_ref(&mut self, ty: &ITy, span: Span) {
+        let described = self.describe_resolved(ty);
+        self.error_code(
+            format!(
+                "references cannot be stored in this type (found {}); v2.6 allows them in Vec, Box, arrays, Option and Result",
+                described
+            ),
+            span,
+            "E0498",
+        );
     }
 
     /// Validate a struct or enum field. A field may hold exactly one reference,
@@ -369,6 +451,13 @@ impl<'a> Checker<'a> {
                 mutable: false,
                 inner,
             } => {
+                // v2.6: compiler-owned iterator machinery may borrow a
+                // container whose elements are themselves references, so
+                // iterating a Vec<&T> by reference keeps working. User structs
+                // still follow the direct-reference-field rule.
+                if self.allow_ref_storage {
+                    return true;
+                }
                 if self.type_contains_ref(&inner.clone()) {
                     let described = self.describe_resolved(&resolved);
                     self.error_code(
@@ -391,6 +480,11 @@ impl<'a> Checker<'a> {
                 // is borrow-free. Such a struct is never Copy (see
                 // Program::classify_types and is_copy_ty_inner), so the field
                 // cannot be duplicated into two aliasing mutable references.
+                // v2.6: the prelude iterator machinery is exempt so &mut Vec<&T>
+                // can be walked element by element.
+                if self.allow_ref_storage {
+                    return true;
+                }
                 if self.type_contains_ref(&inner.clone()) {
                     let described = self.describe_resolved(&resolved);
                     self.error_code(
@@ -460,24 +554,36 @@ impl<'a> Checker<'a> {
                 valid
             }
             ITy::Vec(inner) => self.validate_storage_type(&inner, span),
+            // Arrays are storage positions too: v2.6 allows [&T; N] and the
+            // forbidden mutable-reference elements get the storage diagnostic.
+            ITy::Array(inner, _) => self.validate_storage_type(&inner, span),
             // Option and Result payloads are value positions: a borrowing
             // payload such as Option<Token<'a>> is legal in parameters and
             // return types.
             ITy::Option(inner) => self.validate_value_type(&inner, span),
-            ITy::Rc(inner) | ITy::Box(inner) => {
-                // Box and Rc are the owning pointers that may point at an
-                // unsized value, such as Box<dyn Trait>.
+            ITy::Box(inner) => {
+                // Box may point at an unsized value, such as Box<dyn Trait>.
                 if self.infer.resolve(&inner).is_unsized() {
                     true
                 } else {
                     self.validate_storage_type(&inner, span)
                 }
             }
+            ITy::Rc(inner) => {
+                // Rc payloads are outside the v2.6 storage grammar.
+                if self.infer.resolve(&inner).is_unsized() {
+                    true
+                } else {
+                    self.validate_strict_storage_type(&inner, span)
+                }
+            }
             ITy::Result(ok, err) => {
                 self.validate_value_type(&ok, span) && self.validate_value_type(&err, span)
             }
             ITy::HashMap(key, value) => {
-                self.validate_storage_type(&key, span) && self.validate_storage_type(&value, span)
+                // HashMap elements are outside the v2.6 storage grammar.
+                self.validate_strict_storage_type(&key, span)
+                    && self.validate_strict_storage_type(&value, span)
             }
             ITy::Tuple(elems) => {
                 let mut valid = true;

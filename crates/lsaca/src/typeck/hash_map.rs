@@ -41,12 +41,14 @@ impl<'a> Checker<'a> {
         )
     }
 
-    /// Validate the key and value types of a HashMap<K, V> before it is
-    /// created. Unresolved inference variables are left for a later check.
-    pub fn validate_hash_map_type(&mut self, key: &ITy, value: &ITy, span: Span) {
+    /// Validate the key type of a HashMap<K, V> where the type is *written*:
+    /// annotations, signatures and impl self types. Storage of the value is
+    /// validated separately at value positions and at the creation site, so a
+    /// type-pattern resolution never reports a duplicate diagnostic against
+    /// the standard-library declaration that introduced the container.
+    pub fn validate_hash_map_key_type(&mut self, key: &ITy, span: Span) {
         let resolved_key = self.infer.resolve(key);
-        let resolved_value = self.infer.resolve(value);
-        if matches!(resolved_key, ITy::Var(_)) || matches!(resolved_value, ITy::Var(_)) {
+        if matches!(resolved_key, ITy::Var(_)) {
             return;
         }
         if !self.hash_map_key_supported(&resolved_key) {
@@ -66,7 +68,17 @@ impl<'a> Checker<'a> {
                 );
             }
         }
-        self.validate_storage_type(&resolved_value, span);
+    }
+
+    /// Validate the key and value types of a HashMap<K, V> before it is
+    /// created. Unresolved inference variables are left for a later check.
+    pub fn validate_hash_map_type(&mut self, key: &ITy, value: &ITy, span: Span) {
+        self.validate_hash_map_key_type(key, span);
+        let resolved_value = self.infer.resolve(value);
+        if matches!(resolved_value, ITy::Var(_)) {
+            return;
+        }
+        self.validate_strict_storage_type(&resolved_value, span);
     }
 
     /// Resolve a builtin method on HashMap<K, V>.

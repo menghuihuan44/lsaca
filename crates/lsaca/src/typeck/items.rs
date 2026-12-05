@@ -1971,7 +1971,12 @@ impl<'a> Checker<'a> {
                 }
                 let key = self.resolve_ty(&generics[0], self_key)?;
                 let value = self.resolve_ty(&generics[1], self_key)?;
-                self.validate_hash_map_type(&key, &value, span);
+                // Only the written key is validated here: this path also
+                // resolves impl self types and generic signatures, and
+                // validating the value would report a duplicate E0498 against
+                // the standard-library declaration. The value is checked at
+                // value positions and at the creation site.
+                self.validate_hash_map_key_type(&key, span);
                 Some(ITy::hash_map(key, value))
             }
             _ => self.resolve_user_type_path(name, span, generics, self_key),

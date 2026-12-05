@@ -1,4 +1,4 @@
-// A struct field cannot store Option<&T> (E0498).
+// A reference stored in a field must name a declared lifetime (E0106).
 struct Maybe {
     value: Option<&i64>,
 }

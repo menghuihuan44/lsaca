@@ -3189,18 +3189,15 @@ fn main() {
     }
 
     #[test]
-    fn rejects_references_stored_in_vector_elements() {
-        let diagnostics = analyze(
+    fn allows_references_stored_in_vector_elements() {
+        // v2.6: shared references may be stored in Vec elements. The borrow
+        // checker keeps the referent alive for as long as the vector is used.
+        expect_ok(
             r#"fn main() {
     let number = 1;
     let values: Vec<&i64> = vec![&number];
     println!("{}", values.len());
 }"#,
-        );
-        assert!(
-            has_code(&diagnostics, "E0498"),
-            "{:?}",
-            messages(&diagnostics)
         );
     }
 
@@ -6041,11 +6038,10 @@ fn main() {
     // -----------------------------------------------------------------
 
     #[test]
-    fn rejects_references_inside_owning_constructor_payloads() {
-        // Since v2.2 the value positions Option and Result accept borrowing
-        // payloads, while the owning heap pointers Box and Rc still reject
-        // them: an inferred reference payload would dangle once its owner is
-        // released (borrower audit F1).
+    fn rejects_references_inside_rc_payloads() {
+        // Since v2.6 shared references may be stored in Vec, Box, arrays,
+        // Option and Result. Rc payloads still reject them: a reference would
+        // dangle once the Rc is released (borrower audit F1).
         let diagnostics = expect_errors(
             r#"fn main() {
     let text = String::from("hello");
@@ -6061,9 +6057,18 @@ fn main() {
             .iter()
             .filter(|message| message.contains("references cannot be stored in this type"))
             .count();
+        assert_eq!(
+            detected,
+            1,
+            "expected only the Rc diagnostic (Box is storage in v2.6), got {:?}",
+            messages(&diagnostics)
+        );
         assert!(
-            detected >= 2,
-            "expected a Box and an Rc diagnostic, got {:?}",
+            has_message(
+                &diagnostics,
+                "references cannot be stored in this type (found &String)"
+            ),
+            "{:?}",
             messages(&diagnostics)
         );
         assert!(
@@ -6095,61 +6100,31 @@ fn main() {
     }
 
     #[test]
-    fn rejects_references_pushed_or_inserted_into_vectors() {
-        let diagnostics = expect_errors(
+    fn allows_references_pushed_or_inserted_into_vectors() {
+        // v2.6: push and insert transfer the reference loan into the vector.
+        // Type checking accepts the program; the borrow checker reports the
+        // move of the referent while the vector is live (covered in borrow.rs).
+        expect_ok(
             r#"fn main() {
     let text = String::from("hi");
     let mut values = Vec::new();
     values.push(&text);
     values.insert(0, &text);
-    let moved = text;
-    println!("{} {}", values.len(), moved);
+    println!("{}", values.len());
 }"#,
-        );
-        let detected = messages(&diagnostics)
-            .iter()
-            .filter(|message| message.contains("references cannot be stored in this type"))
-            .count();
-        assert!(
-            detected >= 2,
-            "expected a diagnostic for push and insert, got {:?}",
-            messages(&diagnostics)
-        );
-        assert!(
-            has_code(&diagnostics, "E0498"),
-            "{:?}",
-            messages(&diagnostics)
         );
     }
 
     #[test]
-    fn rejects_reference_elements_in_vec_literals_with_resolved_message() {
-        let diagnostics = expect_errors(
+    fn allows_reference_elements_in_vec_literals() {
+        // v2.6: a vec! literal may build a borrowed view. The resolved-message
+        // check moved to the still-rejected Rc payload test above.
+        expect_ok(
             r#"fn main() {
     let text = String::from("hi");
     let values = vec![&text];
     println!("{}", values.len());
 }"#,
-        );
-        assert!(
-            has_code(&diagnostics, "E0498"),
-            "{:?}",
-            messages(&diagnostics)
-        );
-        // The message must describe the resolved element type, not the
-        // unresolved inference variable (borrower audit F7).
-        assert!(
-            has_message(
-                &diagnostics,
-                "references cannot be stored in this type (found &String)"
-            ),
-            "{:?}",
-            messages(&diagnostics)
-        );
-        assert!(
-            !has_message(&diagnostics, "(found _)"),
-            "{:?}",
-            messages(&diagnostics)
         );
     }
 

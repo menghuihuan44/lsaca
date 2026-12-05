@@ -1176,7 +1176,7 @@ impl<'a> Checker<'a> {
                 // The payload may only be inferred from the argument (e.g.
                 // `Rc::new(&text)`), so validate the resolved payload type.
                 let resolved_inner = self.infer.resolve(&inner);
-                self.validate_storage_type(&resolved_inner, span);
+                self.validate_strict_storage_type(&resolved_inner, span);
                 let ret = ITy::rc(inner.clone());
                 self.apply_hint(&ret, hint);
                 TExpr::new(
@@ -1826,7 +1826,7 @@ impl<'a> Checker<'a> {
             if matches!(info.method, HBuiltinMethod::MapGetWith) {
                 let resolved_ret = self.infer.resolve(&info.ret);
                 if let ITy::Option(result) = &resolved_ret {
-                    self.validate_storage_type(result, method_span);
+                    self.validate_strict_storage_type(result, method_span);
                 }
             }
             self.apply_hint(&info.ret, hint);
