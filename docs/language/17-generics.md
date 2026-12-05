@@ -1,6 +1,6 @@
 # Generics
 
-Version 1.5.0 adds user-defined generics. Structs, enums, free functions and
+Version 1.5.0 added user-defined generics. Structs, enums, free functions and
 impl blocks can take type parameters, so one definition can be used with
 several concrete types. Traits are covered on the [next page](18-traits.md); a trait can carry type
 parameters (as `Iterator<T>` does), but a trait method cannot itself be
@@ -205,8 +205,9 @@ create monomorphic instantiations, never change a type's layout and are not
 counted as type arguments for inference. An `impl` block repeats them:
 `impl<'a> View<'a> { … }`.
 
-Only reference fields use a lifetime parameter in 2.5.0, and every reference field
-must name a declared parameter; an unused lifetime parameter is `E0392`, and a
+Lifetime parameters are required by reference fields and by fields whose type is
+a supported reference-storing container such as `Vec<&'a T>` or
+`Option<&'a T>`, and every stored reference must name a declared parameter; an unused lifetime parameter is `E0392`, and a
 field with an elided reference lifetime is `E0106`. A struct type path may omit
 the lifetime argument, as in `fn first(view: View) -> i64`; the omitted
 lifetime is inferred from the argument. See [Lifetimes](29-lifetimes.md) and

@@ -36,9 +36,10 @@ Using `[T]` or `str` anywhere except behind `&` or `&mut` is error `E0001`:
 
 Slice and text values are references, so since 2.2.0 they can be stored in the
 reference fields of a struct, enum or tuple struct when the type names a
-lifetime parameter (see [Lifetimes](29-lifetimes.md)). They cannot be stored in
-`Vec` elements, `HashMap` values, `Result`, `Box`, `Rc` or arrays, which still
-reject a reference field with `E0498`.
+lifetime parameter, and since 2.6.0 as elements of a `Vec`, `Box`, fixed-size
+array, `Option` or `Result`, including nested combinations (see
+[Lifetimes](29-lifetimes.md)). `HashMap` elements and `Rc` payloads still reject
+a reference with `E0498`.
 
 ## Slice expressions
 
@@ -304,7 +305,7 @@ length word of the fat struct is the C `size_t`. The generated C project needs n
 new runtime functions for slices and `str`; the small helpers are emitted inline
 by the compiler.
 
-## Known limitations in 2.5.0
+## Known limitations in 2.6.0
 
 * Fixed-length arrays `[T; N]` exist since 2.2.0 and coerce to `&[T]`, but they
   are not iterable by value and cannot be mutated through `&mut` (see

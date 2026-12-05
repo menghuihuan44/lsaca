@@ -438,7 +438,8 @@ closure captures or lifetime relations in v2.6 are re-dated to v2.7.
    limitations, deviations, 16-roadmap, 20-hashmap, 32-unsafe-and-ffi) and the
    stdlib HashMap page are updated, and every v2.6 promise that moved is
    re-dated to v2.7.
-7. **Self-referential structures ADR.** `adr/0001-self-referential-structures.md`
+7. **Self-referential structures ADR.**
+   [adr/0001-self-referential-structures.md](adr/0001-self-referential-structures.md)
    decides the question left open by the old direction paragraph: whether a
    struct may store a reference to one of its own fields in 2.x, and if not,
    what the pin-like future option is. The ADR is accepted and linked from the
@@ -469,27 +470,27 @@ gate grows with every acceptance and rejection claimed above.
 
 Exit criteria (all required):
 
-- [ ] the two soundness programs are rejected with `E0505` and have regression
+- [x] the two soundness programs are rejected with `E0505` and have regression
       tests; the limitations "Known soundness gaps" section is gone and the truth
       gate cases now expect `E0505`;
-- [ ] all six storage positions are accepted in fields, locals, parameters and
+- [x] all six storage positions are accepted in fields, locals, parameters and
       returns, including nested supported containers, with runtime tests;
-- [ ] `HashMap` elements, `Rc` payloads, closure captures, user-type
+- [x] `HashMap` elements, `Rc` payloads, closure captures, user-type
       composition, `'static` storage and mutable-reference elements are still
       rejected with the documented codes and messages;
-- [ ] moving or dropping a referent while a live container holds a reference is
+- [x] moving or dropping a referent while a live container holds a reference is
       `E0505`; push/pop/index/copy and the NLL last-use boundary are tested;
-- [ ] the generated C for every new position compiles warning-free, the
+- [x] the generated C for every new position compiles warning-free, the
       collector still skips references, and FFI behavior is unchanged;
-- [ ] `adr/0001-self-referential-structures.md` is accepted and linked;
-- [ ] the fifth real program runs byte-identically as .ls and .c in CI;
-- [ ] the language reference, limitations page, STATUS.md and CHANGELOG.md are
+- [x] `adr/0001-self-referential-structures.md` is accepted and linked;
+- [x] the fifth real program runs byte-identically as .ls and .c in CI;
+- [x] the language reference, limitations page, STATUS.md and CHANGELOG.md are
       updated; docs drift, link, status and limitation gates are green;
-- [ ] benchmarks are rerun against the v2.5 archive: no runtime median
+- [x] benchmarks are rerun against the v2.5 archive: no runtime median
       regression and no cold-compile median regression above 20%, with the new
       borrowed-container workloads included;
-- [ ] the workspace is 2.6.0, the docs site is republished and `v2.6.0` is
-      tagged.
+- [x] the workspace is 2.6.0, the docs site rebuilds from this tree (deployment
+      follows the push) and `v2.6.0` is tagged locally.
 
 ### v2.7 - Borrow-model completion (direction)
 

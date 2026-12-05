@@ -36,14 +36,14 @@ chapter gives the detail.
 | --- | --- | --- | --- |
 | &T and &mut T | &T and &mut T | **Same** | Shared views or one mutable view; no ownership transfer. |
 | Full NLL borrow checker | Single forward pass, conservative | **Different model** | The checker proves aliasing, not memory safety; ORC handles release. Some Rust-accepted programs are rejected. |
-| References in Vec, Option, Result, Box, arrays | error[E0498] until v2.6 | **Not implemented yet** | v2.6 adds references in owned containers; user types carrying refs stay restricted longer. |
-| Reference fields with lifetime parameters | One direct reference field, declared lifetime, then erased | **Different model** | Lifetimes are lightweight: no bounds, variance or outlives relations yet. |
-| Option<&T> and tuple reference fields | Rejected in fields | **Not implemented yet** | The storage rule is narrower than Rust's. |
+| References in Vec, Option, Result, Box, arrays | Allowed in Vec, Box, arrays, Option and Result since 2.6.0; HashMap, Rc, tuple payloads and user types carrying refs are rejected | **Different model.** The containers are a fixed subset, not Rust's general composition. |
+| Reference fields with lifetime parameters | A reference field or owned container of shared references, declaring a lifetime, then erased | **Different model** | Lifetimes are lightweight: no bounds, variance or outlives relations yet. |
+| Option<&T> and tuple reference fields | Option<&T> fields allowed since 2.6.0; tuple reference fields rejected | **Different model** | Option composition is supported; tuple payloads are not. |
 | Mutable references to arrays | Rejected | **Not implemented yet** | Use an owning array or restructure the code. |
 | Borrow from a method: fn get(&self) -> &T | Rejected (E0106) | **Not implemented yet** | There is no reference input to borrow from; return an owned value or take the reference as a parameter. |
 | Reference patterns: match &x { &n => ... } | Rejected; match the reference directly | **Different model** | Bindings become references instead of copying through the pattern. |
 | 'static reference fields | Rejected (E0498) | **Not implemented yet** | 'static lifetime support is not part of the 2.x lifetime subset. |
-| Closures borrow their environment | Closures capture by value only | **Different model** | A closure that mentions a reference is E0498; references cannot be stored in the captured environment. |
+| Closures borrow their environment | Closures capture by value only | **Different model** | A closure that mentions a reference is E0498; capture of references arrives with v2.7. |
 
 ## Types, traits and generics
 
@@ -70,7 +70,7 @@ chapter gives the detail.
 | HashMap keys: any Hash + Eq | i64, u64, isize, usize, bool, char, String | **Design tradeoff** | A fixed key set keeps the builtin map simple; i32 is not a key type. |
 | Iterators: map, filter, collect, fold | Same adapters and terminals | **Same** | filter receives a reference, so dereference the element. |
 | Parenthesized range expression | Write the range directly or bind it first | **Not implemented yet** | The parser does not accept (a..b) as a range yet; the error is "expected ')', found ..". |
-| References cannot be collected into a Vec | E0498 | **Not implemented yet** | Same v2.6 storage limitation; clone owned values when a collection of views is needed. |
+| References cannot be collected into a Vec | E0498 (deliberate; build the Vec with push) | **Different model** | Owned containers hold references since 2.6.0, but collect will not create a Vec<&T>; clone owned values or push references explicitly. |
 
 ## Errors, modules and packages
 
@@ -126,8 +126,8 @@ five-second check, not a redesign:
    handle; the closure cannot hold a reference yet.
 4. **Do not return &T from a method that only takes &self.** Return an owned
    value, or pass the borrow in as a parameter.
-5. **Do not collect references into a Vec.** Until v2.6, Vec<&T> is E0498; clone
-   the values instead.
+5. **Do not collect references into a Vec.** collect refuses to build a
+   Vec<&T> (E0498); clone the values or push the references explicitly.
 6. **Do not call sort_by or the Entry API.** Use Vec::sort and explicit
    get/match/insert (or get_or_insert).
 7. **Do not dereference a Box with *.** Use .get() and .set(); Box is not a
@@ -137,8 +137,9 @@ five-second check, not a redesign:
    generated from items. Those are tooling gaps, not language semantics; the
    CLI is deliberately small.
 9. **Do not expect 'static fields or Weak.** Neither is in the 2.x model.
-10. **Do not expect references in HashMap or arrays.** The same v2.6 storage
-    rule applies; use owned keys and values.
+10. **Do not expect references in HashMap.** HashMap elements are still E0498;
+    arrays, Vec, Box, Option and Result accept shared references since 2.6.0.
+    Use owned keys and values.
 11. **Do not look for #[test] attributes or unit-test modules.** Add a
     program under tests/ and run lsaca test. A test is an ordinary binary and
     sees the package through its public API only. Use lsaca test --no-run to
@@ -151,13 +152,14 @@ five-second check, not a redesign:
 The [roadmap](../language/16-roadmap.md) records the direction. For this
 comparison the important points are:
 
-* v2.6 adds references in owned containers (Vec, Box, arrays, Option and Result
-  payloads) and fixes two loan-leak soundness holes. That removes several
-  "not implemented yet" rows above.
+* v2.6 shipped references in owned containers (Vec, Box, arrays, Option and
+  Result payloads, including nested combinations) and fixed two loan-leak
+  soundness holes around unwrap/expect and reference-typed field projections.
+  That removes several "not implemented yet" rows above.
 * v2.7 completes the borrow model: HashMap values and Entry, closures that
-  capture references, mutable elements, Rc payload references, user-type
-  composition, variance and outlives relations. That removes the closure and
-  reference-field rows.
+  capture references, mutable-reference elements, Rc payload references,
+  user-type composition, variance and outlives relations. That removes the
+  closure and remaining reference-storage rows.
 * v3.0 decides the threading model. Arc, Send and Sync would only exist if that
   decision introduces threads; until then, single-threaded is the contract.
 

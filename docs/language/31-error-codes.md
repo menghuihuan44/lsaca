@@ -105,7 +105,7 @@ Move checking and the borrow checker.
 | Code | Meaning | Raised in |
 | --- | --- | --- |
 | `E0382` | A value is used after it was moved. | `crates/lsaca/src/moveck.rs` |
-| `E0498` | A reference cannot be stored, captured, or given a `'static` lifetime in this position, or a mutable reference targets an unsupported type. | `crates/lsaca/src/typeck/refs.rs`, `crates/lsaca/src/typeck/items.rs`, `crates/lsaca/src/typeck/check.rs` |
+| `E0498` | A reference is stored, captured, or given a `'static` lifetime in a position that does not support it, or a mutable reference targets an unsupported type. Shared references are supported in `Vec`, `Box`, `Option`, `Result` and fixed-size arrays, including nesting; `HashMap`, `Rc`, tuples, closures, mutable-reference elements and user types that carry references are rejected. | `crates/lsaca/src/typeck/refs.rs`, `crates/lsaca/src/typeck/items.rs`, `crates/lsaca/src/typeck/check.rs` |
 | `E0499` | A value is borrowed as mutable more than once at a time. | `crates/lsaca/src/borrow.rs` |
 | `E0502` | A value is borrowed as immutable while it is also borrowed as mutable. | `crates/lsaca/src/borrow.rs` |
 | `E0505` | A value is moved while it is borrowed. | `crates/lsaca/src/borrow.rs` |

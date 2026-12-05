@@ -8,7 +8,7 @@ the compiler builds the generated C itself with the system C compiler, so the
 result is a normal native executable. CMake is optional: pass `--cmake` to
 build through the emitted CMake project instead.
 
-This documentation set is the reference for the language as of version 2.5.0.
+This documentation set is the reference for the language as of version 2.6.0.
 It has two entry points: a hands-on [tutorial](tutorial/README.md) that teaches
 the language in order, and a [language reference](language/README.md) that
 states every rule. The reference is the authority; the tutorial is the guided

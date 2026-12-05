@@ -7,9 +7,12 @@ A reference is a **non-owning view of a value that already exists somewhere else
 the underlying value alive and tracks every allocation exactly as before.
 
 References are the second way to avoid copying data (the first is `Rc<T>`, the shared
-*mutable* cell). They are deliberately small: lifetime annotations appear only on reference fields
-(since 2.2.0 a struct, enum or tuple struct may hold one), references cannot be
-stored in other aggregates or captured by closures, and there are no raw pointers.
+*mutable* cell). They are deliberately small: lifetime annotations appear on reference
+fields and on functions that name them (since 2.2.0 a struct, enum or tuple struct
+may hold one). Since 2.6.0 a shared reference may also be stored in a `Vec`, `Box`,
+a fixed-size array, `Option` or `Result`, including nested combinations; `HashMap`,
+`Rc`, tuple payloads, closures and mutable-reference elements still reject one
+(`E0498`). Raw pointers are separate unsafe values.
 The compiler infers how long each borrow lives — the borrow ends at the last point
 where the reference is used — and rejects code that would let two conflicting
 accesses happen at the same time. See [Lifetimes](29-lifetimes.md).
@@ -31,7 +34,7 @@ not keep its referent alive on its own, and the compiler only accepts a borrow w
 owner provably outlives its last use. Most lifetimes are inferred: a borrow ends at the last point where the reference is
 used, and the checker is conservative inside a single expression (two mutable borrows
 there are rejected even when Rust would accept them; see
-[Known limitations](#known-limitations-in-250)). Since 2.2.0 an explicit
+[Known limitations](#known-limitations-in-260)). Since 2.2.0 an explicit
 `'a` is needed only on reference fields and on functions whose elided signature
 cannot say which input is borrowed. Since 1.4 the ownership
 and move checks (E0382, E0507, E0505) run alongside the reference checks, so moving a
@@ -789,7 +792,8 @@ fn main() {
     let r = forward(&mut n);
     *r = 6;
     let shared = to_shared(&mut n);
-    println!("{} {}", n, *shared);
+    let value = *shared;
+    println!("{} {}", n, value);
 }
 ```
 
@@ -1227,14 +1231,16 @@ References are restricted to the places where their lifetime is obvious. They ma
 - mutable references to owned heap values: `&mut String`, `&mut Vec<T>`,
   `&mut Rc<T>` and `&mut Box<T>` (new in version 1.4);
 - reference fields of a struct, enum or tuple struct that declares the lifetime
-  parameter (since 2.2.0).
+  parameter (since 2.2.0);
+- stored inside `Vec<T>`, `Box<T>`, a fixed-size array `[T; N]`, `Option<T>` or
+  `Result<T, E>` as a shared reference (since 2.6.0).
 
 They may **not** be:
 
 | Use | Result |
 | --- | --- |
 | stored in a struct, enum or tuple struct field without a declared lifetime | error E0106 (a named lifetime parameter makes the field legal since 2.2.0) |
-| stored in a `Vec<T>`, `HashMap`, `Result<T, E>`, `Box<T>` or array | error E0498 |
+| stored in a `HashMap` element, `Rc` payload, tuple payload or as a mutable-reference element | error E0498 |
 | captured by a closure | error E0498 |
 | returned from a function that cannot name its source | error E0106 |
 | used as the `for` iterator | error E0277 |
@@ -1313,8 +1319,11 @@ hi!
 This makes in-place updates through a reference possible without cloning the
 container. A struct or enum may store one direct `&T` or `&mut T` field when the
 type declares a lifetime (a mutable-reference field makes the type non-Copy).
-References still cannot be stored in `Vec`, `HashMap`, `Result`, `Box`, `Rc`,
-arrays or closures (`E0498`).
+Since 2.6.0 a shared reference may also be stored as a `Vec` element, a `Box`
+payload, a fixed-size array element, or an `Option`/`Result` payload, including
+nested combinations. `HashMap` elements, `Rc` payloads, tuple payloads, closure
+captures, mutable-reference elements and user-defined types that themselves carry
+references still reject a reference (`E0498`).
 
 A `for` loop over a `Vec<T>` value moves the vector. Since 2.3.0 a loop over
 `&Vec<T>` borrows it instead and yields `&T` items; a loop over `&mut Vec<T>`
@@ -1449,8 +1458,8 @@ t28 = (*(t27));
 ((*(t19))).f_count = t20;
 ```
 
-This is also why reference storage is limited: a raw pointer carries no lifetime
-information, so a reference field must name its lifetime parameter and every other
+This is also why stored references are checked: a raw pointer carries no lifetime
+information, so a reference field must name its lifetime parameter and a stored
 reference is permitted only where the compiler can prove the referent stays alive.
 
 ## Diagnostics
@@ -1459,7 +1468,7 @@ reference is permitted only where the compiler can prove the referent stays aliv
 | --- | --- | --- |
 | E0106 | `missing lifetime specifier` | a function returns a reference but has zero or two or more reference parameters, or a reference field has no declared lifetime |
 | E0261 | `use of undeclared lifetime name` | a type path names a lifetime the type does not declare |
-| E0498 | `references cannot be stored in this type (found &T)` | `&T` inside `Vec`, `HashMap`, `Result`, `Box`, an array or a closure; a `'static` reference field |
+| E0498 | `references cannot be stored in this type (found &T)` | a reference in a `HashMap` element, `Rc` payload, tuple payload, closure capture, mutable-reference element, a `'static` reference field, or a user type that itself carries a reference |
 | E0498 | `references cannot be captured by closures` | a closure body uses a captured reference |
 | E0499 | `cannot borrow X as mutable more than once at a time` | two overlapping mutable borrows, including two mutable borrows inside one expression |
 | E0502 | `cannot borrow X as immutable because it is also borrowed as mutable` | shared borrow while a mutable borrow is alive |
@@ -1477,19 +1486,21 @@ reference is permitted only where the compiler can prove the referent stays aliv
 Errors without a code (parser level): `reference patterns are not supported; match a
 reference scrutinee directly, bindings become references`.
 
-## Known limitations in 2.5.0
+## Known limitations in 2.6.0
 
 Version 1.3.0 introduced references, 1.4.0 added ownership and moves on top of
 them, and 1.5.0 added `==` between references. The current restrictions are:
 
-1. **Lifetime syntax is limited to reference fields.** A struct, enum, tuple or
-   `Option` may declare `<'a>` and hold `&'a T`/`&'a mut T`; function signatures use
-   the two elision rules or an explicit shared lifetime, and there are no lifetime
-   bounds, outlives relations or `'static` fields (see [Lifetimes](29-lifetimes.md)).
-2. **References cannot be stored in other aggregates.** `Vec`, `HashMap`, `Result`,
-   `Box`, arrays and closures cannot hold references (`E0498`). Keep the reference in
-   a local, or in the supported reference-field aggregates, for the duration of the
-   computation.
+1. **Lifetime syntax covers reference storage.** A struct, enum or tuple struct may
+   declare `<'a>` and hold `&'a T`/`&'a mut T`; function signatures use the two
+   elision rules or an explicit shared lifetime, and there are no lifetime bounds,
+   outlives relations or `'static` fields (see [Lifetimes](29-lifetimes.md)). Since
+   2.6.0 a shared reference may also be stored in `Vec`, `Box`, fixed-size arrays,
+   `Option` and `Result`, including nested combinations.
+2. **References cannot be stored in the remaining aggregates.** `HashMap` elements,
+   `Rc` payloads, tuple payloads, closures, mutable-reference elements and
+   user-defined types that themselves carry references still reject one (`E0498`),
+   and collecting references into a `Vec` is deliberately rejected.
 3. **Mutable references to user aggregates with heap fields are rejected.** `&mut` works
    for Copy values and for `String`, `Vec<T>`, `Rc<T>` and `Box<T>`, but not for a user
    struct or enum that contains a `String`, `Vec`, `Rc`, `Box` or Drop field (E0498).
@@ -1505,7 +1516,10 @@ them, and 1.5.0 added `==` between references. The current restrictions are:
    compares the pointed-to values. Since 2.3.0 borrowed collections can be
    iterated directly: `for x in &vec`, `for x in &mut vec`, `for x in &slice`,
    `for x in &mut slice` and `for (k, v) in &map`.
-8. **No raw pointers and no casts to or from references.**
+8. **No casts to or from references; raw pointers are separate unsafe values.**
+   `&value as *const T` and `&mut value as *mut T` are the supported conversions, and
+   a reference cannot be converted to a scalar or another aggregate (see
+   [Unsafe code and C FFI](32-unsafe-and-ffi.md)).
 9. **The borrow checker is conservative inside a single expression.** Passing two
    mutable borrows as the two arguments of one call, or combining them with `+`,
    is rejected with `E0499` even though the operations run in order. The
@@ -1531,13 +1545,15 @@ them, and 1.5.0 added `==` between references. The current restrictions are:
   `self` inside a method follows the same rule.
 - References never retain or release ORC allocations and cannot create cycles; ORC
   remains the only owner.
-- References cannot be stored in `Vec`, `HashMap`, `Result`, `Box`, arrays or
-  closures, and cannot be captured by closures; since 2.2.0 a struct, enum or tuple struct field may hold a direct
-  reference when the type names a lifetime parameter; `Option<&T>` and
-  tuple-typed fields are rejected with `E0498`. They can be
-  compared with `==` since 1.5.0 (the comparison reads the pointed-to values).
-  Mutable references to `String`, `Vec`, `Rc` and `Box` *are* allowed as
-  parameters, locals and return values in version 2.5.0.
+- A shared reference can be stored in `Vec`, `Box`, a fixed-size array, `Option` or
+  `Result`, including nested combinations, as a field, local, parameter or return
+  value. `HashMap` elements, `Rc` payloads, tuple payloads, closure captures,
+  mutable-reference elements and user-defined types that carry references are
+  rejected with `E0498`, and so is collecting references into a `Vec`. Since 2.2.0 a
+  struct, enum or tuple struct field may hold a direct reference when the type names
+  a lifetime parameter. References can be compared with `==` since 1.5.0 (the
+  comparison reads the pointed-to values). Mutable references to `String`, `Vec`,
+  `Rc` and `Box` *are* allowed as parameters, locals and return values in version 2.5.0.
 
 ## What next
 

@@ -1,0 +1,39 @@
+line index
+lines: 10
+bytes: 582
+words: 103
+longest line: 7 (70 bytes)
+index entries: 10
+word counts:
+  1: 9
+  2: 11
+  3: 9
+  4: 11
+  5: 11
+  6: 11
+  7: 13
+  8: 11
+  9: 11
+  10: 6
+keyword "line": 8 matches
+  1: A line index keeps borrowed views over owned lines.
+  2: The first pass owns the text and splits it into lines.
+  4: Borrowed line views stay valid because the owned text never moves.
+  5: Each view is a shared reference; the index owns no line.
+  6: Word counts, keyword matches and the longest line use the view.
+  7: A missing keyword returns None and a bad line number returns an error.
+  9: The final section prints every line's word count in order.
+  10: End of the embedded line index.
+keyword "the": 7 matches
+  2: The first pass owns the text and splits it into lines.
+  3: The second pass reads the borrowed view without copying.
+  4: Borrowed line views stay valid because the owned text never moves.
+  5: Each view is a shared reference; the index owns no line.
+  6: Word counts, keyword matches and the longest line use the view.
+  8: Index entries are counted in order, so the report is deterministic.
+  10: End of the embedded line index.
+keyword "zebra": no match
+first line with "borrowed":
+  A line index keeps borrowed views over owned lines.
+line 3: The second pass reads the borrowed view without copying.
+line 99: error: line 99 out of range

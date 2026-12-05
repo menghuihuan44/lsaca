@@ -272,15 +272,36 @@ does not allocate. In the generated C project an array type is a struct wrapper
 around a C array of the element type, so an array by value and an array field
 behave like any other aggregate.
 
-## Known limitations in 2.5.0
+Since 2.6.0 an array can hold shared references, including inside the other
+containers that accept them:
+
+```ls
+fn main() {
+    let a = 1i64;
+    let b = 2i64;
+    let refs = [&a, &b];
+    println!("{} {}", *refs[0], *refs[1]);
+}
+```
+
+Output:
+
+```text
+1 2
+```
+
+A reference array field follows the same lifetime rule as any stored reference
+and must name a declared lifetime.
+
+## Known limitations in 2.6.0
 
 * Arrays are not iterable by value, have no `.iter()` or `.iter_mut()` method,
   and there is no array pattern syntax: `let [a, b] = [1, 2];` and patterns
   such as `[1, 2, 3]` are parse errors.
-* References cannot be array elements: `[&i64; 2]` is rejected with
-  `error[E0498]: references cannot be stored in this type (found &i64)`.
-  References can be stored in struct, enum or tuple struct fields (see
-  [Lifetimes](29-lifetimes.md)), but not inside arrays.
+* Array elements may be shared references since 2.6.0 (see above); an array can
+  also nest inside a `Vec`, `Box`, `Option` or `Result`. Mutable-reference
+  elements are still rejected with `E0498`, as are arrays of user-defined types
+  that themselves carry references.
 * The length must be an integer literal or an integer `const`; there are no
   const generics and no general constant expressions in type positions.
 * There is no runtime-length array; use [`Vec`](15-standard-library.md#vec) when

@@ -294,8 +294,8 @@ or trait objects to be stored, and their types mention borrows and lifetimes.
 lsaca gives every closure the ordinary fn(Args) -> Ret type. Capture is by
 value, so the closure owns its environment, the type stays simple, and a closure
 can be returned or stored without impl Fn or Box<dyn Fn>. The price is that
-closures cannot borrow, which is the limitation above; borrow capture belongs to
-the broader reference-in-aggregates work, not to the closure syntax.
+closures cannot borrow, which is the limitation above; closure capture of a
+reference remains planned for v2.7.
 
 ## lsaca and Rust
 
@@ -304,7 +304,7 @@ the broader reference-in-aggregates work, not to the closure syntax.
 | Closure syntax | \|x\| x + 1 | \|x\| x + 1 | **Same.** |
 | Closure type | Unique anonymous type | Ordinary fn(Args) -> Ret | **Different model.** One function-value type keeps storage and returns simple; no impl Fn or Box<dyn Fn>. |
 | Capture | By reference by default; move to force ownership | By value always, at creation time | **Different model.** The closure owns its environment, so it cannot dangle; there is no borrow capture. |
-| Capture of a reference | Allowed | error[E0498]: references cannot be captured by closures | **Not implemented yet.** Recorded in the limitations and planned with the borrow-model completion. |
+| Capture of a reference | Allowed | error[E0498]: references cannot be captured by closures | **Not implemented yet (v2.7).** Recorded in the limitations and planned with the rest of the borrow model. |
 | move keyword | Forces capture by value | Accepted, but capture is already by value, so it changes nothing | **Design tradeoff.** Accepting it lets Rust code compile unchanged. |
 | Fn, FnMut, FnOnce | Three capture traits | No distinction; a closure is just fn(...) | **Design tradeoff.** The by-value rule removes the need for the three traits. |
 | Returning a capturing closure | Needs impl Fn(..) or Box<dyn Fn(..)> | Returns fn(i64) -> i64 directly | **Different model.** The environment is owned by the closure value, not borrowed from the stack. |

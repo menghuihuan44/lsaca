@@ -126,6 +126,20 @@ def _string_build_output(args):
     return "checksum=%d,%d" % (length, token_sum)
 
 
+def _vec_ref_views_output(args):
+    (n,) = _ints(args, (4000000,))
+    total = n * (n - 1) // 2
+    return "checksum=%d,%d" % (total + n - 1, total)
+
+
+def _line_views_output(args):
+    (n,) = _ints(args, (300000,))
+    if n <= 0:
+        return "checksum=0,0,0"
+    total = sum(len(str(i)) for i in range(n))
+    return "checksum=%d,%d,%d" % (total, n, 2)
+
+
 def _vec_memory_output(args):
     (n,) = _ints(args, (1000000,))
     return "checksum=%d" % (3 * n * (n - 1) // 2)
@@ -377,6 +391,8 @@ _IMPLEMENTATIONS = {
     "loop_sum": _loop_sum_output,
     "string_build": _string_build_output,
     "vec_memory": _vec_memory_output,
+"vec_ref_views": _vec_ref_views_output,
+"line_views": _line_views_output,
     "sort_i64": _sort_i64_output,
     "sort_insertion": _sort_insertion_output,
     "matrix_multiply": _matrix_multiply_output,

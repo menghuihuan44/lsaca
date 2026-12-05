@@ -8,6 +8,59 @@ Release dates before 2.3 were not recorded in the repository. This file was
 reconstructed on 2026-11-15 from the release documentation; entries describe
 user-visible behaviour, not the internal refactoring history.
 
+## [2.6.0] - 2026-12-05
+
+References become usable inside the owned containers lsaca already has. A shared
+reference stays a non-owning edge under ORC; the borrow checker, not the runtime,
+keeps the referent alive. The release scope was frozen in
+[ROADMAP.md](ROADMAP.md) and designed in
+[RFC 0006](rfcs/0006-references-in-owned-containers.md); self-referential
+structures are decided against in
+[ADR 0001](adr/0001-self-referential-structures.md).
+
+### Added
+
+- A shared reference `&'a T` may be the payload of `Vec<T>`, `Box<T>`, `[T; N]`,
+  `Option<T>` and `Result<T, E>`, nested through other supported containers
+  (`Vec<Option<&'a T>>`, `Box<[&'a T; 4]>`), and may appear as a struct or enum
+  field, a local, a parameter or a return value. A reference stored in a field
+  must name a declared lifetime, exactly as a direct reference field does;
+  locals, parameters and returns still elide it.
+- Aggregate-loan tracking for container payloads. Construction (`vec![&x]`,
+  `Some(&x)`, `Box::new(&x)`, `[&x]`, `Ok(&x)`) adopts the loan; `push` and
+  `insert` transfer it into the container; `pop`, `remove`, `first`, `last`,
+  `get` and an indexed copy return it; `clear` releases it. Loans are tracked
+  at whole-container granularity, so any element read keeps the referent
+  borrowed until the container's last use. Iterating a `Vec<&T>` keeps the
+  inner loan tracked.
+- A fifth real program, `lineindex`, with a byte-identical C counterpart and
+  golden output in the real-program gate.
+
+### Fixed
+
+- A reference returned by a consuming `Option::unwrap`/`expect` or the `Result`
+  equivalents now carries the aggregate's loans, so moving the referent while
+  the view is live is `E0505` instead of a use-after-free.
+- A place projection through a reference-typed field now registers the loan on
+  the pointee, so `let view = &holder.value; consume(holder.value); **view` is
+  `E0505`.
+
+### Changed
+
+- `E0498` keeps its number and now narrows to the storage positions that stay
+  unsupported: `HashMap` elements, `Rc` payloads, tuple payloads, closure
+  captures, mutable-reference elements and user-defined types that themselves
+  carry references. Its message names the containers that are allowed.
+- The language reference, tutorial, limitations page and standard-library
+  pages describe the new storage positions and move the remaining promises to
+  v2.7.
+
+### Not in this release
+
+`HashMap` elements and a borrowed `Entry` (v2.7), references captured by
+closures, references inside `Rc` payloads, mutable-reference elements,
+composition through user-defined reference-carrying types, variance and outlives
+relations, `'static` storage and self-referential structures (see ADR 0001).
 ## [2.5.0] - 2026-11-28
 
 This release opens the system boundary with a deliberately small unsafe layer and

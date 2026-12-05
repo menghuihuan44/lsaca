@@ -36,7 +36,7 @@ cargo build --release
 Expected output:
 
 ```text
-lsaca 2.5.0
+lsaca 2.6.0
 ```
 
 The compiler is a single binary at `target/release/lsaca` (`lsaca.exe` on
@@ -101,7 +101,7 @@ without lsaca.
 ## A slightly larger tour
 
 The following program uses a struct, an `impl` block, a `Box<T>`, an `Rc<T>`
-cell, the `?` operator and a format specifier, all verified to work in 2.5.0:
+cell, the `?` operator and a format specifier, all verified to work in 2.6.0:
 
 ```ls
 struct Point {
@@ -434,10 +434,10 @@ stops after N levels below the root package: `--depth 0` prints only the root,
 `--depth 1` prints its direct dependencies, and the default is unlimited. A
 missing, non-numeric or repeated depth exits with code `2`.
 
-The complete help text of version 2.5.0:
+The complete help text of version 2.6.0:
 
 ```console
-lsaca 2.5.0 - a small statically typed language with an ORC memory model
+lsaca 2.6.0 - a small statically typed language with an ORC memory model
 
 USAGE:
     lsaca <COMMAND> [OPTIONS] [FILE.ls]

@@ -1,10 +1,10 @@
 # Lifetimes
 
 Version 2.2 adds lightweight lifetimes for storing references in user-defined
-aggregate types. Before 2.2 a reference could only appear in a function
-signature; now a struct, enum or tuple struct field may hold `&'a T` or `&'a mut T`
-as long as the type names the lifetime. `Option<&T>` and tuple-typed fields
-remain rejected with `E0498`. This is not the full
+aggregate types. Version 2.6 extends the same rule to owned containers: a
+shared reference may be stored in a `Vec`, `Box`, fixed-size array, `Option` or
+`Result`, including nested combinations of those. A reference field must still
+name a declared lifetime parameter. This is not the full
 Rust lifetime system: there are no lifetime bounds, outlives requirements,
 variance checks or general inference, and all lifetime information is erased
 after type checking. The feature exists so a view type can bundle data with a
@@ -107,7 +107,7 @@ lifetime parameters that appear only in a return type: two elided input
 references with one borrowed return still produce
 `error[E0106]: missing lifetime specifier`.
 
-`'static` is **not** a supported field lifetime in 2.5.0. Every reference
+`'static` is **not** a supported field lifetime in 2.6.0. Every reference
 field must name a lifetime parameter that the type declares; a field such as
 `text: &'static str` is rejected with
 `error[E0498]: the 'static lifetime is not supported yet` and the note *use a
@@ -118,43 +118,58 @@ well.
 
 ## Where references may be stored
 
-References may be stored in these positions:
+A shared reference may be stored in these positions:
 
 * fields of user-defined structs, including tuple structs;
-* fields of user-defined enums, including variant payloads.
+* fields of user-defined enums, including variant payloads;
+* locals, parameters and return values;
+* payloads of `Vec<T>`, `Box<T>`, fixed-size arrays `[T; N]`, `Option<T>` and
+  `Result<T, E>`, and in any nesting of those, such as `Vec<Option<&'a T>>` or
+  `Box<[&'a T; 4]>`.
 
-`Option<&'a T>`, `Option<&'a mut T>` and tuple-typed fields such as
-`(&'a T, &'a T)` are **not** accepted: they are rejected with
-`error[E0498]: references cannot be stored in this type`.
-
-References are still rejected everywhere else, with
-`error[E0498]: references cannot be stored in this type`: type arguments
-such as `Vec<&'a T>`, `Result<&'a T, E>`, `HashMap<&'a K, V>`, `Rc<&'a T>`,
-`Box<&'a T>`, array element types such as `[&'a T; N]`, and values captured
-by closures. A reference in an aggregate still cannot be widened into one of
-those containers.
+These forms accept a shared reference only; a mutable-reference element such as
+`Vec<&'a mut T>` is rejected. The remaining rejections use `error[E0498]`. When
+a reference is stored in a container the diagnostic names the supported
+containers: `error[E0498]: references cannot be stored in this type (found
+&i64); v2.6 allows them in Vec, Box, arrays, Option and Result`. Still rejected
+are `HashMap` elements, `Rc` payloads, tuple payloads such as `(&'a T, &'a T)`
+(a tuple local itself is fine), closures that capture a reference,
+mutable-reference elements, and user-defined types that themselves carry
+references (`Vec<Row<'a>>` is rejected, while `Vec<&'a Row<'a>>` is accepted).
+A reference field with no named lifetime is `E0106`, and a `'static` field
+lifetime is `E0498`; see below.
 
 ## How much checking is done
 
 The borrow checker tracks an aggregate containing references like any other
 value: the borrow lives as long as the aggregate, copying or moving the
 aggregate carries the borrow, and dropping or overwriting the aggregate ends
-it. The conservative checks that reject returning a reference to a local
-`error[E0515]` and assigning a temporary borrow `error[E0597]` are
-extended to aggregates. Beyond that, checking is intentionally simple: named
-lifetimes are not compared for equality or subtyping, there are no outlives
-bounds, and variance is not checked, so some programs Rust accepts are rejected
-and lifetime mistakes are not all caught at compile time.
+it. A stored reference is tracked at whole-container granularity: the loan
+starts when the container is constructed and grows with `push` or `insert`; it
+is released when the reference is removed with `pop` or `remove`, on `clear`,
+or at the container's last use, so the referent can be moved only after that.
+A view copied out of the container keeps the loan alive, and so does a
+temporary `unwrap`/`expect` of a container returned from a function;
+`Option::unwrap`/`expect` and the `Result` equivalents transfer the loan, and a
+projection through a reference-typed field keeps it. Moving or dropping the
+referent while the loan is live is `error[E0505]`. The conservative checks that
+reject returning a reference to a local `error[E0515]` and assigning a
+temporary borrow `error[E0597]` are extended to aggregates. Beyond that,
+checking is intentionally simple: named lifetimes are not compared for
+equality or subtyping, there are no outlives bounds, and variance is not
+checked, so some programs Rust accepts are rejected and lifetime mistakes are
+not all caught at compile time.
 
-## Known limitations in 2.5.0
+## Known limitations in 2.6.0
 
-* Lifetime support is limited to direct reference fields in user structs,
-  tuple structs and enums. `Option<&T>`, tuple-typed fields and references in
-  `Vec`, `Result`, `HashMap`, `Rc`, `Box`, arrays and closures are rejected
-  with `E0498`.
+* References are still rejected in `HashMap` elements, `Rc` payloads, tuple
+  payloads, closure captures, mutable-reference elements and user-defined
+  types that themselves carry references (`Vec<Row<'a>>`); these are planned
+  for v2.7. Collecting references into a `Vec` is deliberately rejected with
+  `E0498` and is also a current limitation.
 * There are no lifetime bounds (`'a: 'b`), no outlives requirements, no
   higher-ranked lifetimes, no variance checks and no named-lifetime
-  equivalence checks.
+  equivalence checks. These relations are planned for v2.7.
 * Lifetime inference is limited to the elision rules above. Reference fields
   must name a lifetime parameter; elided reference fields are rejected, and a
   `'static` reference field is rejected with `E0498` ("the 'static lifetime is
@@ -167,8 +182,12 @@ and lifetime mistakes are not all caught at compile time.
 ## Summary
 
 * A struct, enum or tuple struct field may hold `&'a T` or `&'a mut T`; the
-  item must declare `<'a>` and the field must name it. `Option<&T>` and
-  tuple-typed fields are rejected with `E0498`.
+  item must declare `<'a>` and the field must name it.
+* Since 2.6.0 a shared reference may also be stored in a `Vec`, `Box`,
+  fixed-size array, `Option` or `Result`, including nested combinations, as a
+  field, local, parameter or return value. `HashMap`, `Rc`, tuple payloads,
+  closures, mutable-reference elements and user types that carry references
+  are rejected with `E0498`.
 * `impl<'a> View<'a>` blocks and functions returning such aggregates use the
   same lifetime parameters.
 * Elision covers function and method signatures and struct paths; `'static` is

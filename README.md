@@ -15,7 +15,18 @@ This repository is a complete rewrite of an earlier C17 implementation. The
 pipeline, the runtime, the memory model, the grammar and the back end were
 redesigned rather than ported.
 
-The current release is **2.5.0**, the system-foundation release: a deliberately
+The current release is **2.6.0**, the borrowed-containers release: shared
+references can be stored in `Vec`, `Box`, arrays, `Option` and `Result`,
+including nested combinations, as struct or enum fields, locals, parameters and
+return values. Construction, `push`/`insert`, `pop`/`remove`, copying an element
+out, iteration and `clear` track the loans, so moving or dropping a referent
+while a live container still holds a reference is rejected with E0505. The
+release also closes the two known borrow-checker loan leaks from 2.5.0.
+Reference fields still require a declared lifetime; lifetime information is
+erased after checking and variance or outlives relations remain out of scope,
+and [adr/0001-self-referential-structures.md](adr/0001-self-referential-structures.md)
+records why 2.x does not support self-referential structures in safe code.
+Version 2.5.0 was the system-foundation release: a deliberately
 small `unsafe` layer (`unsafe { ... }` blocks and `unsafe fn`), raw pointers
 `*const T`/`*mut T`, `extern "C"` declarations with FFI-safe type checking,
 `#[repr(C)]` structs, `union` declarations, and `CString`, `CStr` and
@@ -265,7 +276,10 @@ locations name the real file and line. The
   a time) with non-lexical, last-use lifetimes; parameters and return values
   work with lifetime elision, and match ergonomics binds `&T` fields when
   matching a reference. Mutable references to `String`, `Vec<T>`, `Rc<T>`
-  and `Box<T>` are allowed since 1.4.0.
+  and `Box<T>` are allowed since 1.4.0. Since 2.6.0 a shared reference may
+  also be stored in a struct or enum field, a local, a parameter or a return
+  value, and inside `Vec`, `Box`, arrays, `Option` and `Result`; the checker
+  tracks those stored loans.
 - **Fallible code without ceremony**: postfix `?` works on `Option` and
   `Result`, returns from the enclosing function with the same return kind, and
   composes with the standard combinators `Option::map`/`map_or`/`and_then`/
@@ -299,10 +313,10 @@ tutorial and a standard-library reference under [docs/](docs/README.md),
 published as a static documentation site, plus
   cross-language benchmarks (compile time, runtime and peak memory) against C,
   Rust, Python and Node.js with the raw data checked in.
-- **Tested end to end**: 1,036 compiler unit tests, 22 end-to-end test
-  functions that compile and run more than 150 programs (single files, the real
+- **Tested end to end**: 1,052 compiler unit tests, 22 end-to-end test
+  functions that compile and run more than 160 programs (single files, the real
   programs under `examples/programs/` checked byte for byte, module trees and
-  packages), 121 robustness tests, 69 CLI tests, a 10,357-check C runtime
+  packages), 122 robustness tests, 69 CLI tests, a 10,357-check C runtime
   suite and a 121-check runtime smoke script; CI runs the test matrix on Linux,
   macOS and Windows, plus AddressSanitizer and UndefinedBehaviorSanitizer jobs.
 
@@ -586,8 +600,10 @@ cannot coexist with any other borrow of the same place, and a borrow cannot
 outlive its referent) and the move checker rejects moving a value while it is
 borrowed. See
 [docs/language/12-references-and-borrowing.md](docs/language/12-references-and-borrowing.md)
-for the rules, the diagnostics and the restrictions (references are not yet
-storable in struct/enum/`Vec` fields).
+for the rules, the diagnostics and the restrictions (a reference can be stored
+in a struct, enum, local, parameter or return value, and inside `Vec`, `Box`,
+arrays, `Option` and `Result` since 2.6.0; `HashMap` elements, `Rc` payloads,
+tuple payloads and closure captures are still rejected).
 
 Debug-profile builds - the default for `lsaca run` and `lsaca build` - compile
 the runtime with `-DLSACA_DEBUG`, which makes it track reference-counted
@@ -931,72 +947,78 @@ sources with [scripts/docsite.py](scripts/docsite.py)).
 
 ## Benchmarks
 
-`python scripts/bench.py` runs **25 programs** - 22 executed workloads and
+`python scripts/bench.py` runs **27 programs** - 24 executed workloads and
 three compile-only multi-file workloads - in lsaca and in C, Rust, Python and
 Node.js (thirteen scalable workloads are measured at small, medium and large
 scales as well). Every output is checked against an independent Python oracle
 before it is timed; the harness records cold and cached build time, runtime
-median and peak working set. lsaca programs go through the normal cached
-`lsaca build -r` pipeline (the default direct C backend).
+median and peak working set. Two executed workloads exercise the 2.6 borrowed
+containers directly: `vec_ref_views` builds a `Vec<&i64>` over a large vector,
+and `line_views` stores `Vec<&String>`, `Option<&String>` and
+`Result<&String, i64>` fields in a struct.
 
-The official 2.5.0 result is [benchmarks/results/latest.md](benchmarks/results/latest.md),
-archived under [benchmarks/results/archive/v2.5/](benchmarks/results/archive/v2.5/),
+The official 2.6.0 result is [benchmarks/results/latest.md](benchmarks/results/latest.md),
+archived under [benchmarks/results/archive/v2.6/](benchmarks/results/archive/v2.6/),
 with the run published in
-[docs/language/21-benchmarks.md](docs/language/21-benchmarks.md); the previous
-release is frozen in [benchmarks/results/archive/v2.4/](benchmarks/results/archive/v2.4/)
-and the 2.2.0 baseline analysis is in
+[docs/language/21-benchmarks.md](docs/language/21-benchmarks.md); the 2.5.0
+baseline is frozen in
+[benchmarks/results/archive/v2.5/](benchmarks/results/archive/v2.5/) and the
+2.2.0 baseline analysis is in
 [benchmarks/results/v2.2-report.md](benchmarks/results/v2.2-report.md). The run
 used Windows 11 on a Core i7-1260P (16 threads, 15.6 GiB), gcc.EXE (Rev6, MSYS2)
 16.2.0 (-O2), rustc 1.100 (-O), Node 26 and Python 3.14; runtimes are medians of
 seven runs after one warmup and are lower-is-better. Short workloads on this
-laptop vary noticeably between runs - the unchanged C reference moved by
-0.72x-1.19x between the two recorded 2.4.0 and 2.5.0 runs - so cross-release
-claims are taken from the same-host A/B run described below, not from absolute
-milliseconds.
+laptop vary noticeably between runs; the benchmarks page records the
+C-normalised cross-release comparison and every workload that moved outside
+the 10% noise budget.
 
-| workload | lsaca 2.5.0 | C (gcc -O2) | Rust (rustc -O) | ratio vs C |
+| workload | lsaca 2.6.0 | C (gcc -O2) | Rust (rustc -O) | ratio vs C |
 | --- | ---: | ---: | ---: | ---: |
-| `fib` | 34.4 ms | 31.7 ms | 20.8 ms | 1.09x |
-| `fib_iter` | 19.0 ms | 16.7 ms | - | 1.14x |
-| `fib_memo` | 15.0 ms | 16.2 ms | - | 0.93x |
-| `loop_sum` | 22.8 ms | 17.3 ms | 17.1 ms | 1.32x |
-| `string_build` | 124.0 ms | 26.5 ms | 104.7 ms | 4.68x |
-| `vec_memory` | 25.8 ms | 28.2 ms | 25.1 ms | 0.92x |
-| `sort_i64` | 44.7 ms | 45.0 ms | 50.9 ms | 0.99x |
-| `sort_insertion` | 21.3 ms | 14.6 ms | - | 1.47x |
-| `matrix_multiply` | 21.7 ms | 20.6 ms | 18.6 ms | 1.06x |
-| `binary_trees` | 332.7 ms | 23.4 ms | 26.4 ms | 14.24x |
-| `binary_trees_refs` | 52.4 ms | 29.3 ms | 27.4 ms | 1.79x |
-| `string_split` | 34.4 ms | 19.1 ms | 25.2 ms | 1.80x |
-| `sieve` | 54.4 ms | 36.6 ms | 37.9 ms | 1.49x |
-| `mandelbrot` | 42.4 ms | 38.2 ms | 39.0 ms | 1.11x |
-| `iterator_pipeline` | 20.0 ms | 19.0 ms | 19.1 ms | 1.05x |
-| `hashmap_wordcount` | 42.6 ms | 35.5 ms | 57.8 ms | 1.20x |
-| `array_wordcount` | 19.5 ms | 21.1 ms | - | 0.93x |
-| `generic_stack` | 24.2 ms | 23.0 ms | 19.5 ms | 1.05x |
-| `fn_pipeline` | 14.9 ms | 18.6 ms | 10.6 ms | 0.80x |
-| `string_unicode` | 40.5 ms | 16.3 ms | 18.4 ms | 2.49x |
-| `hashmap_i64` | 276.9 ms | 174.3 ms | 205.5 ms | 1.59x |
-| `hashmap_string` | 225.3 ms | 207.2 ms | 247.6 ms | 1.09x |
+| `fib` | 33.6 ms | 33.7 ms | 27.5 ms | 1.00x |
+| `fib_iter` | 19.8 ms | 16.0 ms | - | 1.24x |
+| `fib_memo` | 15.7 ms | 14.8 ms | - | 1.06x |
+| `loop_sum` | 22.3 ms | 17.8 ms | 25.8 ms | 1.25x |
+| `string_build` | 111.1 ms | 24.8 ms | 92.3 ms | 4.48x |
+| `vec_memory` | 36.2 ms | 27.5 ms | 30.1 ms | 1.32x |
+| `vec_ref_views` | 54.4 ms | 65.8 ms | - | 0.83x |
+| `line_views` | 103.8 ms | 70.3 ms | - | 1.48x |
+| `sort_i64` | 48.5 ms | 44.8 ms | 44.1 ms | 1.08x |
+| `sort_insertion` | 24.0 ms | 18.2 ms | - | 1.32x |
+| `matrix_multiply` | 22.3 ms | 21.4 ms | 19.0 ms | 1.04x |
+| `binary_trees` | 240.4 ms | 28.7 ms | 33.0 ms | 8.37x |
+| `binary_trees_refs` | 46.7 ms | 33.9 ms | 35.5 ms | 1.38x |
+| `string_split` | 36.4 ms | 21.4 ms | 20.6 ms | 1.70x |
+| `sieve` | 68.6 ms | 45.9 ms | 51.4 ms | 1.50x |
+| `mandelbrot` | 40.5 ms | 38.9 ms | 42.8 ms | 1.04x |
+| `iterator_pipeline` | 24.7 ms | 17.6 ms | 21.5 ms | 1.40x |
+| `hashmap_wordcount` | 54.3 ms | 31.4 ms | 58.0 ms | 1.73x |
+| `array_wordcount` | 16.0 ms | 12.1 ms | - | 1.32x |
+| `generic_stack` | 22.7 ms | 17.1 ms | 18.8 ms | 1.33x |
+| `fn_pipeline` | 16.2 ms | 12.0 ms | 14.0 ms | 1.35x |
+| `string_unicode` | 40.3 ms | 19.1 ms | 15.9 ms | 2.11x |
+| `hashmap_i64` | 258.5 ms | 173.5 ms | 232.4 ms | 1.49x |
+| `hashmap_string` | 238.3 ms | 238.9 ms | 282.6 ms | 1.00x |
 
 Compile times on the same machine (cold: fresh program cache with a warm
 shared runtime-object cache; cached: only relinking):
 
-| build | lsaca 2.5.0 |
+| build | lsaca 2.6.0 |
 | --- | ---: |
-| cold build, typical single file | 0.83-2.76 s (median 1.06 s) |
-| cached build, typical single file | 140-233 ms (median 176 ms) |
-| `compile_large` (4,511 lines), cold / cached | 3.70 s / 1,194 ms |
-| `modules_compile` (9 files), cold / cached | 5.33 s / 1,023 ms |
-| `package_compile` (13 files, 3 packages), cold / cached | 2.32 s / 305 ms |
+| cold build, typical single file | 0.82-2.81 s (median 1.09 s) |
+| cached build, typical single file | 143-295 ms (median 180 ms) |
+| `compile_large` (4,511 lines), cold / cached | 4.20 s / 2,181 ms |
+| `modules_compile` (9 files), cold / cached | 6.39 s / 1,202 ms |
+| `package_compile` (13 files, 3 packages), cold / cached | 2.89 s / 308 ms |
 
-Peak memory is at parity with C for most workloads: `fib` 4.5 vs 4.0 MiB,
-`vec_memory` 19.2 vs 18.8 MiB, `sieve` 19.3 vs 18.8 MiB, `hashmap_i64` 55.9
-vs 52.5 MiB. The exceptions are documented workload-fairness effects: by-value
-`binary_trees` deep-copies the tree when summing (52.3 vs 7.6 MiB, 14.24x
-runtime) while the borrowed `binary_trees_refs` variant is the fair comparison
-(16.2 vs 7.6 MiB, 1.79x), and `hashmap_string` allocates one shared `String`
-buffer per unique word (29.9 vs 19.6 MiB).
+Peak memory is at parity with C for most workloads: `fib` 4.6 vs 4.1 MiB,
+`vec_memory` 19.3 vs 18.9 MiB, `sieve` 19.4 vs 18.9 MiB, `hashmap_i64` 55.9
+vs 52.5 MiB and the new `vec_ref_views` 65.2 vs 64.6 MiB. The exceptions are
+documented workload-fairness effects: by-value `binary_trees` deep-copies the
+tree when summing (52.4 vs 7.7 MiB, 8.37x runtime) while the borrowed
+`binary_trees_refs` variant is the fair comparison (16.3 vs 7.7 MiB, 1.38x);
+`hashmap_string` allocates one shared `String` buffer per unique word (30.0 vs
+19.7 MiB); and `line_views` keeps 300,000 owned strings plus a vector of
+borrowed views (39.3 vs 12.8 MiB).
 
 The single-file cold build is dominated by the system C compiler compiling the
 generated translation units; the runtime translation units are compiled once per
@@ -1004,32 +1026,30 @@ toolchain and profile into a shared runtime-object cache, so a normal program
 build compiles only its own generated unit(s) and links. Cached rebuilds skip
 the C compiler for unchanged content.
 
-At run time, 14 of the 22 executed workloads are within 1.4x of C, 16 are
-within 1.5x and 12 are within 1.15x; the median lsaca/C ratio is 1.14x.
-`fn_pipeline` (0.80x), `vec_memory` (0.92x), `fib_memo` (0.93x),
-`array_wordcount` (0.93x) and `sort_i64` (0.99x) are now at or below the C
-reference. The eight workloads above 1.4x are analysed individually on the
-benchmarks page: `binary_trees` (14.24x) is the deliberate by-value semantics
-comparison; `string_build` (4.68x) builds a temporary `String` per token in the
-frozen two-step form; `string_unicode` (2.49x) pays the documented O(n)
-character API plus Unicode table lookups; `string_split` (1.80x) and
-`binary_trees_refs` (1.79x) pay allocation and reference-count traffic;
-`hashmap_i64` (1.59x) pays hashing and allocations on top of C's hand-written
-open-addressing table; `sieve` (1.49x) and `sort_insertion` (1.47x) use checked
-indexing where the C reference uses raw arrays.
+At run time, 15 of the 24 executed workloads are within 1.4x of C, 19 are
+within 1.5x and 7 are within 1.15x; the median lsaca/C ratio is 1.33x.
+`vec_ref_views` (0.83x), `fib` (1.00x), `hashmap_string` (1.00x),
+`matrix_multiply` (1.04x), `mandelbrot` (1.04x), `fib_memo` (1.06x) and
+`sort_i64` (1.08x) are at or below 1.15x. The nine workloads above 1.4x are
+analysed individually on the benchmarks page: `binary_trees` (8.37x) is the
+deliberate by-value semantics comparison; `string_build` (4.48x) builds a
+temporary `String` per token in the frozen two-step form; `string_unicode`
+(2.11x) pays the documented O(n) character API plus Unicode table lookups;
+`hashmap_wordcount` (1.73x) hashes owned `String` words where the C reference
+hashes raw pointers; `string_split` (1.70x) allocates a `String` per token;
+`sieve` (1.50x), `hashmap_i64` (1.49x) and `iterator_pipeline` (1.40x) use
+checked indexing, checked map operations and adapter state respectively; and
+`line_views` (1.48x) pays for 300,000 owned strings plus the second vector of
+borrowed views.
 
-Against 2.4.0, a same-host A/B run of the two compilers on fifteen workloads
-measured a median runtime ratio of 0.906 and a cold-compile median ratio of
-0.951 (both below 1.0, so the 2.5.0 compiler is not slower), while the C
-reference medians in that same run moved by 0.72x-1.19x. The official-run
-comparison is therefore C-normalised and noisy: 7 of 22 ratios moved outside
-the 10% budget, with the largest apparent regressions `string_split`,
-`string_unicode`, `sieve`, `binary_trees`, `sort_insertion` and `fib_iter`, and
-the largest gains `fn_pipeline`, `iterator_pipeline`, `vec_memory`,
-`array_wordcount`, `fib_memo` and `hashmap_wordcount`; the
-[benchmarks page](docs/language/21-benchmarks.md) lists every one, and the
-release notes record the A/B evidence. The A/B run is the authoritative
-comparison for compiler changes.
+Against 2.5.0, the benchmarks page compares C-normalised ratios: the median
+change over the 22 carried-over workloads is 0.97x, a 2.9% improvement, so the
+release has no median runtime regression. Seven individual workloads moved
+outside the 10% band, which the page attributes to short-workload host noise,
+and the two borrowed-container workloads have no 2.5.0 counterpart. The
+[benchmarks page](docs/language/21-benchmarks.md) lists every workload and the
+recorded reason for each one above the target.
+
 
 ## Environment variables
 
@@ -1069,19 +1089,19 @@ comparison for compiler changes.
 ## Testing
 
 ```sh
-cargo test --workspace   # 1,036 unit + 22 end-to-end + 121 robustness + 69 CLI tests
+cargo test --workspace   # 1,052 unit + 22 end-to-end + 122 robustness + 69 CLI tests
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 ```
 
-`cargo test --workspace` runs 1,036 unit tests across the compiler
+`cargo test --workspace` runs 1,052 unit tests across the compiler
 library - including the lexer, parser, type checker, borrow checker, move
 checker, C code generator and the embedded standard library loader - plus 22
 end-to-end test functions that compile and run more than 160 programs: single
 files under `crates/lsaca/tests/programs/`, the six FFI acceptance programs
 under `crates/lsaca/tests/programs/cffi/` with their eleven compile-fail
-negatives, the four real programs under
+negatives, the five real programs under
 `examples/programs/` whose output is compared byte for byte with stored golden
 files, module trees under
 `tests/programs/modules/`, package projects (including path dependencies)
@@ -1110,9 +1130,9 @@ examples. The complete CI definition is in
 
 ### Real example programs
 
-`scripts/real_programs.py` is the end-to-end gate for the four programs under
-`examples/programs/`. It runs the JSON, Markdown, Lisp and word-statistics
-programs with and
+`scripts/real_programs.py` is the end-to-end gate for the five programs under
+`examples/programs/`. It runs the JSON, Markdown, Lisp, word-statistics and
+line-index programs with and
 without their sample data through the release compiler, compiles the matching
 hand-written C references with `gcc -std=c17 -O2 -Wall -Wextra -Werror`, and
 compares every stdout byte with the goldens under

@@ -176,9 +176,11 @@ Rust's checker is more precise; lsaca's is deliberately conservative and cheap.
 The practical difference appears with control flow that returns a borrow from a
 branch: lsaca may reject a program that Rust accepts.
 
-References are views, not owners. They cannot outlive the value they point at,
-and until v2.6 they cannot be stored inside `Vec`, `HashMap`, `Option`,
-`Result` or `Box`. A reference field in a struct is allowed when the struct
+References are views, not owners. They cannot outlive the value they point at.
+Since 2.6.0 a shared reference can be stored inside `Vec`, `Box`, `Option`,
+`Result` or a fixed-size array, nested in any combination; `HashMap` elements,
+`Rc` payloads, tuple payloads, closures and mutable-reference elements still
+reject one (`E0498`). A reference field in a struct is allowed when the struct
 declares a lifetime:
 
 ```ls
@@ -285,8 +287,8 @@ model is called ORC. You do not call the collector yourself.
 | Explicit clone | `.clone()` | `.clone()` | **Same.** |
 | Borrow rules | Many shared xor one mutable | Many shared xor one mutable | **Same.** |
 | Borrow checker precision | Full NLL, more programs accepted | Single forward pass, conservative; some accepted-by-Rust programs are rejected | **Different model.** The checker is intentionally cheap and predictable; it proves aliasing, not memory safety, because ORC handles release. |
-| References in `Vec`/`Option`/`Result` | Allowed | `E0498` until v2.6 | **Not implemented yet.** The v2.6 contract covers references in owned containers; see [ROADMAP](../language/16-roadmap.md). |
-| Reference fields | `struct S<'a> { r: &'a T }` | Same, one direct reference field | **Different model.** Lifetimes are lightweight: declared, checked for the field, then erased. No bounds or variance yet. |
+| References in `Vec`/`Box`/`Option`/`Result`/arrays | Allowed | Allowed since 2.6.0 for shared references, including nested combinations | **Same for these containers.** Still rejected: `HashMap` elements, `Rc` payloads, tuple payloads, closure captures and mutable-reference elements. See [Lifetimes](../language/29-lifetimes.md). |
+| Reference fields | `struct S<'a> { r: &'a T }` | Same, one reference field (direct or in an owned container) with a declared lifetime | **Different model.** Lifetimes are lightweight: declared, checked for the field, then erased. No bounds or variance yet. |
 | Closure captures | By reference, by value or `move` | By value only; `move` is accepted but a no-op | **Different model.** Capturing a reference is rejected; clone the value into the closure when needed. Chapter 10 shows the workaround. |
 | Shared mutation | `Rc<T>` immutable, `RefCell<T>` for mutation | `Rc<T>` is a mutable cell with `get()`/`set()` | **Different model.** One type instead of two, no runtime borrow flag, no `Arc` while single-threaded. |
 | Cycles | `Rc` cycles leak; `Weak` breaks them | ORC trial-deletion collector reclaims cycles | **Different model.** The runtime pays a small collection cost so user code does not need `Weak`. |
@@ -301,8 +303,11 @@ collection, mutable `Rc`). Ordinary ownership code looks the same.
 
 * Keep moves and borrows, but expect some Rust-accepted borrowing to need
   restructuring: the checker is a single conservative forward pass.
-* Borrowed containers are not available yet: `Vec<&T>` is rejected, and a
-  reference field must be direct, not wrapped in `Option` or `Result`.
+* Borrowed containers cover shared references only: `Vec<&T>`, `Box<&T>`,
+  `Option<&T>`, `Result<&T, E>` and `[&T; N]` work, nested in any combination.
+  `HashMap` elements, `Rc` payloads, tuple payloads, closure captures and
+  mutable-reference elements are still rejected, and a reference field must
+  name a declared lifetime.
 * Closures capture by value, so clone a value or share an `Rc<T>` instead of
   capturing `&T`.
 * Use `Rc<T>` directly for shared mutation: there is no `RefCell` or

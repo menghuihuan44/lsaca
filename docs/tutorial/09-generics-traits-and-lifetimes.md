@@ -5,7 +5,7 @@ a generic function can say what it needs. Lifetimes let a struct borrow data
 without owning it. Rust programmers will recognize all three, but lsaca
 implements a deliberately smaller version of each: generic bodies are checked
 per instantiation, traits have no associated items, and lifetimes are a light
-named-lifetime system for direct reference fields.
+named-lifetime system for stored references.
 
 The complete references are [Generics](../language/17-generics.md),
 [Traits](../language/18-traits.md) and [Lifetimes](../language/29-lifetimes.md).
@@ -358,42 +358,42 @@ unused lifetime parameter (`E0392`) are separate errors. A `'static` reference
 field is rejected with `E0498`, because storing a static borrow in a struct is
 not supported yet; an explicit `'static` in a function signature is fine.
 
-## References in containers are not implemented yet
+## References in containers
 
-Only direct reference fields are supported: a struct field, a tuple-struct
-field or an enum variant payload of the form `&'a T` or `&'a mut T`. A
-reference inside a container is rejected:
+Since 2.6.0 a shared reference may be stored in an owned container: `Vec<T>`,
+`Box<T>`, a fixed-size array `[T; N]`, `Option<T>` and `Result<T, E>`, nested
+in any combination, as a struct or enum field, a local, a parameter or a return
+value. The reference must still name a declared lifetime, and a `'static`
+reference field is rejected with `E0498`. This example prints `hi`:
 
-```ls,compile-fail
+```ls
 struct Holder<'a> {
     value: Option<&'a str>,
 }
 
 fn main() {
-    println!("never compiled");
+    let text = String::from("hi");
+    let holder = Holder { value: Some(text.as_str()) };
+    println!("{}", holder.value.unwrap());
 }
 ```
 
-Error:
+Output:
 
 ```text
-error[E0498]: references cannot be stored in this type (found Option<&str>)
-  --> example-08.ls:2:5
-   |
- 2 |     value: Option<&'a str>,
-   |     ^^^^^
-
-lsaca: example-08.ls: could not compile example-08.ls due to previous error(s)
+hi
 ```
 
-The same rule covers `Option<&T>`, `Option<&mut T>`, `Vec<&T>`,
-`Result<&T, E>`, `HashMap<&K, V>`, `Box<&T>`, `Rc<&T>`, tuple fields,
-array elements and closure captures. The diagnostic points at the field and
-names the container type.
+`HashMap` elements, `Rc` payloads, tuple payloads, closure captures,
+mutable-reference elements (`Vec<&'a mut T>`) and user-defined types that
+themselves carry references (`Vec<Row<'a>>`; use `Vec<&'a Row<'a>>` instead)
+are still rejected with `E0498`. Collecting references into a `Vec` is
+deliberately rejected as a current limitation.
 
-This is a deliberate staging decision, not a permanent prohibition. The
-roadmap puts borrowed containers in v2.6 and the remaining borrow-model work in
-v2.7. Until those releases, store owned values (`String`, `Vec<T>`, `Box<T>`),
+The remaining borrow-model work — lifetime variance, outlives relations,
+lifetime equality, generic lifetime bounds, borrowed `HashMap` entries, closure
+captures, `Rc` payloads, mutable-reference elements and user-type composition —
+moves to v2.7. Until then, store owned values (`String`, `Vec<T>`, `Box<T>`),
 store indices or ranges instead of references, or pass a borrowed slice as a
 function argument and borrow only for the call.
 
@@ -409,10 +409,12 @@ the authority on each item:
 * no lifetime bounds or outlives clauses such as `'a: 'b`, no variance, no
   subtyping between lifetime-parameterized types, and no way to require two
   lifetimes to be equal;
-* no references in containers, as shown above;
+* no references in `HashMap` elements, `Rc` payloads, tuple payloads, closure
+  captures, mutable-reference elements or user-defined types that carry
+  references;
 * no user-defined `Copy` or `Clone`, and no derive attributes.
 
-The lifetime checker is conservative and single-pass. It accepts many programs
+The lifetime checker is conservative and single-pass. It rejects many programs
 that Rust accepts, but it does not reason about variance or outlives
 relationships, so some Rust-accepted programs are rejected and some mistakes
 are not caught. When in doubt, tie the returned aggregate to one input
@@ -431,10 +433,10 @@ reference and keep the borrow short.
 | Associated types, constants, generic methods | Yes | No | **Not implemented yet.** Use a separate trait or a free function. |
 | Supertraits and blanket impls | Yes | No | **Not implemented yet.** Repeat the bounds where needed. |
 | Const generics and default type parameters | Yes | No | **Not implemented yet.** Use a fixed-size type or a runtime length. |
-| Named lifetimes on reference fields | `struct S<'a> { field: &'a T }` | `struct S<'a> { field: &'a T }` | **Same.** Direct reference fields are the supported case. |
+| Named lifetimes on reference storage | `struct S<'a> { field: &'a T }` | Same, plus shared references in `Vec`, `Box`, arrays, `Option` and `Result` since 2.6.0 | **Same for those containers.** A reference field must name a declared lifetime. |
 | Lifetime elision | Full elision rules | One input reference flows to the output | **Different model.** A simplified rule; write the lifetime explicitly when there is more than one input. |
-| Variance, outlives and lifetime equality | Yes | No | **Not implemented yet.** The v2.6/v2.7 roadmap covers the borrow-model completion; the checker stays conservative. |
-| References in containers | `Vec<&T>`, `Option<&T>`, `Box<&T>` | Direct fields only | **Not implemented yet.** Borrowed containers are scheduled for v2.6, the rest of the model for v2.7. |
+| Variance, outlives and lifetime equality | Yes | No | **Not implemented yet (v2.7).** The checker stays conservative. |
+| References in containers | `Vec<&T>`, `Option<&T>`, `Box<&T>`, `HashMap` values | Shared references in `Vec`, `Box`, arrays, `Option` and `Result` since 2.6.0 | **Different model.** `HashMap` elements, `Rc` payloads, tuple payloads, mutable-reference elements and user-type composition are rejected. |
 | `'static` reference fields | Yes | Rejected with `E0498` | **Not implemented yet.** Use a named lifetime parameter instead. |
 | Trait objects | `dyn Trait` anywhere | Behind `Box`, `Rc`, `&` or `&mut` only | **Different model.** Generic bounds are static dispatch; trait objects are a separate, narrower feature. |
 | Generated code | LLVM with monomorphization | One C function per instantiation | **Tooling.** The generated C is readable and names are mangled with crate and module qualifiers. |
@@ -448,9 +450,11 @@ reference and keep the borrow short.
   foreign and built-in types cannot receive user impls.
 * Write the lifetime explicitly when more than one input reference could
   flow to the output; elision is deliberately simpler than Rust.
-* Keep reference-typed fields direct until v2.6; `Vec<&T>` and similar
-  containers are rejected. Generic bodies are checked per instantiation, so
-  exercise every instantiation you ship.
+* A shared reference can be stored in `Vec`, `Box`, arrays, `Option` and
+  `Result` since 2.6.0; `HashMap`, `Rc`, tuple payloads, mutable-reference
+  elements and user types that carry references are still rejected. Generic
+  bodies are checked per instantiation, so exercise every instantiation you
+  ship.
 
 ## Summary
 
@@ -465,8 +469,11 @@ reference and keep the borrow short.
 * A reference field declares a named lifetime, `&'a T`, and the `impl` block
   repeats it.
 * Lifetimes are elided in simple signatures and erased before code generation.
-* References in containers, variance, outlives and lifetime equality are not
-  implemented yet; direct reference fields are the supported case.
+* Shared references in `Vec`, `Box`, arrays, `Option` and `Result` are
+  supported since 2.6.0; variance, outlives and lifetime equality are not
+  implemented yet, and `HashMap` elements, `Rc` payloads, tuple payloads,
+  closures, mutable-reference elements and user-type composition remain
+  rejected.
 
 ## Exercises
 

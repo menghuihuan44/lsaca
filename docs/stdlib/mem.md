@@ -1,6 +1,6 @@
 # mem: MaybeUninit
 
-**Status in 2.5.0.** Implemented in `stdlib/src/mem.ls` (`std::mem`).
+**Status in 2.6.0.** Implemented in `stdlib/src/mem.ls` (`std::mem`).
 `MaybeUninit<T>` is declared there as a marker struct,
 `pub struct MaybeUninit<T> { internal: () }`, and the compiler gives that
 wrapper exactly the size and alignment of `T`. Its methods are ordinary

@@ -55,9 +55,11 @@ Every lsaca value is represented in one of three ways:
    `&mut str`, or a data pointer plus a vtable pointer for `&dyn Trait`/
    `&mut dyn Trait`. A reference is a non-owning view of an existing place; it
    is never retained or released. Since 2.2.0 it may be a direct field of a struct, enum or tuple
-   struct that names a lifetime parameter; `Option<&T>` and tuple-typed fields
-   are rejected; `Vec`, `HashMap`, `Result`,
-   `Box`, arrays and closures still reject it (`E0498`).
+   struct that names a lifetime parameter; since 2.6.0 a shared reference may
+   also be stored in a `Vec`, `Box`, `Option`, `Result` or fixed-size array,
+   including nested combinations. `HashMap`, `Rc`, tuple payloads, closures,
+   mutable-reference elements and user types that themselves carry references
+   still reject it (`E0498`).
 
 `Copy` and `Clone` are derived automatically from a type's definition;
 `Drop` is the one builtin trait you can implement (user-defined traits also

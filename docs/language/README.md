@@ -1,7 +1,7 @@
 # The lsaca language reference
 
 This is the complete description of the language as implemented in version
-2.5.0. It is a reference, not a course: every page states the rules, the
+2.6.0. It is a reference, not a course: every page states the rules, the
 diagnostics and the edge cases. If you are learning lsaca, start with the
 [tutorial](../tutorial/README.md) and come back here for details.
 

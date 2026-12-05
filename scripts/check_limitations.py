@@ -56,7 +56,8 @@ fn main() {
 }
 """,
     ),
-    # Reference storage: containers of references are still rejected.
+    # Reference storage: v2.6 stores shared references in the supported
+    # owned containers, including nested combinations and fields.
     Case(
         area="Reference storage",
         name="vec_of_references_field",
@@ -65,8 +66,97 @@ struct Holder<'a> { items: Vec<&'a i64> }
 
 fn main() {}
 """,
+    ),
+    Case(
+        area="Reference storage",
+        name="nested_reference_storage",
+        source="""\
+struct View<'a> {
+    items: Vec<Option<&'a i64>>,
+    boxed: Box<[&'a i64; 2]>,
+    pair: Result<&'a i64, i64>,
+}
+
+fn main() {}
+""",
+    ),
+    Case(
+        area="Reference storage",
+        name="box_and_array_reference_locals",
+        source="""\
+fn main() {
+    let x = 1i64;
+    let boxed: Box<&i64> = Box::new(&x);
+    let array: [&i64; 2] = [&x, &x];
+    let nested: Vec<Option<&i64>> = vec![Some(&x), None];
+    println!("{} {} {}", boxed.get(), array[0], nested[0].unwrap());
+}
+""",
+    ),
+    Case(
+        area="Reference storage",
+        name="user_type_composition_rejected",
+        source="""\
+struct Row<'a> { value: &'a i64 }
+
+struct Table<'a> { rows: Vec<Row<'a>> }
+
+fn main() {}
+""",
         code="E0498",
-        contains=("references cannot be stored in this type", "Vec<&i64>"),
+        contains=("references cannot be stored in this type", "Row"),
+    ),
+    Case(
+        area="Reference storage",
+        name="mutable_element_rejected",
+        source="""\
+fn main() {
+    let mut x = 1i64;
+    let values: Vec<&mut i64> = vec![&mut x];
+    println!("{}", values.len());
+}
+""",
+        code="E0498",
+        contains=("mutable references cannot be stored in this type", "Vec<&mut i64>"),
+    ),
+    Case(
+        area="Reference storage",
+        name="hashmap_reference_value_rejected",
+        source="""\
+fn main() {
+    let text = String::from("x");
+    let map: HashMap<String, &String> = HashMap::new();
+    println!("{}", map.len());
+}
+""",
+        code="E0498",
+        contains=("references cannot be stored in this type", "HashMap<String, &String>"),
+    ),
+    Case(
+        area="Reference storage",
+        name="rc_reference_payload_rejected",
+        source="""\
+fn main() {
+    let text = String::from("x");
+    let shared: Rc<&String> = Rc::new(&text);
+    println!("{}", shared.strong_count());
+}
+""",
+        code="E0498",
+        contains=("references cannot be stored in this type", "&String"),
+    ),
+    Case(
+        area="Reference storage",
+        name="tuple_reference_element_rejected",
+        source="""\
+fn main() {
+    let text = String::from("x");
+    let values: Vec<(&String, i64)> = vec![(&text, 1i64)];
+    println!("{}", values.len());
+}
+""",
+        code="E0498",
+        contains=("references cannot be stored in this type", "(&String, i64)"),
     ),
     Case(
         area="Reference storage",
@@ -295,6 +385,38 @@ fn main() {
         code="E0369",
         contains=("cannot be applied to type &mut i64",),
     ),
+    Case(
+        area="Reference storage",
+        name="reference_storage_in_parameters_and_returns",
+        source="""\
+struct View<'a> {
+    v: Vec<&'a i64>,
+    b: Box<&'a i64>,
+    a: [&'a i64; 2],
+    o: Option<&'a i64>,
+    r: Result<&'a i64, i64>,
+    e: Result<i64, &'a i64>,
+}
+
+fn take(v: Vec<&i64>, b: Box<&i64>, a: [&i64; 2], o: Option<&i64>, r: Result<&i64, i64>, e: Result<i64, &i64>) {
+    println!("{} {} {} {} {} {}", v.len(), b.get(), a[0], o.unwrap(), r.unwrap(), e.unwrap_or(0));
+}
+
+fn make_vec<'a>(x: &'a i64) -> Vec<&'a i64> { vec![x] }
+fn make_box<'a>(x: &'a i64) -> Box<&'a i64> { Box::new(x) }
+fn make_array<'a>(x: &'a i64) -> [&'a i64; 2] { [x, x] }
+fn make_option<'a>(x: &'a i64) -> Option<&'a i64> { Some(x) }
+fn make_result<'a>(x: &'a i64) -> Result<&'a i64, i64> { Ok(x) }
+fn make_result_err<'a>(x: &'a i64) -> Result<i64, &'a i64> { Err(x) }
+
+fn main() {
+    let x = 7i64;
+    let view = View { v: vec![&x], b: Box::new(&x), a: [&x, &x], o: Some(&x), r: Ok(&x), e: Err(&x) };
+    take(make_vec(&x), make_box(&x), make_array(&x), make_option(&x), make_result(&x), make_result_err(&x));
+    println!("{} {} {}", view.v.len(), view.o.unwrap(), view.e.unwrap_err());
+}
+""",
+    ),
     # Reference storage: an Option<&T> field is still rejected, while the same
     # type is already a legal value type (local, parameter, return value).
     Case(
@@ -305,8 +427,17 @@ struct Holder<'a> { item: Option<&'a i64> }
 
 fn main() {}
 """,
-        code="E0498",
-        contains=("references cannot be stored in this type", "Option<&i64>"),
+    ),
+    Case(
+        area="Reference storage",
+        name="option_reference_field_missing_lifetime",
+        source="""\
+struct Holder { item: Option<&i64> }
+
+fn main() {}
+""",
+        code="E0106",
+        contains=("missing lifetime specifier",),
     ),
     Case(
         area="Reference storage",
@@ -354,6 +485,113 @@ fn main() {
     ),
     Case(
         area="Move checking",
+        name="vector_push_blocks_move",
+        source="""\
+fn consume(s: String) {
+    println!("{}", s);
+}
+
+fn main() {
+    let s = String::from("x");
+    let mut values: Vec<&String> = Vec::new();
+    values.push(&s);
+    consume(s);
+    println!("{}", values.len());
+}
+""",
+        code="E0505",
+        contains=("cannot move out of s because it is borrowed",),
+    ),
+    Case(
+        area="Move checking",
+        name="vector_pop_blocks_move",
+        source="""\
+fn consume(s: String) {
+    println!("{}", s);
+}
+
+fn main() {
+    let s = String::from("x");
+    let mut values = vec![&s];
+    let first = values.pop();
+    consume(s);
+    println!("{}", first.unwrap().len());
+}
+""",
+        code="E0505",
+        contains=("cannot move out of s because it is borrowed",),
+    ),
+    Case(
+        area="Move checking",
+        name="vector_copy_out_blocks_move",
+        source="""\
+fn consume(s: String) {
+    println!("{}", s);
+}
+
+fn main() {
+    let s = String::from("x");
+    let values = vec![&s];
+    let first = values[0];
+    consume(s);
+    println!("{}", first.len());
+}
+""",
+        code="E0505",
+        contains=("cannot move out of s because it is borrowed",),
+    ),
+    Case(
+        area="Move checking",
+        name="reference_receiver_copy_out_blocks_move",
+        source="""\
+fn consume(s: String) {
+    println!("{}", s);
+}
+
+fn main() {
+    let s = String::from("x");
+    let option: Option<&String> = Some(&s);
+    let borrowed = &option;
+    let view = borrowed.unwrap();
+    consume(s);
+    println!("{}", view.len());
+}
+""",
+        code="E0505",
+        contains=("cannot move out of s because it is borrowed",),
+    ),
+    Case(
+        area="Move checking",
+        name="vector_clear_releases_referent",
+        source="""\
+fn consume(s: String) {
+    println!("{}", s);
+}
+
+fn main() {
+    let s = String::from("x");
+    let mut values = vec![&s];
+    values.clear();
+    consume(s);
+    println!("{}", values.len());
+}
+""",
+    ),
+    Case(
+        area="Move checking",
+        name="vector_loan_ends_at_last_use",
+        source="""\
+fn main() {
+    let s = String::from("x");
+    let values = vec![&s];
+    println!("{}", values.len());
+    let gone = s;
+    println!("{}", gone);
+}
+""",
+    ),
+    Case(
+        area="Move checking",
         name="reference_field_projection_blocks_move",
         source="""\
 struct Holder<'a> { value: &'a String }
@@ -372,6 +610,30 @@ fn main() {
 """,
         code="E0505",
         contains=("cannot move out of s because it is borrowed",),
+    ),
+    # Lifetimes: container fields follow the same lifetime rules as direct
+    # reference fields.
+    Case(
+        area="Lifetimes",
+        name="static_reference_field_rejected",
+        source="""\
+struct Holder { item: &'static i64 }
+
+fn main() {}
+""",
+        code="E0498",
+        contains=("the 'static lifetime is not supported yet",),
+    ),
+    Case(
+        area="Lifetimes",
+        name="undeclared_container_lifetime_rejected",
+        source="""\
+struct Holder<'a> { items: Vec<&'b i64> }
+
+fn main() {}
+""",
+        code="E0261",
+        contains=("use of undeclared lifetime name 'b'",),
     ),
     # Lifetimes: a lifetime used only as a type argument of a user type is
     # reported unused (E0392), although it is used by Row<'a>.

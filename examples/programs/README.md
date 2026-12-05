@@ -1,6 +1,6 @@
-# Real programs: json, markdown, lisp and wordstats
+# Real programs: json, markdown, lisp, wordstats and lineindex
 
-`examples/programs/` contains four small but complete lsaca programs. Each one is
+`examples/programs/` contains five small but complete lsaca programs. Each one is
 deterministic: with no arguments it runs an embedded input and prints a fixed result; with
 one argument (a file path) it runs the same code over that file instead. Each program has a
 single-file C17 counterpart that implements the same algorithms and prints byte-identical
@@ -12,6 +12,7 @@ stdout, so the pair is useful as a cross-language smoke test as well as a langua
 | Markdown (subset) to HTML converter | [markdown.ls](markdown.ls) | 366 | [markdown.c](markdown.c) | 544 |
 | Tiny Lisp interpreter | [lisp.ls](lisp.ls) | 729 | [lisp.c](lisp.c) | 1344 |
 | Word statistics report | [wordstats.ls](wordstats.ls) | 177 | [wordstats.c](wordstats.c) | 334 |
+| Borrowed line index (`Vec<&String>` views) | [lineindex.ls](lineindex.ls) | 194 | [lineindex.c](lineindex.c) | 305 |
 
 The C counterparts are plain C17 with no dependencies (link `-lm`; on Windows the programs
 switch stdout to binary mode so `\n` is not translated to `\r\n`).
@@ -27,6 +28,8 @@ $ lsaca run examples/programs/lisp.ls
 $ lsaca run examples/programs/lisp.ls -- examples/programs/data/sample.lisp
 $ lsaca run examples/programs/wordstats.ls
 $ lsaca run examples/programs/wordstats.ls -- examples/programs/data/sample.txt
+$ lsaca run examples/programs/lineindex.ls
+$ lsaca run examples/programs/lineindex.ls -- examples/programs/data/sample_lines.txt
 ```
 
 Build and run the C counterparts:
@@ -36,6 +39,7 @@ $ gcc -std=c17 -O2 -Wall -Wextra -Werror examples/programs/json.c -lm -o json_c
 $ gcc -std=c17 -O2 -Wall -Wextra -Werror examples/programs/markdown.c -lm -o markdown_c
 $ gcc -std=c17 -O2 -Wall -Wextra -Werror examples/programs/lisp.c -lm -o lisp_c
 $ gcc -std=c17 -O2 -Wall -Wextra -Werror examples/programs/wordstats.c -o wordstats_c
+$ gcc -std=c17 -O2 -Wall -Wextra -Werror examples/programs/lineindex.c -o lineindex_c
 $ ./json_c
 $ ./json_c examples/programs/data/sample.json
 ```
@@ -233,6 +237,65 @@ word bytes: 212
 
 File mode appends `file: <path>` and the same report for `data/sample.txt`.
 
+## lineindex.ls
+
+A two-pass line index over embedded text or a file. The first pass owns the lines in a
+`Vec<String>` and measures them; the second builds one borrowed `&String` view per line in a
+`struct LineIndex<'a>`, then answers keyword matches, word counts, the longest line and
+line-number lookups through the views. The program exercises `Vec<&String>`, functions that
+take `&Vec<&String>`, an `Option<&String>` lookup (the first line containing `borrowed`) and
+a `Result<&String, String>` lookup (`line 3` and `line 99`). Every pass walks the lines in
+order, so the report is deterministic.
+
+Expected stdout with no arguments (1374 bytes):
+
+```text
+line index
+lines: 10
+bytes: 582
+words: 103
+longest line: 7 (70 bytes)
+index entries: 10
+word counts:
+  1: 9
+  2: 11
+  3: 9
+  4: 11
+  5: 11
+  6: 11
+  7: 13
+  8: 11
+  9: 11
+  10: 6
+keyword "line": 8 matches
+  1: A line index keeps borrowed views over owned lines.
+  2: The first pass owns the text and splits it into lines.
+  4: Borrowed line views stay valid because the owned text never moves.
+  5: Each view is a shared reference; the index owns no line.
+  6: Word counts, keyword matches and the longest line use the view.
+  7: A missing keyword returns None and a bad line number returns an error.
+  9: The final section prints every line's word count in order.
+  10: End of the embedded line index.
+keyword "the": 7 matches
+  2: The first pass owns the text and splits it into lines.
+  3: The second pass reads the borrowed view without copying.
+  4: Borrowed line views stay valid because the owned text never moves.
+  5: Each view is a shared reference; the index owns no line.
+  6: Word counts, keyword matches and the longest line use the view.
+  8: Index entries are counted in order, so the report is deterministic.
+  10: End of the embedded line index.
+keyword "zebra": no match
+first line with "borrowed":
+  A line index keeps borrowed views over owned lines.
+line 3: The second pass reads the borrowed view without copying.
+line 99: error: line 99 out of range
+```
+
+File mode appends `file: <path>` and the same report for `data/sample_lines.txt`; that data
+file has no `borrowed` line, so the Option lookup prints `none`. The C counterpart keeps the
+same ownership split: a copied line array for pass one and direct pointers into it for pass
+two.
+
 ## Data fixtures
 
 | file | bytes | used by |
@@ -241,6 +304,7 @@ File mode appends `file: <path>` and the same report for `data/sample.txt`.
 | [data/sample.md](data/sample.md) | 819 | `markdown.ls -- data/sample.md` |
 | [data/sample.lisp](data/sample.lisp) | 504 | `lisp.ls -- data/sample.lisp` |
 | [data/sample.txt](data/sample.txt) | 262 | `wordstats.ls -- data/sample.txt` |
+| [data/sample_lines.txt](data/sample_lines.txt) | 382 | `lineindex.ls -- data/sample_lines.txt` |
 
 ## Verification
 
@@ -257,9 +321,11 @@ Every mode below was run through both implementations and compared byte for byte
 | lisp | `data/sample.lisp` | 464 | `730d5070bf812ff171474aaca7c5df98d0612d4a5eb8e6d2094684a6a927e2cb` |
 | wordstats | no arguments | 261 | `7cfa47b26a1f600707ab234ad468809af8a6f8da1306a4cd6a29c00e27021d93` |
 | wordstats | `data/sample.txt` | 527 | `498b74868e29dd39859dd3792be0e2e71c73522c2e61cb37619f4ce8654db8a3` |
+| lineindex | no arguments | 1374 | `226d8f89cd4a7f3a937084b9ddbf5714663e5a8ce7780f3bb62305b4aacf0619` |
+| lineindex | `data/sample_lines.txt` | 2102 | `3ba1e84935fc67bf142cf544e5c626b4f2d4e0752f0767b01293dcaadf549c08` |
 
 Hashes are SHA-256 of the CRLF-normalized stdout. The `Real example programs` CI job
-re-checks all eight invocations against both implementations with
+re-checks all ten invocations against both implementations with
 `scripts/real_programs.py`.
 
 Notes:

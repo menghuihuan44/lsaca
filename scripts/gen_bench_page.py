@@ -769,6 +769,8 @@ def render_analysis(ctx):
     compile_large = ctx.compile_row("compile_large")
     program_count, scale_count = ctx.oracle_counts()
     normalized_regressions = [row for row in changes if row[3] > 0.10]
+    change_values = sorted(row[3] for row in changes)
+    median_change = change_values[len(change_values) // 2]
     rows = [
         ["Every executed runtime within 1.4x of C",
          str(within_14) + "/" + str(executed) + " within 1.4x",
@@ -791,6 +793,9 @@ def render_analysis(ctx):
         ["Runtime medians within 10% of " + str(ctx.baseline_version) + " (C-normalised)",
          str(len(normalized_regressions)) + " of " + str(len(changes)) + " outside the budget",
          "met" if not normalized_regressions else "partly met"],
+        ["Median C-normalised runtime change vs " + str(ctx.baseline_version),
+         fmt_change(median_change),
+         "met" if median_change <= 0.0 else "partly met"],
     ]
     out.extend(render_table(["target", "result", "status"], rows))
     out.append("")

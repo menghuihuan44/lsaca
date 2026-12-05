@@ -24,11 +24,14 @@ whose binary package depends on two library packages through path dependencies.
       programs/            five sources per executed workload (lsaca, C, Rust,
                            Python, Node.js), e.g. fib.ls fib.c fib.rs fib.py fib.js;
                            workloads: fib, loop_sum, string_build, vec_memory,
-                           sort_i64, matrix_multiply, binary_trees,
-                           binary_trees_refs, string_split, sieve, mandelbrot,
-                           iterator_pipeline, hashmap_wordcount, generic_stack,
-                           fn_pipeline, string_unicode, hashmap_i64,
+                           vec_ref_views, line_views, sort_i64, matrix_multiply,
+                           binary_trees, binary_trees_refs, string_split, sieve,
+                           mandelbrot, iterator_pipeline, hashmap_wordcount,
+                           generic_stack, fn_pipeline, string_unicode, hashmap_i64,
                            hashmap_string
+        vec_ref_views.*, line_views.*
+                           borrowed-container workloads, one lsaca and one C source
+                           each
         fib_iter.*, fib_memo.*, sort_insertion.*, array_wordcount.*
                            alternative implementations, two sources each (lsaca and
                            C only), producing the same checksums as the workload
@@ -76,8 +79,8 @@ Then run the suite from the repository root:
 
     python scripts/bench.py
 
-That takes several minutes on a modern laptop. The suite has twenty-five programs:
-twenty-two are executed (7 measured runs each plus the peak-memory run) and three are
+That takes several minutes on a modern laptop. The suite has twenty-seven programs:
+twenty-four are executed (7 measured runs each plus the peak-memory run) and three are
 compile-only; thirteen of the executed workloads also have small and large data-scale rows
 (3 measured runs each by default). The published 1.6 run took about three and a half
 minutes for its nineteen programs, eighteen of them executed; the 2.0 suite adds the four
@@ -117,6 +120,8 @@ fails; fallback results are labelled in the JSON and in the markdown tables.
 | loop_sum | tight integer loop | sum of 1..=8,000,000 | checksum=32000004000000 |
 | string_build | string concatenation | 1,000,000 decimal tokens (i % 1000) each followed by a comma, then length and token sum | checksum=3890000,499500000 |
 | vec_memory | allocation / peak memory | 1,000,000 Point{x=i, y=2*i} records, checksum of x+y | checksum=1499998500000 |
+| vec_ref_views | Vec<&i64> views and loan transfer | 4,000,000 i64 values viewed through a Vec<&i64> built by a borrowed push loop, summed by index and by iteration, then the last view copied out with pop; checksum is the indexed sum plus the last element, and the iterated sum | checksum=8000001999999,7999998000000 |
+| line_views | Vec<&String> and borrowed struct fields | 300,000 decimal lines in a Vec<String>, indexed through Vec<&String> stored in a struct with Option<&String> and Result<&String, i64> fields; checksum is the total digit count, the line count and the first line length counted twice | checksum=1688890,300000,2 |
 | sort_i64 | sorting / indexed writes | in-language iterative quicksort of 200,000 pseudo-random i64 values; checksum is first,last,sum | checksum=21749,2147481261,214813518297651 |
 | sort_insertion | insertion sort on a small input (alternative implementation) | the same pseudo-random sequence, n=1,000, sorted with insertion sort instead of quicksort; checksum is first,last,sum | checksum=91125,2140623151,1054904362226 |
 | matrix_multiply | nested loops / arithmetic | naive triple-loop multiply of two 160x160 i64 matrices; checksum is the sum of the result | checksum=1018924712000 |

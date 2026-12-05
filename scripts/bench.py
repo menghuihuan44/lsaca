@@ -108,6 +108,25 @@ PROGRAMS = {
         "description": "build a vector of 1,000,000 Point{x=i64, y=i64}, then checksum",
         "workload": {"points": 1000000},
     },
+    "vec_ref_views": {
+        "expected": "checksum=8000001999999,7999998000000",
+        "description": "build a 4,000,000-element Vec<i64>, view every element through "
+                       "Vec<&i64> pushed from a borrowed iteration, sum by index and by "
+                       "iteration, then copy the last view out with pop; checksum is the "
+                       "indexed sum plus the last element, and the iterated sum",
+        "workload": {"n": 4000000, "storage": "Vec<&i64> views"},
+        "languages": ["lsaca", "c"],
+    },
+    "line_views": {
+        "expected": "checksum=1688890,300000,2",
+        "description": "build 300,000 decimal lines as Vec<String>, index them through "
+                       "Vec<&String>, store the views in a struct with Option<&String> and "
+                       "Result<&String, i64> fields, then fold every line length; checksum "
+                       "is the total digit count, the line count and the first line length "
+                       "counted as an option and as a result",
+        "workload": {"n": 300000, "storage": "Vec<&String> and borrowed fields"},
+        "languages": ["lsaca", "c"],
+    },
     "sort_i64": {
         "expected": "checksum=21749,2147481261,214813518297651",
         "description": "sort 200,000 pseudo-random i64 values with an iterative quicksort "
@@ -1914,7 +1933,7 @@ def render_markdown(results):
     lines = []
     lines.append("# lsaca cross-language benchmarks")
     lines.append("")
-    lines.append("Generated: %s  " % results["generated_at"])
+    lines.append("Generated: %s" % results["generated_at"])
     lines.append("Harness: python scripts/bench.py (see benchmarks/README.md)")
     lines.append("")
     lines.append("## Environment")

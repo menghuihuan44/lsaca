@@ -1,6 +1,6 @@
 # iter: iterators and adapters
 
-**Status in 2.5.0.** Implemented. `Iterator<T>`, the adapters and the terminal
+**Status in 2.6.0.** Implemented. `Iterator<T>`, the adapters and the terminal
 operations live in `stdlib/src/iter.ls` (`std::iter`) and are re-exported
 through the prelude, so they need no import. Version 2.3.0 added borrowed
 iteration (`iter`, `iter_mut`, `into_iter`, slice iterators), the `rev` and
@@ -78,11 +78,12 @@ so map to owned values first. `min` and `max` need the item type to support the
 comparison used by the numeric helper; the eight types above are the supported
 numeric types.
 
-`collect` needs a known `Vec<T>` target type and rejects borrowed items such as
-`Vec<&T>` with `E0498`: map them to owned values first, for example
-`.map(|value| *value)`. `sum` and `product` likewise need owned numeric items.
-Over a borrowed chain the predicate and `find` closures receive a reference to
-the item, so dereference as needed.
+`collect` needs a known `Vec<T>` target type and deliberately rejects borrowed
+items such as `Vec<&T>` with `E0498`: map them to owned values first, for example
+`.map(|value| *value)`. A `Vec` of shared references can be built with `push`
+since 2.6.0, but `collect` will not create one. `sum` and `product` likewise need
+owned numeric items. Over a borrowed chain the predicate and `find` closures
+receive a reference to the item, so dereference as needed.
 
 ```ls
 fn main() {

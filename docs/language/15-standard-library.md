@@ -780,7 +780,7 @@ and widens `product` to eight numeric item types.
 | `step_by(n)` | yields every `n`-th value, starting with the first; `n` is a `usize` (added in 2.1.0) |
 | `rev()` | yields the remaining values in reverse; buffers them on first use (2.3.0) |
 | `flat_map(f)` | applies `f: Fn(T) -> I` and yields the values of every `I` (a `Vec` or iterator) in order (2.3.0) |
-| `collect()` | collects into a `Vec<T>`; the target type must be known, and `Vec<&T>` is rejected |
+| `collect()` | collects into a `Vec<T>`; the target type must be known, and collecting borrowed items into `Vec<&T>` is rejected (`E0498`) |
 | `fold(init, f)` | folds with `f: Fn(U, T) -> U` |
 | `count()` / `sum()` | number of values (`usize`) / sum of numbers (`i32`, `i64`, `usize` or `f64`) |
 | `product()` | product of the numbers (`i32`, `i64`, `u32`, `u64`, `isize`, `usize`, `f32` or `f64`) |

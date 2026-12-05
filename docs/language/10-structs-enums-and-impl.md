@@ -649,9 +649,11 @@ The rules are:
 * A struct, enum or tuple whose fields are all references is `Copy` following
   the normal rules, so assigning it copies the two-word views and both bindings
   stay usable.
-* `Vec`, `Result`, `HashMap`, `Rc`, `Box`, arrays and closures cannot
-  store references (`E0498`); a reference field cannot be returned from a
-  method whose receiver does not decide its lifetime.
+* Since 2.6.0 a shared reference can be stored in `Vec`, `Box`, `Option`,
+  `Result` or a fixed-size array, including nested combinations; `HashMap`,
+  `Rc`, tuple payloads, closures, mutable-reference elements and user types
+  that themselves carry references cannot (`E0498`); a reference field cannot
+  be returned from a method whose receiver does not decide its lifetime.
 * Lifetime checking is deliberately small: it checks that no reference field
   outlives the value it borrows, using the same conservative `E0515`/`E0597`
   rules as locals and returns, with no variance, outlives relations or named

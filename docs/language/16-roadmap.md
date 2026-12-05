@@ -72,6 +72,28 @@ are:
   [Unsafe code and C FFI](32-unsafe-and-ffi.md); the design rationale is in
   [RFC 0005](../../rfcs/0005-controlled-unsafe-and-ffi.md).
 
+The 2.6 release adds borrowed containers. It is additive for accepted code: a
+shared reference may now be stored in `Vec<T>`, `Box<T>`, a fixed-size array
+`[T; N]`, `Option<T>` and `Result<T, E>`, nested in any combination, as a struct
+or enum field, a local, a parameter or a return value. A reference field must
+still name a declared lifetime (`E0106`/`E0261`), and a `'static` field remains
+unsupported (`E0498`). The borrow checker tracks a stored reference at
+whole-container granularity until the container's last use, so moving or
+dropping the referent while the container — or a view copied out of it, or a
+temporary `unwrap`/`expect` of a returned container — is live is `E0505`.
+`Option::unwrap`/`expect` and the `Result` equivalents transfer the loan, and a
+projection through a reference-typed field keeps it. Iterating a `Vec<&T>` works
+and tracks the inner loan.
+
+Still rejected with `E0498`: `HashMap` elements, `Rc` payloads, tuple payloads,
+closure captures, mutable-reference elements (`Vec<&'a mut T>`) and user-defined
+types that themselves carry references (`Vec<Row<'a>>`). Collecting references
+into a `Vec` is deliberately rejected as a current limitation. The remaining
+borrow-model work — lifetime variance, `outlives` and lifetime equality,
+generic lifetime bounds, borrowed `HashMap` entries, closure captures, `Rc`
+payloads, mutable-reference elements and user-type composition — moves to
+v2.7.
+
 The 2.2 changes remain when upgrading from 2.1 or earlier:
 
 * **New syntax.** Array types `[T; N]` and literals, array repeat literals

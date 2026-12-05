@@ -842,18 +842,23 @@ Mutable references to a user struct or enum are supported only when the type is 
 * User-defined generics and traits exist since 1.5.0, and `Copy`, `Clone` and `Drop` remain the only compiler-known traits; since 2.0 a trait value can be used behind a pointer as a trait object (`Box<dyn Trait>`, `Rc<dyn Trait>`, `&dyn Trait`) with calls dispatched through a vtable (see [Trait objects](25-trait-objects.md)).
 * Since 1.5.0 user structs, enums, tuples, `Vec`, `Option`, `Result`, references and `HashMap` compare with `==`; function values do not (`E0369`).
 
-## Known limitations in 2.5.0
+## Known limitations in 2.6.0
 
 * `Copy` and `Clone` cannot be implemented (both are derived automatically); `Drop` keeps its special form, and user-defined traits can be implemented since 1.5.0.
-* Lifetime syntax covers reference fields only: since 2.2.0 a struct, enum or tuple
-  struct field may hold a direct `&'a T`/`&'a mut T` with a declared lifetime parameter; `Option<&T>` and tuple-typed fields are rejected, and
-  there are no lifetime bounds or relations; references cannot be stored in `Vec`,
-  `HashMap`, `Result`, `Box`, arrays or closures (see [Lifetimes](29-lifetimes.md)).
+* Lifetime syntax covers references in fields and owned containers: since 2.2.0 a
+  struct, enum or tuple struct field may hold a direct `&'a T`/`&'a mut T` with
+  a declared lifetime parameter; since 2.6.0 a shared reference may also be
+  stored in a `Vec`, `Box`, `Option`, `Result` or fixed-size array, including
+  nested combinations. `HashMap`, `Rc`, tuple payloads, closures,
+  mutable-reference elements and user types that themselves carry references
+  are still rejected with `E0498`, and there are no lifetime bounds or relations
+  (see [Lifetimes](29-lifetimes.md)).
 * A value with a Drop impl cannot be cloned, and a container whose elements have drop glue (for example `Vec<Guard>`) cannot be cloned either.
 * Moving out of a field, an indexed element or a dereference is rejected (E0507); clone the part or move the whole value. A `let` pattern that binds an owning value moves the whole value (partial move), while a pattern that binds only `Copy` values copies them; `match` moves the scrutinee (see [Variables](06-variables-and-mutability.md#destructuring-bindings)).
 * Partial moves are all-or-nothing: binding one owning field moves the whole aggregate and the source binding cannot be read afterwards, even through an unbound `Copy` field. Rust keeps the unbound fields usable through the source.
 * Mutable references are supported for Copy values and for `String`, `Vec<T>`, `Rc<T>` and `Box<T>`; mutable references to a user struct or enum with heap fields are rejected (E0498).
-* `for` loops consume a vector and there is no iteration over `&Vec`.
+* `for` loops consume a vector used directly; iterating `&vec` borrows it and
+yields references instead.
 * Drop hooks do not run on panic or exit.
 * A value whose type has `Drop` glue cannot be destructured by its own fields by value (`let Guard { name } = guard;` is `E0509`); moving the whole value, a tuple element or an enum payload through a pattern is allowed and drops it exactly once.
 * Generics are monomorphized and checked per instantiation, so an unused generic body is never checked; since 2.0 dynamic dispatch is available through trait objects, but generic code itself is still statically monomorphized (see [Generics](17-generics.md) and [Trait objects](25-trait-objects.md)).

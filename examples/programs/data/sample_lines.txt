@@ -1,0 +1,8 @@
+Borrowed views keep a line index cheap to build.
+The text is owned once and never copied again.
+A view is a shared reference into that owned text.
+The index stores the views and the byte count.
+Searching the index prints every matching line.
+A missing keyword reports no match instead of failing.
+Line numbers start at one in the final report.
+The last line closes the sample file.

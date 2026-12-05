@@ -106,10 +106,13 @@ the: 3
 Three details are worth pausing on.
 
 First, counts.get(&key) returns Option<&i64>; the match dereferences the count
-before adding one. Second, counts.keys() borrows the map, and a Vec of references
-cannot be built (E0498), so the code clones each key into Vec<String> before
-sorting. Third, keys.sort() sorts String values lexicographically; the map is
-only read after the keys are sorted, so iteration order is stable.
+before adding one. Second, counts.keys() borrows the map, and collect
+deliberately refuses to build a Vec<&String> (E0498), so the code maps each key
+to an owned String with clone before sorting. Since 2.6.0 a Vec of shared
+references can be built with push, but this tutorial keeps owned keys so the
+sorted report does not borrow the map. Third, keys.sort() sorts String values
+lexicographically; the map is only read after the keys are sorted, so iteration
+order is stable.
 
 If the input is empty, counts stays empty, keys is empty and the program prints
 nothing. That is the correct result, not an error.
@@ -170,8 +173,8 @@ under a package's `tests/` directory. `lsaca tree` prints the dependency graph,
 generated API pages. Examples in this tutorial are checked by
 scripts/docs_verify.py, and the reference is written as Markdown. The CLI is
 intentionally small; the
-[v2.6 contract](../language/16-roadmap.md) and later releases add tools only when
-they pay for themselves.
+[roadmap](../language/16-roadmap.md) records the plan, and later releases add
+tools only when they pay for themselves.
 
 ## lsaca and Rust
 
@@ -180,7 +183,7 @@ they pay for themselves.
 | Reading a line | stdin().read_line(&mut buf) returns Result<usize>; newline stays in buf | read_line() returns Option<String>; newline is stripped | **Different model.** EOF is Option::None, so no separate buffer and no unwrap on every read. |
 | Program arguments | env::args() includes the program name | args() excludes the program name | **Design tradeoff.** The common case indexes user arguments directly. |
 | Count map updates | Entry API, or get_mut/insert | get/match/insert, or get_or_insert | **Not implemented yet.** HashMap has no Entry API; get_or_insert covers some cases. |
-| Sorting map keys | collect, sort, iterate | map keys to owned Strings, sort, then look up | **Different model.** References cannot be stored in a Vec yet, so keys are cloned before sorting. |
+| Sorting map keys | collect, sort, iterate | map keys to owned Strings, sort, then look up | **Different model.** `collect` deliberately refuses to build a `Vec<&T>` (E0498), so keys are cloned before sorting. |
 | Compile and run | cargo run | lsaca run | **Tooling.** Same idea; lsaca has no subcommand-level manifest resolution beyond the nearest package. |
 | Build output | target/debug or target/release | current directory, or -o DIR | **Tooling.** No workspace layout to navigate. |
 | Optimization flag | cargo run --release | lsaca run -r | **Tooling.** Same meaning, shorter spelling. |
@@ -196,8 +199,8 @@ they pay for themselves.
 * Read lines with the prelude helper and parse with `parse_i64`;
   `args()` excludes the program name, unlike `std::env::args()`.
 * Replace the Entry API with `get`/`match`/`insert` or
-  `get_or_insert`, and clone keys before sorting because references
-  cannot be stored in a `Vec` yet.
+  `get_or_insert`, and clone keys before sorting because `collect`
+  deliberately refuses to build a `Vec<&T>`.
 * Map `cargo run`, `cargo build`, `cargo check` and `cargo test` to
   the `lsaca` commands; output goes to the current directory or `-o`.
 * Open the documentation with `lsaca doc`; there is no registry or
@@ -208,7 +211,8 @@ they pay for themselves.
 * read_line() returns Option<String>; while let reads until EOF.
 * args() returns user arguments only, without the program name.
 * HashMap get/match/insert is the explicit replacement for Entry.
-* References cannot go in a Vec yet, so clone keys before sorting them.
+* `collect` refuses to build a `Vec` of borrowed keys, so clone keys before
+  sorting them.
 * The workflow is lsaca check, lsaca build [-r], lsaca run and lsaca test; exit
   codes are 0 success, 1 failure, 2 usage, 101 panic.
 * `lsaca test` compiles and runs top-level `tests/*.ls` programs; with
