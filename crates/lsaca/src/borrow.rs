@@ -605,6 +605,22 @@ impl<'a> FnChecker<'a> {
             }
             self.loans[index].end = end;
         }
+        // A reborrow cannot outlive the loan it was derived from. Parents are
+        // always created before their children, so one reverse pass propagates
+        // the end of every child through the whole reborrow chain. Without
+        // this, borrowing a reference field and then moving its referent would
+        // look safe because the stored loan ended at the field's last use.
+        for index in (0..loans_len).rev() {
+            let end = self.loans[index].end;
+            let Some(parent) = self.loans[index].parent else {
+                continue;
+            };
+            if let Some(item) = self.loans.get_mut(parent)
+                && item.end < end
+            {
+                item.end = end;
+            }
+        }
     }
 
     fn interval_overlaps(a: &Loan, b: &Loan) -> bool {
@@ -633,20 +649,39 @@ impl<'a> FnChecker<'a> {
     }
 
     fn scope_diagnostics(&self) -> Vec<Diagnostic> {
-        let mut diagnostics = Vec::new();
-        for loan in &self.loans {
-            let name_id = match &loan.target {
-                Target::Local(id, _) => *id,
-                _ => continue,
-            };
-            let Some(&(scope_end, decl_span)) = self.scope_end.get(&name_id) else {
+        // Extending a parent loan to the end of its reborrow chain can make
+        // both the original borrow and the binding that carries it outlive the
+        // local. Report the original borrow only: one root cause, one
+        // diagnostic, and the span points at the expression that borrowed.
+        let mut violating = Vec::new();
+        for (index, loan) in self.loans.iter().enumerate() {
+            let Target::Local(id, _) = &loan.target else {
                 continue;
             };
-            if scope_end == usize::MAX || loan.end <= scope_end {
+            let Some(&(scope_end, _)) = self.scope_end.get(id) else {
+                continue;
+            };
+            if scope_end != usize::MAX && loan.end > scope_end {
+                violating.push(index);
+            }
+        }
+        let mut diagnostics = Vec::new();
+        for index in violating.iter().copied() {
+            if violating
+                .iter()
+                .any(|other| *other != index && self.is_ancestor(*other, index))
+            {
                 continue;
             }
-            let name = self.name(name_id);
-            let diagnostic =
+            let loan = &self.loans[index];
+            let Target::Local(name_id, _) = &loan.target else {
+                continue;
+            };
+            let Some(&(_, decl_span)) = self.scope_end.get(name_id) else {
+                continue;
+            };
+            let name = self.name(*name_id);
+            diagnostics.push(
                 Diagnostic::error(format!("{} does not live long enough", name), loan.span)
                     .with_code("E0597")
                     .with_label(decl_span, format!("{} is dropped here", name))
@@ -654,8 +689,8 @@ impl<'a> FnChecker<'a> {
                         "the reference must not outlive the value it points to; \
                          keep the referent alive longer or copy the value"
                             .to_string(),
-                    );
-            diagnostics.push(diagnostic);
+                    ),
+            );
         }
         diagnostics
     }
@@ -1202,6 +1237,20 @@ impl<'a> FnChecker<'a> {
                 receiver,
                 args,
             } => self.call_return_provenance(*fn_id, receiver.as_deref(), args),
+            // A consuming `unwrap`/`expect` returns the loan its receiver
+            // stores, so the result binding keeps the referent alive.
+            HExprKind::BuiltinMethod { .. } => {
+                let loan = self.ptr_loan.get(&expr_address(expr)).copied();
+                let target = loan
+                    .and_then(|id| self.loans.get(id))
+                    .map(|item| item.target.clone())
+                    .unwrap_or_else(Target::opaque);
+                Provenance {
+                    target,
+                    mutable: expr.ty.is_ref_mut(),
+                    loan,
+                }
+            }
             _ => opaque,
         }
     }
@@ -1252,6 +1301,23 @@ impl<'a> FnChecker<'a> {
         let returns_refs = function.ret.is_ref() || self.ty_contains_refs(&function.ret);
         if !returns_refs {
             return opaque;
+        }
+        // A by-value `unwrap`/`expect` hands the payload's loan to the
+        // result, so the returned reference keeps the referent alive.
+        if function.ret.is_ref()
+            && let Some(receiver) = receiver
+            && let Some(loan) = self.value_self_payload_loan(fn_id, receiver)
+        {
+            let target = self
+                .loans
+                .get(loan)
+                .map(|item| item.target.clone())
+                .unwrap_or(Target::opaque());
+            return Provenance {
+                target,
+                mutable: function.ret.is_ref_mut(),
+                loan: Some(loan),
+            };
         }
         let source_index = if function.ret.is_ref() {
             return_source_param(function)
@@ -1321,6 +1387,7 @@ impl<'a> FnChecker<'a> {
             HExprKind::Match { arms, .. } => {
                 arms.iter().find_map(|arm| self.origin_loan(&arm.body))
             }
+            HExprKind::BuiltinMethod { .. } => self.ptr_loan.get(&expr_address(expr)).copied(),
             HExprKind::DirectCall {
                 fn_id,
                 receiver,
@@ -1726,8 +1793,11 @@ impl<'a> FnChecker<'a> {
     /// The loan a reference binding takes ownership of, looking through dyn
     /// coercions: coercing `&T` to `&dyn Trait` keeps the same borrow.
     fn adopted_loan(&self, expr: &HExpr) -> Option<LoanId> {
+        if let Some(loan) = self.ptr_loan.get(&expr_address(expr)) {
+            return Some(*loan);
+        }
         match &expr.kind {
-            HExprKind::Ref { .. } => self.ptr_loan.get(&expr_address(expr)).copied(),
+            HExprKind::Ref { .. } => None,
             HExprKind::DynCoerce { value, .. } => self.adopted_loan(value),
             _ => None,
         }
@@ -1880,6 +1950,16 @@ impl<'a> FnChecker<'a> {
         if !self.ty_contains_refs(&expr.ty) {
             return loans;
         }
+        // `unwrap`/`expect` move the payload out of the receiver, so the
+        // loans stored under the receiver's constructor prefix become loans
+        // of the result value (with that prefix removed).
+        if let HExprKind::BuiltinMethod {
+            receiver, method, ..
+        } = &expr.kind
+            && let Some(prefix) = consuming_payload_prefix(*method)
+        {
+            return self.payload_loans(receiver, prefix);
+        }
         match &expr.kind {
             HExprKind::Local { .. } | HExprKind::Capture { .. } => {
                 if let Some((id, _)) = self.place_projection(expr)
@@ -1995,6 +2075,89 @@ impl<'a> FnChecker<'a> {
                 });
             }
             _ => {}
+        }
+        loans
+    }
+
+    /// The constructor prefix naming the payload a by-value container method
+    /// consumes: `Some` stores its payload under `[1, 0]` and `Ok` under
+    /// `[0, 0]`.
+    fn consumed_payload_prefix(ty: &Ty) -> Option<&'static [u32]> {
+        match ty {
+            Ty::Option(inner) if inner.is_ref() => Some(&[1, 0]),
+            Ty::Result(ok, _) if ok.is_ref() => Some(&[0, 0]),
+            _ => None,
+        }
+    }
+
+    /// The loan a by-value `unwrap`/`expect` receiver hands to its result.
+    fn value_self_payload_loan(&self, fn_id: usize, receiver: &HExpr) -> Option<LoanId> {
+        let function = self.program.fns.get(fn_id)?;
+        if !function.is_method() || function.self_kind != Some(SelfKind::Value) {
+            return None;
+        }
+        let method = function.name.rsplit("::").next()?;
+        if !matches!(method, "unwrap" | "expect") {
+            return None;
+        }
+        let prefix = Self::consumed_payload_prefix(&receiver.ty)?;
+        self.payload_loan_of(receiver, prefix)
+    }
+
+    /// The loan stored under `prefix` inside an aggregate expression.
+    fn payload_loan_of(&self, expr: &HExpr, prefix: &[u32]) -> Option<LoanId> {
+        if let Some((id, mut path)) = self.place_projection(expr) {
+            path.extend(prefix);
+            let entries = self.aggregate_loans.get(&id)?;
+            return entries
+                .iter()
+                .find(|entry| Self::aggregate_paths_overlap(&entry.path, &path))
+                .map(|entry| entry.loan);
+        }
+        match &expr.kind {
+            HExprKind::OptionSome(inner) if prefix == [1, 0] => self.reference_loan_value(inner),
+            HExprKind::ResultOk(inner) if prefix == [0, 0] => self.reference_loan_value(inner),
+            HExprKind::Block(block) => block
+                .tail
+                .as_deref()
+                .and_then(|tail| self.payload_loan_of(tail, prefix)),
+            _ => None,
+        }
+    }
+
+    /// The loan behind a reference value, without creating a new one.
+    fn reference_loan_value(&self, expr: &HExpr) -> Option<LoanId> {
+        if let Some(loan) = self.ptr_loan.get(&expr_address(expr)) {
+            return Some(*loan);
+        }
+        if let Some(loan) = self.carried_reference(expr) {
+            return Some(loan);
+        }
+        match &expr.kind {
+            HExprKind::Local { c_name, .. } => self.lookup(c_name).and_then(|id| self.loan_of(id)),
+            HExprKind::DynCoerce { value, .. } => self.reference_loan_value(value),
+            HExprKind::Block(block) => block
+                .tail
+                .as_deref()
+                .and_then(|tail| self.reference_loan_value(tail)),
+            _ => None,
+        }
+    }
+
+    /// Loans carried by the payload a consuming builtin returns.
+    ///
+    /// The receiver stores its reference loans under a constructor prefix
+    /// (`[1, 0]` for `Some`, `[0, 0]` for `Ok`); removing that prefix
+    /// rebases the loans on the value the call returns.
+    fn payload_loans(&mut self, receiver: &HExpr, prefix: &[u32]) -> Vec<AggregateLoan> {
+        let mut loans = Vec::new();
+        for entry in self.carried_loans(receiver) {
+            if entry.path.len() >= prefix.len() && &entry.path[..prefix.len()] == prefix {
+                loans.push(AggregateLoan {
+                    path: entry.path[prefix.len()..].to_vec(),
+                    loan: entry.loan,
+                });
+            }
         }
         loans
     }
@@ -2240,6 +2403,14 @@ impl<'a> FnChecker<'a> {
                 for arg in args {
                     self.walk_consumed(arg);
                 }
+                // A by-value `unwrap`/`expect` result carries the loan of
+                // the payload it moved out, like the builtin-method form.
+                if expr.ty.is_ref()
+                    && let Some(receiver) = receiver
+                    && let Some(loan) = self.value_self_payload_loan(*fn_id, receiver)
+                {
+                    self.ptr_loan.insert(expr_address(expr), loan);
+                }
             }
             HExprKind::BuiltinMethod {
                 receiver,
@@ -2253,6 +2424,17 @@ impl<'a> FnChecker<'a> {
                     self.record_mutation(receiver);
                 } else {
                     self.walk_expr(receiver);
+                }
+                // `unwrap`/`expect` hand the payload's loan to the result.
+                if expr.ty.is_ref()
+                    && let Some(prefix) = consuming_payload_prefix(*method)
+                    && let Some(loan) = self
+                        .payload_loans(receiver, prefix)
+                        .into_iter()
+                        .find(|entry| entry.path.is_empty())
+                        .map(|entry| entry.loan)
+                {
+                    self.ptr_loan.insert(expr_address(expr), loan);
                 }
                 for (index, arg) in args.iter().enumerate() {
                     if builtin_method_arg_moves(*method, index) {
@@ -2587,6 +2769,20 @@ fn return_source_param(function: &HFn) -> Option<usize> {
         }
     }
     found
+}
+
+/// The constructor prefix under which a consuming builtin stores its payload.
+///
+/// `Some` stores the payload at `[1, 0]` in the aggregate-path encoding and
+/// `Ok` stores it at `[0, 0]` (the variant index followed by the payload
+/// index). `unwrap` and `expect` return that payload, so its loans move to
+/// the result after the prefix is removed.
+fn consuming_payload_prefix(method: HBuiltinMethod) -> Option<&'static [u32]> {
+    match method {
+        HBuiltinMethod::OptUnwrap | HBuiltinMethod::OptExpect => Some(&[1, 0]),
+        HBuiltinMethod::ResUnwrap | HBuiltinMethod::ResExpect => Some(&[0, 0]),
+        _ => None,
+    }
 }
 
 fn builtin_method_mutates(method: HBuiltinMethod) -> bool {
@@ -3473,6 +3669,60 @@ mod tests {
                  };
                  f();
                  let n = r.len();
+             }",
+            "E0505",
+        );
+    }
+
+    #[test]
+    fn unwrap_stored_reference_loan_blocks_move() {
+        expect_rejected_with_stdlib(
+            "fn main() {
+                 let owned = String::from(\"hello\");
+                 let slot: Option<&String> = Some(&owned);
+                 let view = slot.unwrap();
+                 let gone = owned;
+                 let n = view.len();
+             }",
+            "E0505",
+        );
+    }
+
+    #[test]
+    fn unwrap_stored_reference_loan_ends_at_last_use() {
+        expect_accepted_with_stdlib(
+            "fn main() {
+                 let owned = String::from(\"hello\");
+                 let slot: Option<&String> = Some(&owned);
+                 let view = slot.unwrap();
+                 let n = view.len();
+                 let gone = owned;
+                 println!(\"{} {}\", n, gone.len());
+             }",
+        );
+    }
+
+    #[test]
+    fn reference_field_projection_loan_blocks_move() {
+        expect_accepted_with_stdlib(
+            "fn main() {
+                 let owned = String::from(\"hello\");
+                 let view = &owned;
+                 let n = view.len();
+                 let gone = owned;
+                 println!(\"{} {}\", n, gone.len());
+             }",
+        );
+        expect_rejected_with_stdlib(
+            "struct Holder<'a> {
+                 text: &'a String,
+             }
+             fn main() {
+                 let owned = String::from(\"hello\");
+                 let holder = Holder { text: &owned };
+                 let view = &holder.text;
+                 let gone = owned;
+                 let n = (**view).len();
              }",
             "E0505",
         );

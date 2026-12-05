@@ -32,7 +32,7 @@ and is not asserted by that gate.
 | Method call form | A method can only be called as `value.method()`; UFCS form `Type::method(&value)` is rejected with `E0599` and a "call it on a value instead" note (only true associated functions such as `Rc::new` work with `Type::function(...)`) | Call methods on a value: `handle.strong_count()`, not `Rc::strong_count(&handle)` |
 | Return elision | A free function returning a reference needs exactly one input reference (elided) or an explicit lifetime shared by the output and an input; methods use the receiver; otherwise `E0106` | Pass exactly one reference parameter, write explicit `'a` lifetimes, or return an owned value |
 | Moves | A `let` pattern that binds an owning value moves the whole aggregate, so unbound `Copy` fields cannot be read through the source afterwards (deviation 15); moving a field out of a value without destructuring it is rejected (`E0507`) | Clone or restructure the value before the pattern |
-| Move checking | Moving a value while a live borrow exists is rejected (`E0505`); using a value after a move is rejected (`E0382`). The two [known soundness gaps](#known-soundness-gaps) are the exception: a method that consumes the aggregate and a projection through a reference-typed field both lose the loan | Order borrows and moves explicitly, or `.clone()` before the move |
+| Move checking | Moving a value while a live borrow exists is rejected (`E0505`); using a value after a move is rejected (`E0382`). This includes a reference returned by a consuming `unwrap`/`expect` and a projection through a reference-typed field | Order borrows and moves explicitly, or `.clone()` before the move |
 | Drop in patterns | A value whose type implements `Drop` cannot be destructured by its own fields by value (`E0509`); moving the whole value, a tuple element or an enum payload through a pattern is allowed and drops it exactly once | Match a reference (`match &value`) or restructure the value |
 | Cloning | A type that implements `Drop` cannot be cloned (`E0277`) | Use references, or restructure so the value is not cloned |
 | Custom impls | `impl Copy` and `impl Clone` are rejected because both are derived automatically | Rely on the automatic derivation |
@@ -76,23 +76,6 @@ and is not asserted by that gate.
 | Package graph | Two different paths providing the same package name, dependency cycles and self-dependencies are rejected (`E0001`) | Give every package a unique name and keep the dependency graph acyclic |
 | Separate compilation | The whole crate graph is resolved, checked and emitted as one program on every build; there is no per-module or per-package incremental artifact | Rely on the build cache, which skips a whole unchanged program |
 | Function values | Function and closure values are move-only and have no `==` (`E0369`); `.clone()` on a value holding a closure shares the captured environment instead of copying it | Storing them in aggregates works since 1.5; clone when the shared environment is intended |
-
-## Known soundness gaps
-
-Two borrow-checker holes exist in 2.5.0 and are accepted by the compiler today.
-Both are part of the v2.6 scope and must become `E0505` before any new reference
-storage position is exposed.
-
-* a reference returned by a method that consumes the aggregate (`Option::unwrap`,
-  `Option::expect` and the `Result` equivalents) loses the aggregate's loan, so
-  `let view = option.unwrap(); consume(s); *view` is accepted and reads freed
-  memory;
-* a place projected through a reference-typed field (`let view = &holder.value;`)
-  registers only the outer borrow, so `consume(s); **view` is accepted.
-
-`scripts/check_limitations.py` pins both programs as accepted until v2.6 fixes
-them, so neither hole can change silently; this section is removed in the
-release that flips those cases to `E0505`.
 
 ## Not in the current release
 

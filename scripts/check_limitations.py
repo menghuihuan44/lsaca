@@ -330,12 +330,12 @@ fn main() {
 }
 """,
     ),
-    # Move checking: two known soundness gaps are pinned exactly as the
-    # compiler behaves in 2.5.0.  v2.6 must flip both cases to E0505 and
-    # delete the "Known soundness gaps" section of limitations.md.
+    # Move checking: a reference returned by a consuming unwrap and a
+    # projection through a reference-typed field both keep the referent loan
+    # alive, so moving the referent is E0505.
     Case(
         area="Move checking",
-        name="known_gap_option_unwrap",
+        name="option_unwrap_blocks_move",
         source="""\
 fn consume(s: String) {
     println!("{}", s);
@@ -349,10 +349,12 @@ fn main() {
     println!("{}", *view);
 }
 """,
+        code="E0505",
+        contains=("cannot move out of s because it is borrowed",),
     ),
     Case(
         area="Move checking",
-        name="known_gap_reference_field_borrow",
+        name="reference_field_projection_blocks_move",
         source="""\
 struct Holder<'a> { value: &'a String }
 
@@ -368,6 +370,8 @@ fn main() {
     println!("{}", **view);
 }
 """,
+        code="E0505",
+        contains=("cannot move out of s because it is borrowed",),
     ),
     # Lifetimes: a lifetime used only as a type argument of a user type is
     # reported unused (E0392), although it is used by Row<'a>.
