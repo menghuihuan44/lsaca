@@ -40,7 +40,7 @@ A row may mix states; the state column records the weakest applicable one.
 | Macros and attributes | deliberate | Builtin formatting/assertion macros and vec! only; RFC 0003 fixes the boundary: no macro_rules!, derive or attributes in 2.x | - |
 | Method call form (UFCS) | deliberate | Type::method(&value) is rejected with E0599 and a call-it-on-a-value note; the refusal was confirmed in RFC 0003 | - |
 | Unsafe and FFI | complete | Controlled unsafe, raw pointers, extern "C" with FFI-safe checking, repr(C) structs, unions and CString/CStr/MaybeUninit since 2.5.0; no function pointers, variadics, managed types across FFI, #[link] or repr(packed/align/transparent) | - |
-| Threads, Send, Sync | missing | Single-threaded; Rc is not atomic | v3.0 |
+| Threads, Send, Sync | missing | Single-threaded through v3.0; Rc is non-atomic; [ADR 0002](adr/0002-concurrency.md) schedules opt-in concurrency (Arc, Send/Sync, threads) for v3.1 | v3.1 |
 
 ## Standard library
 

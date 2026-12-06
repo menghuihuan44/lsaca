@@ -1,17 +1,18 @@
 # 0004: Concurrency stays out of 2.x; v3.0 decides the memory model
 
 * Status: accepted
-* Target release: v3.0 (decision recorded now)
+* Target release: v3.0 (decision); v3.1 (implementation)
 * Author: lsaca maintainers, 2026-11-27
 
 ## Summary
 
 lsaca 2.x is single-threaded by contract. v3.0 is the first release allowed to
-change the memory model, and it will decide concurrency as one package: an
-explicit thread API, `Send`/`Sync`-equivalent capabilities, an atomic or
-explicitly thread-safe reference-counted handle, and a cycle collector that is
-correct across threads. Until then no language or library feature may assume
-threads, and no `Rc` operation may become atomic.
+change the memory model; [ADR 0002](../adr/0002-concurrency.md) decides that it
+keeps the single-threaded contract and that concurrency lands opt-in in v3.1:
+an explicit thread API, `Send`/`Sync`-equivalent capabilities, an `Arc<T>` handle
+with atomic counts, and an ORC collector that is suspended while more than one
+thread is alive. Until v3.1 no language or library feature may assume threads,
+and no `Rc` operation may become atomic.
 
 ## Motivation
 
@@ -29,7 +30,7 @@ also freeze two interacting designs at once: a borrowed value that may be sent
 between threads is a lifetime problem the 2.x borrow checker deliberately does
 not solve.
 
-## Design (decision records and constraints for v3.0)
+## Design (2.x constraints and the decision inputs)
 
 ### What 2.x guarantees
 
@@ -42,45 +43,52 @@ not solve.
 4. Blocking system calls (`io`, `net`, `process`) block the program thread.
    Async I/O, green threads and event loops are not on any roadmap.
 
-### What v3.0 must decide together
+### What ADR 0002 decides
 
-1. **Handle split.** Keep `Rc<T>` non-atomic and single-threaded, and add an
-   explicit `Arc<T>` with atomic counts for shared ownership? Or make the
-   existing `Rc<T>` atomic and pay the cost everywhere? The first is the
-   working assumption: concurrency is opt-in and visible in the type, matching
-   the language's preference for visible costs.
-2. **Capabilities.** A `Send`/`Sync`-shaped capability is needed for `thread::spawn`
-   closures and captured values. It must be inferred structurally from the
-   contained types (a struct is not `Send` if it stores an `Rc`), which means
-   the property interacts with generics and trait objects.
-3. **Cycle collector.** Per-thread ORC heaps are the simple answer; the hard
-   question is a cycle that crosses threads (a thread-safe `Arc` back-edge to a
-   per-thread `Rc`). Options: forbid cross-thread cycles through the capability
-   system, or move to a globally synchronized collector. The first keeps the
-   single-threaded fast path; the second is a fallback only if a real program
-   needs it.
-4. **Panics and joins.** A panic in a spawned thread must either abort the
-   process or poison the join; the v3.0 design must pick one and keep the exit
-   code (101) meaningful.
-5. **Data-race detection.** CI gains a ThreadSanitizer build for a small
-   concurrency suite; the existing Address/UB sanitizer jobs stay.
-6. **Runtime ABI.** The C runtime grows an atomic refcount path and a thread
-   abstraction; the generated C must not include OS headers directly until the
-   runtime provides the wrapper.
+1. **Handle split.** `Rc<T>` stays non-atomic and single-threaded; `Arc<T>` is
+   a new explicit handle whose strong count is atomic. `Arc<T>` is `Send` and
+   `Sync` exactly when `T` is, and it has no `Weak` in the first release.
+2. **Capabilities.** `Send` and `Sync` are compiler-derived structural auto
+   traits, not user-implementable traits. They are computed from the contained
+   types and checked at thread-creation and mutex boundaries; a bare
+   `dyn Trait`, a raw pointer and an `extern "C"` function pointer are
+   conservatively neither.
+3. **Threads.** `thread::spawn` takes a function value `fn() -> T` whose
+   captured environment and return value are owned, contain no references and
+   are `Send`. It returns `JoinHandle<T>`; `join` consumes the handle and
+   returns `T`. Borrowed captures and scoped threads are deferred because the
+   erased-lifetime model cannot express the relationship without a `'static`
+   bound.
+4. **Cycle collector.** There are no per-thread ORC heaps. Before the first
+   `thread::spawn` the runtime keeps its no-locking fast path. After a thread is
+   created, ORC refcount and copy-on-write metadata take one global runtime
+   lock. The collector runs only while exactly one runtime thread is registered;
+   collection is deferred while any spawned thread is alive and resumes after
+   the program returns to one thread. No stop-the-world handshake or cross-thread
+   traversal is required. Threads created outside the runtime, including C
+   threads through FFI, must not touch managed values.
+5. **Panics and joins.** A panic in a spawned thread aborts the process with
+   exit code 101. There is no unwinding across threads, no observable poisoning
+   and no join error value.
+6. **Data-race detection and ABI.** CI gains a ThreadSanitizer job for the
+   concurrency suite; the existing Address/UB sanitizer jobs stay. The C runtime
+   grows thread registration, the global ORC lock, `Arc` counts and a `Mutex`
+   wrapper behind its own headers. The `Mutex` guard API is left to RFC 0009.
 
 ### Non-decisions
 
 * No `async`/`await`, no coroutines, no thread-local storage, no work-stealing
   runtime during 2.x.
-* No `Mutex`/`RwLock` before `Arc` and capabilities exist.
+* No `Mutex`/`RwLock` before `Arc` and capabilities exist. The v3.1 first
+  release adds a mutex; `RwLock` remains later work.
 * The standard library may expose blocking I/O only; a future async layer would
-  be a separate RFC after v3.0.
+  be a separate RFC after v3.1.
 
 ## Drawbacks
 
 * lsaca is not a systems-concurrency language in 2.x; some real workloads
   (servers, parallel pipelines) need multiple processes instead.
-* Deferring means the collector design must be revisited in v3.0 with a much
+* Deferring means the collector design must be revisited in v3.1 with a much
   larger corpus of existing programs.
 
 ## Alternatives
@@ -98,17 +106,18 @@ not solve.
 
 ## Compatibility and migration
 
-2.x programs keep compiling unchanged in v3.0 as long as they do not spawn
-threads; `Rc<T>` semantics stay single-threaded even if `Arc<T>` appears. The
-only breaking change allowed in v3.0 is the memory-model change itself, with
-the deprecation window required by the version policy and a dedicated
-migration guide.
+2.x and 3.0 programs keep compiling unchanged in v3.1. `Rc<T>` semantics stay
+single-threaded; `Arc<T>` is a new type, not a change to `Rc`. v3.0 makes no
+breaking change at all, and v3.1 is additive: the new names live in `std::thread`,
+`std::sync` and `std::marker` and are imported explicitly, so the prelude does
+not shadow existing user names.
 
-## Unresolved questions
+## Unresolved questions for RFC 0009
 
-* Whether capability inference can be implemented for trait objects in the
-  same release; a conservative rule (dyn values are never `Send`) may be needed
-  initially.
-* Whether the ORC collector must support cross-thread cycles or whether the
-  capability system can forbid them soundly.
-* Whether `Arc<T>` cycles are collected at all, or documented as a leak.
+* Whether capability inference for trait objects can be widened beyond the
+  conservative first rule (`dyn Trait` is neither `Send` nor `Sync`).
+* The exact runtime ABI for thread registration, the global ORC lock and the
+  deferred-collection rule.
+* The exact `Mutex` guard surface and the `Arc` API, including when `Weak`
+  arrives after the first release. `Arc` cycles are documented as a leak in
+  ADR 0002; a collector for them is out of scope.

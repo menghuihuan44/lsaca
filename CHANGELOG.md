@@ -327,7 +327,8 @@ item has a [STATUS.md](STATUS.md) row and a definition-of-done trail.
 - [RFC 0003](rfcs/0003-derive-and-protocols.md) records the refusal of derive
   macros, operator overloading and user-defined `Display`/`Debug`/`Default`/
   `Ord`/`Hash` protocols in 2.x and fixes what each protocol means;
-  [RFC 0004](rfcs/0004-concurrency.md) records the v3.0 concurrency decision.
+  [RFC 0004](rfcs/0004-concurrency.md) records the 2.x single-threaded contract;
+  the v3.0/v3.1 concurrency decision is recorded in [ADR 0002](adr/0002-concurrency.md).
 - The diagnostic-code index grows to 89 codes (E0571 and E0742 are new) and
   `scripts/check_error_index.py` keeps it exact.
 

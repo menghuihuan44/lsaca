@@ -249,9 +249,10 @@ release are listed in [Known limitations](limitations.md); the plan is in
     intrinsic from 2.0 remains separate from `extern "C"`: only the `std` crate
     may declare an intrinsic (user code is `E0001`), and it is not a first-class
     value (`E0425`). See [Unsafe code and C FFI](32-unsafe-and-ffi.md) and
-    [RFC 0005](../../rfcs/0005-controlled-unsafe-and-ffi.md). The 2.x language is
-    still single-threaded by contract; [RFC 0004](../../rfcs/0004-concurrency.md)
-    records the v3.0 decision about threads, `Arc` and `Send`/`Sync`.
+    [RFC 0005](../../rfcs/0005-controlled-unsafe-and-ffi.md). The 2.x language and
+    v3.0 are still single-threaded by contract; [RFC 0004](../../rfcs/0004-concurrency.md)
+    records the 2.x boundary, and [ADR 0002](../../adr/0002-concurrency.md) decides
+    that opt-in concurrency (threads, `Arc`, `Send`/`Sync`) is implemented in v3.1.
 15. **Partial moves are all-or-nothing.** A `let` pattern that binds an owning
     value (`String`, `Vec`, `Rc`, `Box`, a move-only struct, ...) moves the whole
     initialiser: the bound fields move into the new bindings and the remaining

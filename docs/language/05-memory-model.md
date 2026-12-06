@@ -503,6 +503,22 @@ Passing a cloned handle to a helper shares the cell, so the helper's `set` is
 visible to the caller. Passing an owned value such as a `String` by value moves
 it instead, giving the helper the only handle.
 
+## Execution model: one thread
+
+lsaca 2.x and the v3.0 contract are single-threaded by design: a running program
+uses one thread, `Rc<T>` reference counts are plain non-atomic integers, and
+ORC's trial-deletion cycle collector runs on the program thread. There is no
+thread API, no `Arc<T>`, no `Send`/`Sync` and no atomic or synchronization
+operation in the language or the standard library. The C runtime's no-locking
+fast path is part of the contract, not an accident.
+
+This is a deliberate trade: single-threaded counts keep `Rc` cheap and the
+collector simple. [ADR 0002](../../adr/0002-concurrency.md) records the decision
+and schedules opt-in concurrency for v3.1: `Rc` stays non-atomic and
+thread-local, while `Arc`, compiler-derived `Send`/`Sync`, `thread::spawn`
+and a mutex are added additively. v3.0 keeps the single-threaded contract and
+adds no thread surface.
+
 ## Cycles
 
 A reference cycle is possible only through `Rc<T>` (including `Rc<dyn Trait>`),
@@ -520,8 +536,9 @@ struct Node {
 
 Acyclic values cannot form cycles: moving an owned `String`, `Vec` or `Box`
 never produces a second handle to the same payload. Non-owning references
-cannot form a cycle either, because they are never stored inside a value and
-never counted. There is also no global mutable state and no weak reference type.
+cannot keep a cycle alive either: they are never counted and never own their
+referent, so a cycle still needs an owning `Rc` edge. There is also no global
+mutable state and no weak reference type.
 
 The language does not prevent cycles. Instead, an ORC cycle collector (the
 Bacon–Rajan trial-deletion algorithm) runs automatically once enough candidate

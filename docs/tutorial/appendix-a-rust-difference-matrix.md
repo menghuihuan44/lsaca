@@ -27,7 +27,7 @@ chapter gives the detail.
 | Box<T> derefs with * and field access | Box<T> accessed with .get()/.set() | **Different model** | Box stays a value; there is no Deref or deref coercion. |
 | Rc<T> immutable; RefCell<T> for mutation | Rc<T> is a mutable cell with get/set | **Different model** | Sharing and mutation are one type; no runtime borrow flag. |
 | Rc cycles leak unless Weak is used | ORC trial-deletion collector reclaims cycles | **Different model** | The runtime collects candidate subgraphs; there is no Weak. |
-| Arc<T>, Send, Sync, threads | None; 2.x is single-threaded | **Not implemented yet** | The threading model is a v3.0 decision. |
+| Arc<T>, Send, Sync, threads | None through v3.0; opt-in concurrency in v3.1 | **Not implemented yet** | [ADR 0002](../../adr/0002-concurrency.md) decides opt-in concurrency for v3.1; v3.0 stays single-threaded. |
 | String, Vec, Rc, Box are move-only | Same, plus closures and function values | **Same** | Heap-owning values are never copied implicitly. |
 
 ## References and lifetimes
@@ -171,8 +171,9 @@ comparison the important points are:
   (RFC 0008). Map loans are tracked at whole-map granularity, and a map whose
   values store references only permits shared access. Rc payload references,
   mutable-reference elements and variance/outlives relations remain later work.
-* v3.0 decides the threading model. Arc, Send and Sync would only exist if that
-  decision introduces threads; until then, single-threaded is the contract.
+* v3.0 freezes the single-threaded contract; v3.1 implements opt-in concurrency
+  (Arc, Send, Sync and threads) per [ADR 0002](../../adr/0002-concurrency.md).
+  Until then, single-threaded is the contract.
 
 ## Reporting a difference
 

@@ -237,8 +237,9 @@ value = 2
 Rust's `Rc<T>` is immutable, and mutation goes through `RefCell<T>` or
 `Cell<T>`. lsaca has no `RefCell`; the mutability is built into `Rc`. The
 tradeoff is fewer types to learn and no runtime borrow flag, at the cost of
-losing Rust's dynamic borrow checking. Since lsaca is single-threaded for now,
-there is no `Arc` either.
+losing Rust's dynamic borrow checking. lsaca is single-threaded through 2.x and
+v3.0; v3.1 adds opt-in concurrency ([ADR 0002](../../adr/0002-concurrency.md)),
+so there is no `Arc` yet.
 
 Cloning an `Rc` is not a deep copy. Only the handle and the reference count
 change; the payload is shared.
@@ -291,7 +292,7 @@ model is called ORC. You do not call the collector yourself.
 | References in containers and aggregates | Allowed | Allowed for shared references: `Vec`/`Box`/`Option`/`Result`/arrays since 2.6.0, tuples and user-defined structs and enums since 2.7.0, `HashMap` values since 2.8.0, nested in any combination, and shared closure captures | **Same for these positions.** Still rejected: `Rc` payloads, mutable-reference elements, mutable-reference closure captures, and mutable accessors on a map whose values store references. See [Lifetimes](../language/29-lifetimes.md). |
 | Reference fields | `struct S<'a> { r: &'a T }` | Same, one reference field (direct or in an owned container) with a declared lifetime | **Different model.** Lifetimes are lightweight: declared, checked for the field, then erased. No bounds or variance yet. |
 | Closure captures | By reference, by value or `move` | By value; `move` is accepted but a no-op. A shared reference may be captured since 2.7.0 | **Different model.** A mutable-reference capture is rejected; chapter 10 shows the workaround. |
-| Shared mutation | `Rc<T>` immutable, `RefCell<T>` for mutation | `Rc<T>` is a mutable cell with `get()`/`set()` | **Different model.** One type instead of two, no runtime borrow flag, no `Arc` while single-threaded. |
+| Shared mutation | `Rc<T>` immutable, `RefCell<T>` for mutation | `Rc<T>` is a mutable cell with `get()`/`set()` | **Different model.** One type instead of two and no runtime borrow flag; `Arc` and opt-in threads arrive in v3.1 (ADR 0002). |
 | Cycles | `Rc` cycles leak; `Weak` breaks them | ORC trial-deletion collector reclaims cycles | **Different model.** The runtime pays a small collection cost so user code does not need `Weak`. |
 | Drop order | Reverse declaration order, deterministic | Reverse declaration order, deterministic | **Same.** |
 | String literal | `&'static str` | `String` by default, static `&str` when expected | **Design tradeoff.** Ownership is chosen from context; see chapter 3. |

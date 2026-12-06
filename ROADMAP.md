@@ -63,9 +63,9 @@ such.
 
 ## Release train
 
-Only v2.3 is under contract. The later sections are direction papers; each
-release freezes its own contract (scope, exit criteria, not-doing list) when it
-starts.
+v2.3 through v2.8 are shipped contracts. v3.0 is the current frozen contract;
+later sections are direction papers, and each release freezes its own contract
+(scope, exit criteria, not-doing list) when it starts.
 
 ### v2.3 - Close the promises (shipped 2026-11-27)
 
@@ -119,7 +119,7 @@ Not in v2.3 (deferred with an owner, not silently dropped):
   protocols: v2.4 at the earliest;
 * pub(super), pub(in path), module aliases: v2.4;
 * controlled unsafe and FFI: v2.5;
-* threads and Send/Sync: v3.0;
+* opt-in threads and Send/Sync: v3.1;
 * registry packages, user macros, an LSP, separate compilation: backlog, no
   version committed.
 
@@ -192,11 +192,12 @@ frozen; anything not listed here is a v2.5+ item, not an unplanned v2.4 addition
 7. **Protocol boundaries decided, not implemented.** RFC 0003 records the
    refusal of derive macros, operator overloading and user-defined
    Display/Debug/Default/Ord/Hash protocols in 2.4 and fixes what each protocol
-   means; RFC 0004 records the v3.0 concurrency decision. UFCS stays rejected
+   means; [ADR 0002](adr/0002-concurrency.md) records the v3.0/v3.1
+   concurrency decision. UFCS stays rejected
    with an actionable E0599 note (documented deviation 19).
 
 Non-goals: references in aggregates and a borrowed Entry (v2.6); unsafe/FFI
-(v2.5); threads (v3.0); where clauses, associated types, const generics,
+(v2.5); threads (v3.1); where clauses, associated types, const generics,
 user macros.
 
 Definition of done: syntax, type checking, lowering, codegen where applicable,
@@ -333,7 +334,7 @@ platform C libraries and to build C-compatible data.
 Not in v2.5: managed types across FFI, function pointers and callbacks,
 variadics, `#[link]` or extra libraries, `repr(packed/align/transparent)`,
 `repr(C)` enums and explicit discriminants, inline assembly, allocator APIs,
-`Box::into_raw` or `Rc` raw interop, `Send`/`Sync` and threads (v3.0), references
+`Box::into_raw` or `Rc` raw interop, `Send`/`Sync` and threads (v3.1), references
 in arbitrary aggregates (v2.6), and self-referential structures (v2.6 ADR).
 
 All eight items shipped in 2.5.0; the completion matrix and test/doc tracing are
@@ -460,7 +461,7 @@ references inside `Rc` payloads, mutable-reference elements
 user-defined reference-carrying types (`Vec<Row<'a>>`), `&mut Option<&T>` and
 `&mut Result<&T, E>` as mutable-reference targets, variance, outlives relations,
 named-lifetime equality, `'static` storage, self-referential implementation,
-and threads (v3.0).
+and threads (v3.1).
 
 Definition of done: type checking for every storage position, lowering and
 codegen where applicable, stable diagnostic codes and messages, standard-library
@@ -556,7 +557,7 @@ Not in v2.7: `HashMap` elements and the borrowed `Entry` (v2.8 per
 [RFC 0002](rfcs/0002-hashmap-entry.md)), references inside `Rc` payloads,
 mutable-reference elements (`Vec<&'a mut T>`, `Option<&'a mut T>` fields),
 mutable closure captures, variance, outlives relations, named-lifetime equality,
-`'static` storage, self-referential implementation, threads (v3.0), and
+`'static` storage, self-referential implementation, threads (v3.1), and
 `Fn`/`FnMut` closure traits.
 
 Definition of done: type checking for every new storage and capture position,
@@ -659,7 +660,7 @@ or later item.
 Not in v2.8: references inside `Rc` payloads, mutable-reference elements
 (`Vec<&'a mut T>`, `HashMap<K, &'a mut V>`), mutable closure captures,
 variance, outlives relations, named-lifetime equality, `'static` storage,
-self-referential implementation, threads (v3.0), `Fn`/`FnMut` closure traits,
+self-referential implementation, threads (v3.1), `Fn`/`FnMut` closure traits,
 `Occupied`/`Vacant`, `or_default`, `or_insert_with_key`, custom hashers,
 reference keys, and moving a value out of a map through `Entry`.
 
@@ -697,12 +698,90 @@ Exit criteria (all required):
 - [x] the workspace is 2.8.0, the docs site rebuilds from this tree, and
       `v2.8.0` is tagged locally.
 
-### v3.0 - Memory model and concurrency decision (direction)
+### v3.0 - Single-threaded stability (contract frozen 2026-12-06)
 
-An ADR decides whether lsaca stays single-threaded or gains Send/Sync, Arc and
-threads. If it gains threads, the release defines the RC split, the collector's
-thread-safety contract and a deprecation path for every affected API. This is the
-only release allowed to make breaking changes without a prior deprecation cycle.
+Theme: turn the single-threaded ORC memory model into an explicit, tested
+contract and ship the performance target before concurrency is added.
+[ADR 0002](adr/0002-concurrency.md) decides that concurrency is opt-in and
+additive in v3.1; v3.0 itself ships no thread API, no `Arc` and no
+`Send`/`Sync`. The major number marks the memory-model commitment, not a
+permission to break accepted code: v3.0 makes no breaking language change. The
+scope is frozen: anything not listed here is a v3.1+ item.
+
+1. **Single-threaded contract, documented and enforced.** The language and
+   runtime reference state that 3.0 is single-threaded: one program thread, no
+   thread API, non-atomic `Rc`, and a collector that runs on the program thread.
+   A release test compiles a small program that uses `thread::spawn`, `Arc`,
+   `Send` or `Sync` and requires the compiler to reject each name; the reference
+   page and `docs/language/limitations.md` describe the boundary. The C runtime
+   keeps its no-locking fast path.
+2. **Performance.** Rerun the official matrix against the v2.8 archive. The
+   public target is a median within 1.3x of C; no runtime median regresses by
+   more than 10% and no cold-build median by more than 20% without a written
+   reason. The same-host A/B run against 2.8.0 is the contract evidence, because
+   host state moves individual ratios. Archive the results under
+   `benchmarks/results/archive/v3.0/` and republish the benchmark page.
+3. **Subtraction audit.** Per the work process, every third release removes
+   duplicate implementations, dead builtins and stale compatibility code. Record
+   what was removed and what replaced it; every removal keeps a test and a
+   documentation pointer. v3.0 is the audit release before the concurrency work.
+4. **No breaking changes.** Every accepted 2.8 program in the test corpus
+   compiles and runs unchanged; no keyword, diagnostic code or standard-library
+   signature changes. Deprecation warnings are not introduced.
+5. **Documentation and truth gates.** The limitations page, deviations, roadmap,
+   unsafe/FFI page, tutorial and README state the 3.0 boundary and the v3.1
+   direction; no page promises threads in v3.0. Docs drift, link, status,
+   tutorial, limitation and error-index gates are green.
+6. **Release.** Bump the workspace to 3.0.0, write the CHANGELOG entry, update
+   STATUS rows and targets, rerun the benchmark matrix, republish the docs site
+   and tag `v3.0.0`.
+
+Not in v3.0: threads, `Send`/`Sync`, `Arc`, `Mutex`, atomics, scoped threads,
+async/await, coroutines, thread-local storage, `Weak`, self-referential
+structures, and any breaking language change. The v3.1 section below owns the
+concurrency design.
+
+Definition of done: the contract text and exit criteria, the reference and
+tutorial truth pass, the single-threaded release test, the subtraction audit,
+the benchmark archive and the tagged release; no compiler feature is added by
+this contract itself.
+
+Exit criteria (all required):
+
+- [ ] the 3.0 public surface has no thread API, `Arc`, `Send` or `Sync`, and a
+      release test rejects each name;
+- [ ] the language and runtime reference state the single-threaded contract and
+      the v3.1 opt-in concurrency direction;
+- [ ] every accepted 2.8 program compiles and runs unchanged, and no new
+      deprecation warning is introduced;
+- [ ] the subtraction audit is recorded and every removal is covered by a test
+      and a documentation pointer;
+- [ ] the official matrix is rerun against the v2.8 archive: median within 1.3x
+      of C, no runtime median regression above 10% and no cold-build median
+      regression above 20%, with the same-host A/B evidence archived under
+      `benchmarks/results/archive/v3.0/`;
+- [ ] docs drift, link, status, tutorial, limitation and error-index gates are
+      green, and no page promises threads in v3.0;
+- [ ] the workspace is 3.0.0, the docs site rebuilds from this tree, and
+      `v3.0.0` is tagged locally.
+
+### v3.1 - Opt-in concurrency (direction)
+
+[ADR 0002](adr/0002-concurrency.md) decides the model; the implementation target
+is v3.1. Concurrency is additive and visible in the type: `Rc<T>` stays
+non-atomic and is neither `Send` nor `Sync`; `Arc<T>` adds atomic shared
+ownership; `Send`/`Sync` are compiler-derived capabilities; `thread::spawn` and
+`JoinHandle` run closures whose captures and return value are owned and `Send`;
+a mutex primitive provides shared mutation. The ORC runtime gains a threaded mode behind a global
+lock, and the cycle collector runs only while the program is single-threaded, so
+no lock is added to the single-threaded path and no cross-thread collection is
+required. `Arc` cycles leak; `Weak`, scoped threads, atomics and async are not in
+the first release. A panic in a spawned thread aborts the process (exit 101);
+`join` returns the thread's value. CI gains a ThreadSanitizer job for the
+concurrency suite.
+
+The detailed surface, diagnostics, runtime ABI and compatibility rules are
+RFC 0009, which must be accepted before the v3.1 contract freezes.
 
 ## Cross-cutting tracks
 
@@ -795,5 +874,5 @@ the benchmark page in the same change.
 | [docs/language/21-benchmarks.md](docs/language/21-benchmarks.md) | Measured performance |
 | [docs/README.md](docs/README.md) | Language reference (current release) |
 | [rfcs/](rfcs/README.md) | Accepted and proposed design changes |
-| adr/ | Architecture decision records |
+| adr/ | Architecture decision records, indexed in [adr/README.md](adr/README.md) |
 | .github/workflows/ci.yml | The gates |

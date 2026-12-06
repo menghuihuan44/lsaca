@@ -62,14 +62,18 @@ What the RFC does not settle.
 
 ## Accepted RFCs
 
+Architecture decisions that outlive one release are recorded in
+[adr/](../adr/README.md).
+
 - [0002: HashMap entry API](0002-hashmap-entry.md) - its probe-position
   design was superseded by RFC 0008, and v2.8 ships a narrower
   standard-library `Entry` that reuses the existing accessors, so this RFC is
   historical.
 - [0003: Derive, operators and formatting protocols stay closed in 2.x](0003-derive-and-protocols.md)
   - the protocol decisions and their boundary conditions.
-- [0004: Concurrency stays out of 2.x](0004-concurrency.md) - the v3.0
-  memory-model package.
+- [0004: Concurrency stays out of 2.x](0004-concurrency.md) - the 2.x
+  single-threaded contract; [ADR 0002](../adr/0002-concurrency.md) records the
+  v3.0/v3.1 decision and implementation is scheduled for v3.1.
 
 - [0005: Controlled unsafe, raw pointers and C FFI](0005-controlled-unsafe-and-ffi.md)
   - accepted for v2.5: the minimum escape hatch, the FFI-safe boundary and the ORC

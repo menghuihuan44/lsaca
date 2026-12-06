@@ -16,6 +16,18 @@ Version-by-version history — what each release added — lives in
 [CHANGELOG.md](../../CHANGELOG.md); the plan is in [ROADMAP.md](../../ROADMAP.md)
 and the completion matrix in [STATUS.md](../../STATUS.md).
 
+## Next releases
+
+v3.0 is the next release and is deliberately narrow.
+[ADR 0002](../../adr/0002-concurrency.md) decides that lsaca adds concurrency
+as an opt-in, additive feature in v3.1, not in v3.0: `Rc<T>` stays non-atomic and
+neither `Send` nor `Sync`, while `Arc<T>`, compiler-derived `Send`/`Sync`
+capabilities, `thread::spawn` and a mutex arrive in v3.1. v3.0 itself is a
+single-threaded stability release: no thread API, no new language surface, no
+breaking changes, and an official benchmark median within 1.3x of C. The exact
+v3.0 scope and exit criteria are frozen in [ROADMAP.md](../../ROADMAP.md); the
+concurrency surface will be frozen by RFC 0009 before v3.1 starts.
+
 ## Compatibility
 
 lsaca 2.8.0 is an additive release for most accepted code. The 2.4 release
@@ -44,7 +56,8 @@ The 2.4-specific changes are:
   keeps protocols compiler-defined in 2.x: no derive attributes, operator
   overloading or user `Display`/`Debug`/`Default`/`Ord`/`Hash` impls.
   [RFC 0004](../../rfcs/0004-concurrency.md) records that 2.x is single-threaded
-  by contract and leaves the concurrency model to v3.0. UFCS stays `E0599`
+  by contract; [ADR 0002](../../adr/0002-concurrency.md) decides that v3.0 keeps
+  that contract and v3.1 adds opt-in concurrency. UFCS stays `E0599`
   (deviation 19).
 
 The 2.5 release adds controlled unsafety and C FFI. It is additive for
@@ -225,8 +238,9 @@ release and compared with C, Rust, Python and Node; see
   reference](../stdlib/README.md).
 * Why protocols and formatting traits stay compiler-defined:
   [RFC 0003: derive and protocols](../../rfcs/0003-derive-and-protocols.md).
-* Why 2.x has no threads: [RFC 0004:
-  concurrency](../../rfcs/0004-concurrency.md).
+* Why 2.x has no threads, and why concurrency waits for v3.1: [RFC 0004:
+  concurrency](../../rfcs/0004-concurrency.md) and [ADR 0002: opt-in
+  concurrency](../../adr/0002-concurrency.md).
 * Ownership, moves and destruction: [Ownership and
   moves](11-ownership-and-moves.md).
 * Non-owning views and the borrow checker: [References and

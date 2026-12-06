@@ -1362,7 +1362,7 @@ References do not participate in any of that. A reference:
   owner outlives the borrow;
 - does not copy, move or modify the referent, except through assignment on a `&mut`
   (`*r = value` or `r.field = value`);
-- never introduces a cycle, because it is never stored anywhere that outlives it.
+- never introduces an ownership cycle, because it never owns or counts its referent.
 
 The observable consequence is that borrowing is free and invisible: `Rc::strong_count`
 does not change and no leak is reported.

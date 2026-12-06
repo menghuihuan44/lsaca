@@ -568,6 +568,14 @@ The unsafe layer is intentionally smaller than Rust's. In 2.8.0:
 * `CString::from_raw` accepts only lsaca-allocated pointers, because there is
   no C allocator bridge without function pointers.
 
+### Threads and FFI
+
+v3.0 is single-threaded by contract; [ADR 0002](../../adr/0002-concurrency.md)
+plans opt-in threads for v3.1. Threads created outside lsaca, including threads
+created by C code, remain outside the runtime and must not touch managed values.
+The existing rule that managed values never cross the FFI boundary is what keeps
+this sound.
+
 ## Writing unsafe code safely
 
 A short checklist before every unsafe block:

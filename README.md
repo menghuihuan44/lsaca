@@ -41,8 +41,14 @@ declared lifetime; lifetime information is erased after checking and variance or
 outlives relations remain out of scope, and
 [adr/0001-self-referential-structures.md](adr/0001-self-referential-structures.md)
 records why 2.x does not support self-referential structures in safe code.
-Version 2.5.0 was the system-foundation release: a deliberately
-small `unsafe` layer (`unsafe { ... }` blocks and `unsafe fn`), raw pointers
+
+The 2.x line and the planned 3.0 release are single-threaded: `Rc<T>` is
+non-atomic and ORC runs on the program thread.
+[ADR 0002](adr/0002-concurrency.md) records the decision and schedules opt-in
+`Arc`, `Send`/`Sync` and threads for v3.1.
+
+Version 2.5.0 was the system-foundation release: a deliberately small `unsafe`
+layer (`unsafe { ... }` blocks and `unsafe fn`), raw pointers
 `*const T`/`*mut T`, `extern "C"` declarations with FFI-safe type checking,
 `#[repr(C)]` structs, `union` declarations, and `CString`, `CStr` and
 `MaybeUninit` in the standard library. The layer is exercised by a real FFI

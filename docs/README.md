@@ -101,13 +101,16 @@ The `?` operator returns early from `quarter` when `half` returns `None`. The
 
 * [Release history](releases.md) — what each 2.x release added.
 * [Roadmap](language/16-roadmap.md) — release contracts, process and the
-  direction after 2.5.
+  direction after 2.8.
 * [Benchmarks](language/21-benchmarks.md) — compile-time and runtime numbers
   against C and other languages.
 * [Known limitations](language/limitations.md) — verified gaps, with
   workarounds and the release that is expected to close them.
 * [Deviations from Rust](language/deviations.md) — the deliberate, numbered
   design differences.
+* [Architecture decisions](../adr/README.md) — decisions that outlive one
+  release, including v3.0's single-threaded contract and the v3.1 concurrency
+  model.
 
 ## Building the compiler
 

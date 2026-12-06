@@ -34,7 +34,9 @@ tables are in `benchmarks/results/latest.md` and the per-release copies in
 ## Compatibility promise
 
 Within a major version, a minor release does not break working programs without
-a deprecation cycle. The one exception is v3.0, where the concurrency decision
-is allowed to break the single-threaded assumptions of 2.x. The exact rules are
-in the [roadmap](language/16-roadmap.md#compatibility) and in
+a deprecation cycle. v3.0 is a major release, so it could make a breaking
+memory-model change; it chooses not to break accepted code. It freezes the
+single-threaded contract and concurrency arrives additively in v3.1,
+with `Rc<T>` semantics unchanged ([ADR 0002](../adr/0002-concurrency.md)). The
+exact rules are in the [roadmap](language/16-roadmap.md#compatibility) and in
 [Deviations from Rust](language/deviations.md).

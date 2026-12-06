@@ -105,8 +105,8 @@ The roadmap items that are still open:
 * the rest of the FFI surface: function pointers and callbacks, variadics,
   `#[link]` and extra libraries, `repr(packed/align/transparent)`, `repr(C)`
   enums, inline assembly, allocator APIs and `Box::into_raw`/`Rc` raw interop;
-* threads (2.x is single-threaded by contract; see
-  [RFC 0004](../../rfcs/0004-concurrency.md));
+* threads (2.x and v3.0 are single-threaded by contract; opt-in concurrency is
+  scheduled for v3.1 by [ADR 0002](../../adr/0002-concurrency.md));
 * separate compilation and per-crate incremental compilation;
 * a language server (LSP).
 
@@ -157,7 +157,8 @@ The v2.6 release contract adds:
 The v2.3 release delivered borrowed iteration, `Vec::iter_mut`, `HashMap`
 iteration, I/O streams, `PathBuf`/`Path`, Unicode character classification,
 the missing combinators and partial moves (recorded in the delivered list
-below). Later releases track full lifetime relations and threads.
+below). Later releases track full lifetime relations; v3.1 plans opt-in
+concurrency ([ADR 0002](../../adr/0002-concurrency.md)).
 
 Items already delivered, intentionally no longer on the list:
 
@@ -264,7 +265,8 @@ Items already delivered, intentionally no longer on the list:
   **delivered in 2.4.0**;
 * the compiler-defined protocol and single-threaded concurrency boundaries —
   recorded in [RFC 0003](../../rfcs/0003-derive-and-protocols.md) and
-  [RFC 0004](../../rfcs/0004-concurrency.md) for 2.x;
+  [RFC 0004](../../rfcs/0004-concurrency.md) for 2.x, with the v3.0/v3.1
+  concurrency decision in [ADR 0002](../../adr/0002-concurrency.md);
 * `unsafe` blocks/functions, raw pointers and the `ptr` module — **delivered in
   2.5.0**;
 * `extern "C"` declarations, `#[repr(C)]` structs, C-layout unions and the

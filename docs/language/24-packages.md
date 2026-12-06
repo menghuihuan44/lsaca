@@ -693,4 +693,4 @@ package's root module. A library package contributes no entry point.
   a quick start for multi-file and package projects.
 - [Program structure](02-program-structure.md) — the item kinds and the
   grammar.
-- [Roadmap and deviations from Rust](16-roadmap.md) — what comes after 2.5.0.
+- [Roadmap and deviations from Rust](16-roadmap.md) — what comes after 2.8.0.

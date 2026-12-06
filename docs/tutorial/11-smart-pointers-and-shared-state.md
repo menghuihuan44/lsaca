@@ -156,8 +156,9 @@ nodes. There is no collect() function and no way to force a collection, and the
 order of drops inside a collected cycle is not specified.
 
 This is why lsaca has no Weak and no Rc::downgrade(): the collector, not a weak
-handle, is the answer to cycles. It also has no Arc, because the language is
-single-threaded in the 2.x line; the threading model is a v3.0 decision.
+handle, is the answer to cycles. It also has no `Arc`: lsaca is single-threaded
+through 2.x and v3.0, and v3.1 adds opt-in concurrency with `Arc`, `Send` and
+`Sync` ([ADR 0002](../../adr/0002-concurrency.md)).
 
 ## Trait objects: one container, many concrete types
 
@@ -281,7 +282,7 @@ reached.
 | Handle count | Rc::strong_count(&r) | r.strong_count() | **Same.** |
 | Cycles | Leak unless a Weak handle breaks the cycle | ORC trial-deletion collector reclaims unreachable cycles | **Different model.** No Weak type; the runtime does the work. |
 | Forcing collection | Not applicable | No collect(); collection is automatic | **Design tradeoff.** Keeps the runtime in control of when candidate subgraphs are scanned. |
-| Thread-safe sharing | Arc<T>, Send, Sync | No Arc; 2.x is single-threaded | **Not implemented yet.** The threading model is a v3.0 decision. |
+| Thread-safe sharing | Arc<T>, Send, Sync | No Arc through v3.0; v3.1 adds opt-in Arc, Send and Sync | **Not implemented yet.** ADR 0002 schedules concurrency for v3.1; Rc stays non-atomic. |
 | Trait objects | Box<dyn Trait>, Rc<dyn Trait>, &dyn Trait | Same four pointer forms | **Same.** |
 | Accessing a boxed trait object | get/set unavailable through dyn | .get()/.set() rejected with E0001; methods dispatch | **Different model.** The payload is unsized, so only trait methods are reachable. |
 | Drop order in a cycle | Unspecified if leaked; drop order otherwise lexical | Unspecified inside a collected cycle | **Same.** |
@@ -292,8 +293,8 @@ reached.
   `Box<T>` is an ordinary owned value.
 * Replace `Rc<RefCell<T>>` with `Rc<T>` and its `get`/`set` methods;
   there is no runtime borrow flag.
-* There is no `Weak`, `Arc`, `Send` or `Sync` yet; cycles are
-  reclaimed by the ORC collector rather than by a weak handle.
+* There is no `Weak` yet, and no `Arc`, `Send` or `Sync` before v3.1; cycles
+  are reclaimed by the ORC collector rather than by a weak handle.
 * Boxed trait objects dispatch trait methods but reject `get`/`set`, so
   keep payload access behind methods.
 
