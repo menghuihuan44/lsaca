@@ -6,7 +6,7 @@
 use crate::codegen::c_writer::CWriter;
 use crate::codegen::helper_defs::trace_parameter_type;
 use crate::codegen::ops::{self, is_frozen_shared, is_managed};
-use crate::codegen::types::TypeRegistry;
+use crate::codegen::types::{TypeRegistry, debug_parameter_type};
 use crate::hir;
 use crate::types::Ty;
 
@@ -223,7 +223,8 @@ fn helper_decls(w: &mut CWriter, program: &hir::Program, registry: &TypeRegistry
         }
         w.line(format!(
             "LsString* lsaca_debug_{}(LsString* acc, {} v);",
-            suffix, c_ty
+            suffix,
+            debug_parameter_type(&ty, &c_ty)
         ));
         w.line(format!("bool lsaca_eq_{}({} a, {} b);", suffix, c_ty, c_ty));
         if let Ty::Vec(element) = &ty

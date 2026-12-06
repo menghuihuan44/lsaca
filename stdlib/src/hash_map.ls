@@ -52,14 +52,55 @@ pub extern fn __map_keys<K, V>(table: &HashMap<K, V>) -> Vec<K>;
 pub extern fn __map_get_ref<K, V>(table: &HashMap<K, V>, key: K) -> Option<&V>;
 pub extern fn __map_get_mut<K, V>(table: &mut HashMap<K, V>, key: K) -> Option<&mut V>;
 
-// Entry idioms (2.4): a borrowed Entry value is deferred to v2.7 (RFC 0002),
-// so these methods take the key by value and return a mutable reference to the
-// stored value. The language has no generic methods, so the lazy form takes a
-// function value (fn() -> V) rather than a generic F: Fn() -> V; ordinary
-// closures and function names both have this type. The value is computed only
-// when the key is absent. Insert may grow and rehash the table, so every path
-// looks the key up again after a possible insert and never holds a reference
-// across insert.
+// Entry idioms (2.4): a borrowed Entry value arrived in v2.8 (RFC 0008). The
+// language has no generic methods, so the lazy form takes a function value
+// (fn() -> V) rather than a generic F: Fn() -> V; ordinary closures and
+// function names both have this type. The value is computed only when the key
+// is absent. Insert may grow and rehash the table, so every path looks the key
+// up again after a possible insert and never holds a reference across insert.
+//
+// Entry takes `&mut self` on every method instead of consuming `self`: a
+// consuming method cannot return a `&mut` borrowed from the receiver in the
+// current borrow checker (E0596), so `or_insert` is a `&mut self` method. The
+// key is owned by the Entry; the map borrow stays live until the Entry's last
+// use.
+
+/// A borrowed view of one map slot (v2.8, RFC 0008).
+///
+/// The Entry owns the lookup key and borrows the map mutably. It is created by
+/// `HashMap::entry` and offers `key`, `or_insert`, `or_insert_with` and
+/// `and_modify`. Methods take `&mut self` rather than consuming the Entry, so
+/// the entry can be reused after `and_modify`.
+pub struct Entry<'a, K, V> {
+    map: &'a mut HashMap<K, V>,
+    key: K,
+}
+
+impl<'a, K, V> Entry<'a, K, V> {
+    pub fn key(&self) -> &K {
+        return &self.key;
+    }
+
+    /// Returns the stored value, inserting `default` when the key is absent.
+    pub fn or_insert(&mut self, default: V) -> &mut V {
+        return self.map.get_or_insert(self.key.clone(), default);
+    }
+
+    /// Returns the stored value, inserting `f()` when the key is absent.
+    pub fn or_insert_with(&mut self, f: fn() -> V) -> &mut V {
+        return self.map.get_or_insert_with(self.key.clone(), f);
+    }
+
+    /// Applies `f` to the stored value when the key is present and returns the
+    /// Entry so calls can be chained. The value is not inserted by this call.
+    pub fn and_modify(&mut self, f: fn(&mut V)) -> &mut Entry<'a, K, V> {
+        match self.map.get_mut(&self.key) {
+            Some(value) => f(value),
+            None => {}
+        }
+        return self;
+    }
+}
 
 impl<K, V> HashMap<K, V> {
     pub fn new() -> HashMap<K, V> {
@@ -119,6 +160,11 @@ impl<K, V> HashMap<K, V> {
         let value: V = f();
         self.insert(key.clone(), value);
         return self.get_mut(&key).unwrap();
+    }
+
+    /// Returns the Entry for `key`, inserting nothing yet (v2.8).
+    pub fn entry(&mut self, key: K) -> Entry<K, V> {
+        return Entry { map: self, key };
     }
 
     pub fn clear(&mut self) {

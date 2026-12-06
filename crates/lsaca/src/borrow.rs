@@ -1853,9 +1853,10 @@ impl<'a> FnChecker<'a> {
     /// Whether a type owns the loans of the reference fields it stores.
     ///
     /// References may be stored in user structs/enums, tuples, arrays,
-    /// `Option`, `Vec`, `Result` and `Box`; `HashMap`, `Rc`, slices and
-    /// closures still reject them, so they are not searched. Recursive types
-    /// are cut off at a fixed depth, like the type checker's own walker.
+    /// `Option`, `Vec`, `Result`, `Box` and (since v2.8) `HashMap` values;
+    /// `Rc`, slices and closures still reject them, so they are not searched.
+    /// Recursive types are cut off at a fixed depth, like the type checker's
+    /// own walker.
     fn ty_contains_refs(&self, ty: &Ty) -> bool {
         let mut path = Vec::new();
         self.ty_contains_refs_at(ty, 0, &mut path)
@@ -1872,6 +1873,12 @@ impl<'a> FnChecker<'a> {
                 .any(|element| self.ty_contains_refs_at(element, depth + 1, path)),
             Ty::Option(inner) | Ty::Array(inner, _) | Ty::Vec(inner) | Ty::Box(inner) => {
                 self.ty_contains_refs_at(inner, depth + 1, path)
+            }
+            // v2.8: map values joined the storage grammar. Keys are owned key
+            // types, but searching both halves keeps this walk conservative.
+            Ty::HashMap(key, value) => {
+                self.ty_contains_refs_at(key, depth + 1, path)
+                    || self.ty_contains_refs_at(value, depth + 1, path)
             }
             Ty::Result(ok, err) => {
                 self.ty_contains_refs_at(ok, depth + 1, path)
@@ -2071,6 +2078,16 @@ impl<'a> FnChecker<'a> {
                     return Self::flatten_loans(carried);
                 }
                 HBuiltinMethod::VecClear => return loans,
+                // v2.8: reading a map value or removing it hands the map's
+                // loans to the result; clear drops them.
+                HBuiltinMethod::MapGet
+                | HBuiltinMethod::MapRemove
+                | HBuiltinMethod::MapInsert
+                | HBuiltinMethod::MapValues => {
+                    let carried = self.carried_loans(receiver);
+                    return Self::flatten_loans(carried);
+                }
+                HBuiltinMethod::MapClear => return loans,
                 _ => {}
             }
         }
@@ -2598,7 +2615,7 @@ impl<'a> FnChecker<'a> {
         let Some((id, path)) = self.place_projection(receiver) else {
             return;
         };
-        if method == HBuiltinMethod::VecClear {
+        if method == HBuiltinMethod::VecClear || method == HBuiltinMethod::MapClear {
             self.release_loans(id, &path);
             return;
         }
@@ -2607,6 +2624,8 @@ impl<'a> FnChecker<'a> {
                 args.first()
             }
             HBuiltinMethod::VecInsert => args.get(1),
+            // HashMap::insert(key, value): the value is the second argument.
+            HBuiltinMethod::MapInsert => args.get(1),
             _ => None,
         };
         let Some(stored) = stored else {
@@ -2767,6 +2786,11 @@ impl<'a> FnChecker<'a> {
                     self.walk_consumed(arg);
                 }
                 if let Some(receiver) = receiver
+                    && let Some(access) = self.direct_map_access(*fn_id, receiver)
+                {
+                    self.transfer_direct_map_loans(access, receiver, args);
+                }
+                if let Some(receiver) = receiver
                     && let Some(access) = self.direct_vec_access(*fn_id, receiver)
                 {
                     self.transfer_direct_loans(access, receiver, args);
@@ -2790,12 +2814,29 @@ impl<'a> FnChecker<'a> {
                         self.record_ptr_loans(expr, loans);
                     }
                 }
-                // A by-value `unwrap`/`expect` result carries every loan of
-                // the payload it moved out, like the builtin-method form.
+                // A reference returned through the receiver carries every loan
+                // the receiver's aggregate holds: an Entry or a wrapper struct
+                // may own a loan on the container whose slot the reference
+                // points into. The receiver's own binding can end earlier than
+                // the view, so the loans must travel with the returned value.
+                let returns_receiver_ref = self.program.fns.get(*fn_id).is_some_and(|function| {
+                    function.is_method()
+                        && function.ret.is_ref()
+                        && return_source_param(function) == Some(0)
+                });
                 if expr.ty.is_ref()
                     && let Some(receiver) = receiver
                 {
-                    let loans = self.value_self_payload_loans(*fn_id, receiver);
+                    let mut loans = self.value_self_payload_loans(*fn_id, receiver);
+                    if returns_receiver_ref {
+                        loans.extend(
+                            self.carried_loans(receiver)
+                                .into_iter()
+                                .map(|entry| entry.loan),
+                        );
+                    }
+                    loans.sort_unstable();
+                    loans.dedup();
                     if !loans.is_empty() {
                         self.record_ptr_loans(expr, loans);
                     }
@@ -3156,6 +3197,46 @@ impl<'a> FnChecker<'a> {
         }
     }
 
+    /// The standard-library HashMap method a direct call names (v2.8).
+    fn direct_map_access(&self, fn_id: usize, receiver: &HExpr) -> Option<MapAccess> {
+        if !matches!(receiver.ty, Ty::HashMap(_, _)) {
+            return None;
+        }
+        let function = self.program.fns.get(fn_id)?;
+        if !function.is_method() {
+            return None;
+        }
+        match function.name.rsplit("::").next()? {
+            "insert" => Some(MapAccess::Insert),
+            "remove" => Some(MapAccess::Remove),
+            "clear" => Some(MapAccess::Clear),
+            "values" => Some(MapAccess::Values),
+            _ => None,
+        }
+    }
+
+    /// Move the stored map value's loan into the receiver map, or end the
+    /// map's loans when it is cleared. Removing a value keeps the map's copy
+    /// of the loans: the returned value gets its own copy when it is bound.
+    fn transfer_direct_map_loans(&mut self, access: MapAccess, receiver: &HExpr, args: &[HExpr]) {
+        let Some((id, path)) = self.place_projection(receiver) else {
+            return;
+        };
+        if access == MapAccess::Clear {
+            self.release_loans(id, &path);
+            return;
+        }
+        let stored = match access {
+            MapAccess::Insert => args.get(1),
+            _ => None,
+        };
+        let Some(stored) = stored else {
+            return;
+        };
+        let carried = Self::flatten_loans(self.carried_loans(stored));
+        self.adopt_loans(id, &path, &carried);
+    }
+
     /// Move the stored element's loan into the receiver container, or end the
     /// container's loans when it is cleared.
     fn transfer_direct_loans(&mut self, access: VecAccess, receiver: &HExpr, args: &[HExpr]) {
@@ -3187,6 +3268,16 @@ impl<'a> FnChecker<'a> {
             span: place.span,
         });
     }
+}
+
+/// The standard-library HashMap methods the borrow checker tracks at a call
+/// site (v2.8).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MapAccess {
+    Insert,
+    Remove,
+    Clear,
+    Values,
 }
 
 /// The standard-library Vec methods the borrow checker tracks at a call site.
@@ -4293,6 +4384,219 @@ mod tests {
                  let gone = text;
                  println!(\"{}\", gone.len());
              }",
+        );
+    }
+
+    #[test]
+    fn map_insert_reference_blocks_move_of_referent() {
+        expect_rejected_with_stdlib(
+            "fn main() {
+                 let text = String::from(\"hi\");
+                 let mut map: HashMap<String, &String> = HashMap::new();
+                 map.insert(String::from(\"k\"), &text);
+                 let gone = text;
+                 println!(\"{} {}\", map.len(), gone.len());
+             }",
+            "E0505",
+        );
+    }
+
+    #[test]
+    fn map_from_reference_blocks_move_of_referent() {
+        expect_rejected_with_stdlib(
+            "fn main() {
+                 let text = String::from(\"hi\");
+                 let map: HashMap<String, &String> =
+                     HashMap::from(vec![(String::from(\"k\"), &text)]);
+                 let gone = text;
+                 println!(\"{} {}\", map.len(), gone.len());
+             }",
+            "E0505",
+        );
+    }
+
+    #[test]
+    fn map_clear_releases_the_referent() {
+        expect_accepted_with_stdlib(
+            "fn main() {
+                 let text = String::from(\"hi\");
+                 let mut map: HashMap<String, &String> = HashMap::new();
+                 map.insert(String::from(\"k\"), &text);
+                 map.clear();
+                 let gone = text;
+                 println!(\"{} {}\", map.len(), gone.len());
+             }",
+        );
+    }
+
+    #[test]
+    fn map_reference_loan_ends_at_last_use() {
+        expect_accepted_with_stdlib(
+            "fn main() {
+                 let text = String::from(\"hi\");
+                 let mut map: HashMap<String, &String> = HashMap::new();
+                 map.insert(String::from(\"k\"), &text);
+                 println!(\"{}\", map.len());
+                 let gone = text;
+                 println!(\"{}\", gone.len());
+             }",
+        );
+    }
+
+    #[test]
+    fn map_insert_old_value_blocks_move_of_referent() {
+        expect_rejected_with_stdlib(
+            "fn main() {
+                 let text = String::from(\"hi\");
+                 let mut map: HashMap<String, &String> = HashMap::new();
+                 let old = map.insert(String::from(\"k\"), &text);
+                 map.clear();
+                 let gone = text;
+                 let n = old.unwrap().len();
+                 println!(\"{} {}\", n, gone.len());
+             }",
+            "E0505",
+        );
+    }
+
+    #[test]
+    fn map_remove_reference_blocks_move_of_referent() {
+        expect_rejected_with_stdlib(
+            "fn main() {
+                 let text = String::from(\"hi\");
+                 let mut map: HashMap<String, &String> = HashMap::new();
+                 map.insert(String::from(\"k\"), &text);
+                 let removed = map.remove(String::from(\"k\"));
+                 map.clear();
+                 let gone = text;
+                 let n = removed.unwrap().len();
+                 println!(\"{} {}\", n, gone.len());
+             }",
+            "E0505",
+        );
+    }
+
+    #[test]
+    fn map_values_iteration_blocks_move_of_referent() {
+        expect_rejected_with_stdlib(
+            "fn main() {
+                 let text = String::from(\"hi\");
+                 let mut map: HashMap<String, &String> = HashMap::new();
+                 map.insert(String::from(\"k\"), &text);
+                 let mut total = 0;
+                 for value in map.values() {
+                     let gone = text;
+                     total = total + value.len() as i64 + gone.len() as i64;
+                 }
+                 println!(\"{}\", total);
+             }",
+            "E0505",
+        );
+    }
+
+    #[test]
+    fn map_field_reference_blocks_move_of_referent() {
+        expect_rejected_with_stdlib(
+            "struct Holder<'a> {
+                 map: HashMap<String, &'a String>,
+             }
+             fn main() {
+                 let text = String::from(\"hi\");
+                 let mut holder = Holder { map: HashMap::new() };
+                 holder.map.insert(String::from(\"k\"), &text);
+                 let gone = text;
+                 println!(\"{} {}\", holder.map.len(), gone.len());
+             }",
+            "E0505",
+        );
+    }
+
+    #[test]
+    fn returned_map_reference_blocks_move_of_referent() {
+        expect_rejected_with_stdlib(
+            "fn make<'a>(value: &'a String) -> HashMap<String, &'a String> {
+                 let mut map: HashMap<String, &'a String> = HashMap::new();
+                 map.insert(String::from(\"k\"), value);
+                 return map;
+             }
+             fn main() {
+                 let text = String::from(\"hi\");
+                 let map = make(&text);
+                 let gone = text;
+                 println!(\"{} {}\", map.len(), gone.len());
+             }",
+            "E0505",
+        );
+    }
+
+    #[test]
+    fn returned_map_reference_loan_ends_at_last_use() {
+        expect_accepted_with_stdlib(
+            "fn make<'a>(value: &'a String) -> HashMap<String, &'a String> {
+                 let mut map: HashMap<String, &'a String> = HashMap::new();
+                 map.insert(String::from(\"k\"), value);
+                 return map;
+             }
+             fn main() {
+                 let text = String::from(\"hi\");
+                 let map = make(&text);
+                 println!(\"{}\", map.len());
+                 let gone = text;
+                 println!(\"{}\", gone.len());
+             }",
+        );
+    }
+
+    #[test]
+    fn entry_reference_blocks_map_mutation() {
+        expect_rejected_with_stdlib(
+            "fn main() {
+                 let mut map: HashMap<String, String> = HashMap::new();
+                 let mut entry = map.entry(String::from(\"k\"));
+                 let value = entry.or_insert(String::from(\"v\"));
+                 map.insert(String::from(\"c\"), String::from(\"x\"));
+                 value.push_str(\"!\");
+                 println!(\"{}\", value.len());
+             }",
+            "E0506",
+        );
+    }
+
+    #[test]
+    fn entry_reference_loan_ends_at_last_use() {
+        expect_accepted_with_stdlib(
+            "fn main() {
+                 let mut map: HashMap<String, String> = HashMap::new();
+                 let mut entry = map.entry(String::from(\"k\"));
+                 let value = entry.or_insert(String::from(\"v\"));
+                 println!(\"{}\", value.len());
+                 map.insert(String::from(\"c\"), String::from(\"x\"));
+                 println!(\"{}\", map.len());
+             }",
+        );
+    }
+
+    #[test]
+    fn reference_through_a_wrapper_blocks_map_mutation() {
+        expect_rejected_with_stdlib(
+            "struct Holder<'a> {
+                 map: &'a mut HashMap<String, i64>,
+             }
+             impl<'a> Holder<'a> {
+                 fn get(&mut self, key: &String) -> &mut i64 {
+                     return self.map.get_or_insert(key.clone(), 0);
+                 }
+             }
+             fn main() {
+                 let mut counts: HashMap<String, i64> = HashMap::new();
+                 let key = String::from(\"k\");
+                 let mut holder = Holder { map: &mut counts };
+                 let value = holder.get(&key);
+                 counts.insert(String::from(\"c\"), 3);
+                 *value = *value + 1;
+                 println!(\"{}\", counts.len());
+             }",
+            "E0506",
         );
     }
 

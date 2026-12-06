@@ -6,8 +6,8 @@ use crate::codegen::helpers::{compound_types, managed_types};
 use crate::codegen::ops;
 use crate::codegen::types::{
     DYN_DATA_FIELD, DYN_VTABLE_FIELD, EMPTY_STRUCT_FIELD, FN_ENV_FIELD, OPTION_SOME_MEMBER,
-    RESULT_ERR_MEMBER, RESULT_OK_MEMBER, TypeNames, TypeRegistry, UNION_FIELD, field_cname,
-    positional_field, positional_field_index, variant_member,
+    RESULT_ERR_MEMBER, RESULT_OK_MEMBER, TypeNames, TypeRegistry, UNION_FIELD, const_pointer_to,
+    debug_parameter_type, field_cname, positional_field, positional_field_index, variant_member,
 };
 use crate::codegen::util;
 use crate::hir;
@@ -590,7 +590,8 @@ fn emit_debug(w: &mut CWriter, program: &hir::Program, names: &TypeNames, ty: &T
     let suffix = names.mangle(ty);
     w.line(format!(
         "LsString* lsaca_debug_{}(LsString* acc, {} v) {{",
-        suffix, c_ty
+        suffix,
+        debug_parameter_type(ty, &c_ty)
     ));
     w.indent();
     emit_debug_body(w, program, names, ty);
@@ -1638,11 +1639,7 @@ fn emit_map_value_callbacks(w: &mut CWriter, names: &TypeNames, value: &Ty, suff
         suffix
     ));
     w.indent();
-    let source = if value.is_string() {
-        String::from("(*(LsString* const*)src)")
-    } else {
-        format!("*(const {}*)src", value_ty)
-    };
+    let source = format!("*({})src", const_pointer_to(&value_ty));
     let copied = ops::copy_expr(names, value, &source);
     w.line(format!("*({}*)dst = {};", value_ty, copied));
     w.dedent();
@@ -1798,7 +1795,11 @@ fn emit_map_helpers(w: &mut CWriter, names: &TypeNames, ty: &Ty, key: &Ty, value
     w.line("return false;");
     w.dedent();
     w.line("}");
-    let fetched = ops::copy_expr(names, value, &format!("*(const {}*)slot", value_ty));
+    let fetched = ops::copy_expr(
+        names,
+        value,
+        &format!("*({})slot", const_pointer_to(&value_ty)),
+    );
     w.line(format!("*out = {};", fetched));
     w.line("return true;");
     w.dedent();
@@ -1998,11 +1999,7 @@ fn emit_map_helpers(w: &mut CWriter, names: &TypeNames, ty: &Ty, key: &Ty, value
     ));
     w.dedent();
     w.line("}");
-    let key_expr = if key.is_string() {
-        String::from("(*(LsString* const*)key_slot)")
-    } else {
-        format!("(*(const {}*)key_slot)", key_ty)
-    };
+    let key_expr = format!("(*({})key_slot)", const_pointer_to(&key_ty));
     if let Some(stmt) = ops::debug_append_statement(names, key, "*out", &key_expr) {
         w.line(stmt);
     }
@@ -2010,11 +2007,7 @@ fn emit_map_helpers(w: &mut CWriter, names: &TypeNames, ty: &Ty, key: &Ty, value
         "*out = ls_format_push_cstr(*out, {});",
         util::c_string_literal(": ")
     ));
-    let value_expr = if value.is_string() {
-        String::from("(*(LsString* const*)value_slot)")
-    } else {
-        format!("(*(const {}*)value_slot)", value_ty)
-    };
+    let value_expr = format!("(*({})value_slot)", const_pointer_to(&value_ty));
     if let Some(stmt) = ops::debug_append_statement(names, value, "*out", &value_expr) {
         w.line(stmt);
     }
@@ -2059,8 +2052,8 @@ fn emit_map_helpers(w: &mut CWriter, names: &TypeNames, ty: &Ty, key: &Ty, value
     let equal = ops::eq_expr(
         names,
         value,
-        &format!("(*(const {}*)value_slot)", value_ty),
-        &format!("(*(const {}*)other_slot)", value_ty),
+        &format!("(*({})value_slot)", const_pointer_to(&value_ty)),
+        &format!("(*({})other_slot)", const_pointer_to(&value_ty)),
     );
     w.line(format!("if (!({})) {{", equal));
     w.indent();

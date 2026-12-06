@@ -416,9 +416,9 @@ impl<'a> Checker<'a> {
     }
     /// Reject a type that stores a reference anywhere. This is the strict
     /// variant of [Self::validate_storage_type], for owned positions that are
-    /// deliberately outside the v2.7 storage grammar: HashMap elements and Rc
-    /// payloads. Those containers would otherwise let a reference escape the
-    /// loan tracking that v2.6 and v2.7 add for the supported aggregates.
+    /// deliberately outside the v2.8 storage grammar: Rc payloads and any
+    /// other position that cannot carry a loan. HashMap values moved into the
+    /// storage grammar in v2.8, so they no longer use this variant.
     pub fn validate_strict_storage_type(&mut self, ty: &ITy, span: Span) -> bool {
         let resolved = self.infer.resolve(ty);
         if resolved.is_unsized() {
@@ -442,7 +442,7 @@ impl<'a> Checker<'a> {
         true
     }
 
-    /// The v2.7 storage grammar:
+    /// The v2.8 storage grammar:
     ///
     /// ```text
     /// storage := &'a T
@@ -454,6 +454,7 @@ impl<'a> Checker<'a> {
     ///          | Result<T, storage>
     ///          | (storage, ...)
     ///          | struct/enum whose fields are storage
+    ///          | HashMap<owned-key, storage>
     /// ```
     ///
     /// Nominal types are walked through their resolved fields, with a visited
@@ -476,7 +477,7 @@ impl<'a> Checker<'a> {
                 let described = self.describe_resolved(&resolved);
                 self.error_code(
                     format!(
-                        "mutable references cannot be stored in this type (found {}); v2.7 only allows shared references in Vec, Box, arrays, Option, Result, tuples and user-defined structs and enums",
+                        "mutable references cannot be stored in this type (found {}); v2.8 only allows shared references in Vec, Box, arrays, Option, Result, tuples, user-defined structs and enums, and HashMap values",
                         described
                     ),
                     span,
@@ -501,6 +502,10 @@ impl<'a> Checker<'a> {
                 }
                 valid
             }
+            // HashMap values joined the storage grammar in v2.8. Keys are
+            // validated separately by validate_hash_map_key_type, so only the
+            // value position needs the storage walk here.
+            ITy::HashMap(_, value) => self.validate_storable_payload(value, span, depth + 1, path),
             ITy::Struct(id) => {
                 let key = (0u8, *id);
                 if path.contains(&key) {
@@ -556,7 +561,7 @@ impl<'a> Checker<'a> {
         let described = self.describe_resolved(ty);
         self.error_code(
             format!(
-                "references cannot be stored in this type (found {}); v2.7 allows them in Vec, Box, arrays, Option, Result, tuples and user-defined structs and enums",
+                "references cannot be stored in this type (found {}); v2.8 allows them in Vec, Box, arrays, Option, Result, tuples, user-defined structs and enums, and HashMap values",
                 described
             ),
             span,
@@ -707,9 +712,10 @@ impl<'a> Checker<'a> {
                 self.validate_value_type(&ok, span) && self.validate_value_type(&err, span)
             }
             ITy::HashMap(key, value) => {
-                // HashMap elements are outside the v2.6 storage grammar.
-                self.validate_strict_storage_type(&key, span)
-                    && self.validate_strict_storage_type(&value, span)
+                // v2.8: keys stay owned key types; values joined the storage
+                // grammar and are validated like every other container payload.
+                self.validate_hash_map_key_type(&key, span);
+                self.validate_storage_type(&value, span)
             }
             ITy::Tuple(elems) => {
                 let mut valid = true;

@@ -123,16 +123,104 @@ fn main() {
     ),
     Case(
         area="Reference storage",
-        name="hashmap_reference_value_rejected",
+        name="hashmap_reference_values",
         source="""\
 fn main() {
     let text = String::from("x");
-    let map: HashMap<String, &String> = HashMap::new();
+    let mut map: HashMap<String, &String> = HashMap::new();
+    map.insert(String::from("k"), &text);
+    println!("{} {}", map.len(), map.get(&String::from("k")).unwrap().len());
+}
+""",
+    ),
+    Case(
+        area="Reference storage",
+        name="hashmap_nested_reference_values",
+        source="""\
+fn main() {
+    let text = String::from("x");
+    let mut map: HashMap<String, Vec<Option<&String>>> = HashMap::new();
+    map.insert(String::from("k"), vec![Some(&text)]);
+    println!("{}", map.len());
+}
+""",
+    ),
+    Case(
+        area="Reference storage",
+        name="mutable_map_value_rejected",
+        source="""\
+fn main() {
+    let mut text = String::from("x");
+    let mut map: HashMap<String, &mut String> = HashMap::new();
+    map.insert(String::from("k"), &mut text);
     println!("{}", map.len());
 }
 """,
         code="E0498",
-        contains=("references cannot be stored in this type", "HashMap<String, &String>"),
+        contains=("mutable references cannot be stored in this type", "HashMap<String, &mut String>"),
+    ),
+    Case(
+        area="Reference storage",
+        name="entry_into_borrowed_map_rejected",
+        source="""\
+fn main() {
+    let text = String::from("x");
+    let mut map: HashMap<String, &String> = HashMap::new();
+    map.insert(String::from("k"), &text);
+    let mut entry = map.entry(String::from("k"));
+    println!("{}", entry.key().len());
+}
+""",
+        code="E0498",
+        contains=("HashMap::entry cannot hand out a mutable value",),
+    ),
+    Case(
+        area="Reference storage",
+        name="get_mut_on_borrowed_map_rejected",
+        source="""\
+fn main() {
+    let text = String::from("x");
+    let mut map: HashMap<String, &String> = HashMap::new();
+    map.insert(String::from("k"), &text);
+    let key = String::from("k");
+    let value = map.get_mut(&key);
+    println!("{}", value.is_some());
+}
+""",
+        code="E0498",
+        contains=("HashMap::get_mut cannot hand out a mutable value",),
+    ),
+    # Borrow granularity: an Entry keeps the whole map exclusively borrowed
+    # while the Entry or a value obtained from it is live.
+    Case(
+        area="Borrow granularity",
+        name="entry_keeps_map_borrowed",
+        source="""\
+fn main() {
+    let mut map: HashMap<String, String> = HashMap::new();
+    let mut entry = map.entry(String::from("k"));
+    let value = entry.or_insert(String::from("v"));
+    map.insert(String::from("c"), String::from("x"));
+    value.push_str("!");
+    println!("{}", value.len());
+}
+""",
+        code="E0506",
+        contains=("cannot assign to map because it is borrowed",),
+    ),
+    Case(
+        area="Borrow granularity",
+        name="entry_loan_ends_at_last_use",
+        source="""\
+fn main() {
+    let mut map: HashMap<String, String> = HashMap::new();
+    let mut entry = map.entry(String::from("k"));
+    let value = entry.or_insert(String::from("v"));
+    println!("{}", value.len());
+    map.insert(String::from("c"), String::from("x"));
+    println!("{}", map.len());
+}
+""",
     ),
     Case(
         area="Reference storage",
@@ -598,6 +686,81 @@ fn main() {
     println!("{}", gone);
 }
 """,
+    ),
+    # Move checking: a HashMap value that stores a shared reference keeps the
+    # referent borrowed until the map is cleared or used for the last time.
+    Case(
+        area="Move checking",
+        name="map_insert_blocks_move",
+        source="""\
+fn consume(s: String) {
+    println!("{}", s);
+}
+
+fn main() {
+    let s = String::from("x");
+    let mut map: HashMap<String, &String> = HashMap::new();
+    map.insert(String::from("k"), &s);
+    consume(s);
+    println!("{}", map.len());
+}
+""",
+        code="E0505",
+        contains=("cannot move out of s because it is borrowed",),
+    ),
+    Case(
+        area="Move checking",
+        name="map_clear_releases_referent",
+        source="""\
+fn consume(s: String) {
+    println!("{}", s);
+}
+
+fn main() {
+    let s = String::from("x");
+    let mut map: HashMap<String, &String> = HashMap::new();
+    map.insert(String::from("k"), &s);
+    map.clear();
+    consume(s);
+    println!("{}", map.len());
+}
+""",
+    ),
+    Case(
+        area="Move checking",
+        name="map_loan_ends_at_last_use",
+        source="""\
+fn main() {
+    let s = String::from("x");
+    let mut map: HashMap<String, &String> = HashMap::new();
+    map.insert(String::from("k"), &s);
+    println!("{}", map.len());
+    let gone = s;
+    println!("{}", gone);
+}
+""",
+    ),
+    Case(
+        area="Move checking",
+        name="map_values_iteration_blocks_move",
+        source="""\
+fn consume(s: String) {
+    println!("{}", s);
+}
+
+fn main() {
+    let s = String::from("x");
+    let mut map: HashMap<String, &String> = HashMap::new();
+    map.insert(String::from("k"), &s);
+    for value in map.values() {
+        println!("{}", value.len());
+    }
+    let gone = s;
+    println!("{} {}", map.len(), gone.len());
+}
+""",
+        code="E0505",
+        contains=("cannot move out of s because it is borrowed",),
     ),
     Case(
         area="Move checking",

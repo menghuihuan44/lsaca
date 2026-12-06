@@ -45,7 +45,20 @@ fn user_type_c_name(name: &str) -> String {
 /// When the pointee is itself a pointer, `const` must qualify that inner pointer
 /// rather than the innermost scalar: `*const *mut i64` is `int64_t* const*`,
 /// not `const int64_t**` (a pointer to pointer-to-const).
-fn const_pointer_to(inner: &str) -> String {
+/// The parameter type of a generated debug helper.
+///
+/// Managed cells (Box and Rc) are passed as pointers; the helper only reads
+/// them, so the pointee is const-qualified. This also lets a debug helper be
+/// called with a reference to a managed cell, which is what formatting an
+/// Option of a reference to a Box does.
+pub(crate) fn debug_parameter_type(ty: &Ty, c_ty: &str) -> String {
+    match ty {
+        Ty::Box(_) | Ty::Rc(_) => format!("const {c_ty}"),
+        _ => c_ty.to_string(),
+    }
+}
+
+pub(crate) fn const_pointer_to(inner: &str) -> String {
     match inner.strip_suffix('*') {
         Some(prefix) => format!("{prefix}* const*"),
         None => format!("const {inner}*"),

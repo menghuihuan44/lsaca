@@ -1493,6 +1493,30 @@ fn cases() -> Vec<Case> {
             exit: 0,
             stderr_contains: &[],
         },
+        Case {
+            name: "map_references",
+            source: include_str!("programs/map_references.ls"),
+            args: &[],
+            stdout: "2\n5\n1\n1\n1\n1\n9\n5 1\n4\n0\n",
+            exit: 0,
+            stderr_contains: &[],
+        },
+        Case {
+            name: "map_reference_shapes",
+            source: include_str!("programs/map_reference_shapes.ls"),
+            args: &[],
+            stdout: "1 2\n1 5\n4 7\n1 1\n",
+            exit: 0,
+            stderr_contains: &[],
+        },
+        Case {
+            name: "map_entry",
+            source: include_str!("programs/map_entry.ls"),
+            args: &[],
+            stdout: "2 1\n42\n2 12\n",
+            exit: 0,
+            stderr_contains: &[],
+        },
     ]
 }
 
@@ -2500,7 +2524,7 @@ fn v15_feature_errors_are_reported() {
         (
             "bad_store_hash_map_value_ref",
             include_str!("programs/bad_store_hash_map_value_ref.ls"),
-            &["error[E0498]", "references cannot be stored"],
+            &["error[E0498]", "mutable references cannot be stored"],
         ),
         (
             "bad_store_hash_map_key_ref",
@@ -2523,7 +2547,7 @@ fn v15_feature_errors_are_reported() {
         (
             "bad_store_tuple_ref_map_value",
             include_str!("programs/bad_store_tuple_ref_map_value.ls"),
-            &["error[E0498]", "references cannot be stored"],
+            &["error[E0498]", "mutable references cannot be stored"],
         ),
         (
             "bad_store_generic_struct_ref",

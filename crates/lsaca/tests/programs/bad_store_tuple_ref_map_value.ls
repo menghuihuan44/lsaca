@@ -1,7 +1,7 @@
-// A HashMap value cannot be a tuple that contains a reference (E0498).
+// A HashMap value that is a tuple with a mutable reference stays E0498.
 fn main() {
-    let text = String::from("name");
-    let mut map: HashMap<String, (i64, &String)> = HashMap::new();
-    map.insert(String::from("k"), (1, &text));
+    let mut number = 1;
+    let mut map: HashMap<String, (i64, &mut i64)> = HashMap::new();
+    map.insert(String::from("k"), (1, &mut number));
     println!("{}", map.len());
 }

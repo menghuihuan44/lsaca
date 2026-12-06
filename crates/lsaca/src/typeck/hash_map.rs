@@ -1,10 +1,11 @@
 //! Typing rules for the builtin HashMap<K, V> type (version 1.5).
 //!
 //! The key type is restricted to the key types the runtime knows how to hash
-//! and compare (i64, u64, isize, usize, bool, char and String). Values may be any storable
-//! value type. The methods follow the standard library reference in
-//! docs/language/15-standard-library.md: insert, get, get_with, contains_key,
-//! remove, len, is_empty, clear, keys and values.
+//! and compare (i64, u64, isize, usize, bool, char and String). Values follow
+//! the v2.8 storage grammar, so they may store shared references. The methods
+//! follow the standard library reference in docs/language/15-standard-library.md:
+//! insert, get, get_with, contains_key, remove, len, is_empty, clear, keys and
+//! values, plus the v2.8 Entry surface.
 
 use super::builtins::BuiltinMethodInfo;
 use super::check::Checker;
@@ -78,7 +79,43 @@ impl<'a> Checker<'a> {
         if matches!(resolved_value, ITy::Var(_)) {
             return;
         }
-        self.validate_strict_storage_type(&resolved_value, span);
+        // v2.8: map values are a storage position like Vec elements. Shared
+        // references are accepted; mutable references keep the E0498 message.
+        self.validate_storage_type(&resolved_value, span);
+    }
+
+    /// Reject the map accessors that would hand out or replace a mutable value
+    /// when the value type stores references. A `&mut V` would let safe code
+    /// overwrite a stored reference and lose its loan.
+    pub fn reject_borrowed_map_mutation(
+        &mut self,
+        receiver: &ITy,
+        method: &str,
+        span: Span,
+    ) -> bool {
+        if !matches!(
+            method,
+            "get_mut" | "get_or_insert" | "get_or_insert_with" | "entry"
+        ) {
+            return false;
+        }
+        let ITy::HashMap(_, value) = self.infer.resolve(receiver) else {
+            return false;
+        };
+        let value = self.infer.resolve(&value);
+        if !self.type_contains_ref(&value) {
+            return false;
+        }
+        let described = self.describe_resolved(&value);
+        self.error_code(
+            format!(
+                "HashMap::{} cannot hand out a mutable value of type {} that stores references; v2.8 only allows shared access to borrowed map values",
+                method, described
+            ),
+            span,
+            "E0498",
+        );
+        true
     }
 
     /// Resolve a builtin method on HashMap<K, V>.

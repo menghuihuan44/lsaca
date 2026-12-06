@@ -847,6 +847,16 @@ impl<'a> Checker<'a> {
         span: Span,
         hint: Option<&ITy>,
     ) -> Option<TExpr> {
+        // v2.8: a map value that stores references is readable, but the
+        // accessors that would hand out or replace a mutable value must be
+        // rejected before instantiation (an Entry would otherwise validate its
+        // borrowed map field).
+        if self.reject_borrowed_map_mutation(receiver_ty, method, method_span) {
+            for arg in args {
+                let _ = self.check_expr(arg, None);
+            }
+            return Some(self.never_expr(span));
+        }
         let errors_before = self.diagnostics.error_count();
         let fn_id = match self.dispatch_impl_method(receiver_ty, method, method_span) {
             Some(fn_id) => fn_id,

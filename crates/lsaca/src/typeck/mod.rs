@@ -6168,28 +6168,142 @@ fn main() {
     }
 
     #[test]
-    fn rejects_reference_map_value_payloads() {
-        // Result payloads are value positions and accept borrows; HashMap
-        // values are owned storage and still reject them.
-        let diagnostics = expect_errors(
-            r#"fn main() {
+    fn allows_shared_reference_map_values() {
+        // v2.8: HashMap values follow the storage grammar, so a shared
+        // reference (including nesting through other storage containers) is
+        // accepted. Loans are covered by the borrow checker tests.
+        expect_ok(
+            r#"struct Row<'a> {
+    value: &'a String,
+}
+
+fn main() {
     let text = String::from("hi");
     let mut map: HashMap<i64, &String> = HashMap::new();
     map.insert(1, &text);
+    let mut nested: HashMap<String, Vec<Option<&String>>> = HashMap::new();
+    nested.insert(String::from("n"), vec![Some(&text)]);
+    let mut rows: HashMap<String, Row> = HashMap::new();
+    rows.insert(String::from("r"), Row { value: &text });
+    println!("{} {} {}", map.len(), nested.len(), rows.len());
+}"#,
+        );
+    }
+
+    #[test]
+    fn rejects_mutable_reference_map_values() {
+        let diagnostics = expect_errors(
+            r#"fn main() {
+    let mut text = String::from("hi");
+    let mut map: HashMap<i64, &mut String> = HashMap::new();
+    map.insert(1, &mut text);
     println!("{}", map.len());
 }"#,
         );
         let detected = messages(&diagnostics)
             .iter()
-            .filter(|message| message.contains("references cannot be stored in this type"))
-            .count();
+            .any(|message| message.contains("mutable references cannot be stored in this type"));
         assert!(
-            detected >= 1,
-            "expected a diagnostic for HashMap::insert, got {:?}",
+            detected,
+            "expected a mutable-value diagnostic, got {:?}",
             messages(&diagnostics)
         );
         assert!(
             has_code(&diagnostics, "E0498"),
+            "{:?}",
+            messages(&diagnostics)
+        );
+    }
+
+    #[test]
+    fn rejects_mutable_access_to_borrowed_map_values() {
+        // get_mut would hand out a mutable slot whose value stores a loan;
+        // v2.8 only supports shared access to borrowed values.
+        let diagnostics = expect_errors_with_stdlib_program(
+            r#"fn main() {
+    let text = String::from("hi");
+    let mut map: HashMap<i64, &String> = HashMap::new();
+    map.insert(1, &text);
+    let key = 1;
+    let value = map.get_mut(&key);
+    println!("{}", value.is_some());
+}"#,
+        );
+        let message = "HashMap::get_mut cannot hand out a mutable value";
+        assert!(
+            messages(&diagnostics)
+                .iter()
+                .any(|candidate| candidate.contains(message)),
+            "expected {:?}, got {:?}",
+            message,
+            messages(&diagnostics)
+        );
+        assert!(
+            has_code(&diagnostics, "E0498"),
+            "{:?}",
+            messages(&diagnostics)
+        );
+    }
+
+    #[test]
+    fn rejects_entry_into_a_map_of_borrowed_values() {
+        let diagnostics = expect_errors_with_stdlib_program(
+            r#"fn main() {
+    let text = String::from("hi");
+    let mut map: HashMap<String, &String> = HashMap::new();
+    map.insert(String::from("a"), &text);
+    let mut entry = map.entry(String::from("b"));
+    let value = entry.or_insert(&text);
+    println!("{}", value.len());
+}"#,
+        );
+        let message = "HashMap::entry cannot hand out a mutable value";
+        assert!(
+            messages(&diagnostics)
+                .iter()
+                .any(|candidate| candidate.contains(message)),
+            "expected {:?}, got {:?}",
+            message,
+            messages(&diagnostics)
+        );
+        assert!(
+            has_code(&diagnostics, "E0498"),
+            "{:?}",
+            messages(&diagnostics)
+        );
+    }
+
+    #[test]
+    fn borrowed_map_fields_with_a_named_lifetime_are_accepted() {
+        expect_ok(
+            r#"struct Table<'a> {
+    map: HashMap<i64, &'a String>,
+}
+
+fn main() {
+    let text = String::from("hi");
+    let mut table = Table { map: HashMap::new() };
+    table.map.insert(1, &text);
+    println!("{}", table.map.len());
+}"#,
+        );
+    }
+
+    #[test]
+    fn borrowed_map_fields_need_a_declared_lifetime() {
+        let diagnostics = expect_errors(
+            r#"struct Table {
+    map: HashMap<i64, &String>,
+}
+
+fn main() {
+    let text = String::from("hi");
+    let table = Table { map: HashMap::from(vec![(1, &text)]) };
+    println!("{}", table.map.len());
+}"#,
+        );
+        assert!(
+            has_code(&diagnostics, "E0106"),
             "{:?}",
             messages(&diagnostics)
         );
@@ -6205,17 +6319,20 @@ fn main() {
     println!("{}", map.len());
 }"#,
         );
-        // The instantiated standard-library signature reports the same
-        // problem at its own declaration; only the user-facing diagnostic may
-        // survive.
-        let reference_storage = messages(&diagnostics)
+        // Keys stay owned; only the user-facing key diagnostic may survive.
+        let key_errors = messages(&diagnostics)
             .iter()
-            .filter(|message| message.contains("references cannot be stored in this type"))
+            .filter(|message| message.contains("HashMap keys must be one of"))
             .count();
         assert_eq!(
-            reference_storage,
+            key_errors,
             1,
             "expected exactly one user-facing diagnostic, got {:?}",
+            messages(&diagnostics)
+        );
+        assert!(
+            has_code(&diagnostics, "E0277"),
+            "{:?}",
             messages(&diagnostics)
         );
         assert!(
