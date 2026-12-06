@@ -1,7 +1,7 @@
 # 0002: HashMap entry API
 
-* Status: proposed (recommendation: defer)
-* Target release: backlog (revisit in v2.8)
+* Status: superseded in implementation by [RFC 0008](0008-borrowed-map-values-and-entry.md)
+* Target release: v2.8 (narrowed Entry surface; see RFC 0008)
 * Author: lsaca compiler team, 2026-11-26
 
 ## Summary

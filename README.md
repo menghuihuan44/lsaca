@@ -15,14 +15,25 @@ This repository is a complete rewrite of an earlier C17 implementation. The
 pipeline, the runtime, the memory model, the grammar and the back end were
 redesigned rather than ported.
 
-The current release is **2.7.0**, the composition-and-closures release: a
-shared reference can now be stored inside tuples and user-defined structs and
-enums as well as the v2.6 containers, `.collect::<Vec<&T>>()` can collect
-borrowed views of an owned iterable, and closures may capture shared references
-with loan tracking. Constructing or moving such an aggregate adopts its loans,
-so moving or dropping a referent while a live aggregate, collected vector or
-closure still holds a reference is rejected with E0505. A lifetime used only as
-a user-type argument now counts as used, removing the E0392 false positive.
+The current release is **2.8.0**, the borrowed-map-values and entry release: a
+shared reference may now be stored as a `HashMap` value through the storage
+grammar that already covers `Vec`, `Option`, tuples and user-defined types, so
+`HashMap<String, &'a String>`, `HashMap<String, Vec<&'a String>>` and nested
+maps are accepted while keys stay owned. A map that stores references keeps a
+whole-map loan: `insert` adopts the loan, `clear` releases it, and moving or
+dropping a referent while the map still needs the loan is E0505. Version 2.8.0
+also adds the borrowed `Entry`: `HashMap::entry` returns `Entry<K, V>`, which
+offers `key`, `or_insert`, `or_insert_with` and `and_modify`; the methods take
+`&mut self`, so an entry is bound to a local before use, and mutable access to
+a map whose values store references remains E0498. Version 2.7.0 was the
+composition-and-closures release: a shared reference can be stored inside
+tuples and user-defined structs and enums as well as the v2.6 containers,
+`.collect::<Vec<&T>>()` can collect borrowed views of an owned iterable, and
+closures may capture shared references with loan tracking. Constructing or
+moving such an aggregate adopts its loans, so moving or dropping a referent
+while a live aggregate, collected vector or closure still holds a reference is
+rejected with E0505. A lifetime used only as a user-type argument now counts as
+used, removing the E0392 false positive.
 Version 2.6.0 was the borrowed-containers release: shared references in `Vec`,
 `Box`, arrays, `Option` and `Result`, aggregate loan tracking, and the two
 borrow-checker loan leaks from 2.5.0 closed. Reference fields still require a
@@ -248,11 +259,14 @@ locations name the real file and line. The
   [docs/language/19-iterators.md](docs/language/19-iterators.md).
 - **Builtin `HashMap<K, V>`**: `insert`, `get`, `get_with`, `contains_key`,
   `remove`, `len`, `is_empty`, `clear`, borrowed iteration with `iter`/`keys`/
-  `values` and `for (key, value) in &map`, and `HashMap::from(Vec<(K, V)>)`,
-  with deterministic hashing, content equality and ORC ownership rules. The map uses
-  a Swiss-Table-style open-addressed layout and also accepts `char`, `isize`
-  and `usize` keys; iteration order (`keys()`, `values()` and the printed form)
-  is unspecified.
+  `values` and `for (key, value) in &map`, `HashMap::from(Vec<(K, V)>)`, and
+  the borrowed `Entry` API (`entry`, `key`, `or_insert`, `or_insert_with`,
+  `and_modify`) since 2.8.0, with deterministic hashing, content equality and
+  ORC ownership rules. Since 2.8.0 a map value may also store a shared reference
+  through the standard storage grammar, while keys stay owned. The map uses a
+  Swiss-Table-style open-addressed layout and also accepts `char`, `isize` and
+  `usize` keys; iteration order (`keys()`, `values()` and the printed form) is
+  unspecified.
   See [docs/language/20-hashmap.md](docs/language/20-hashmap.md).
 - **Characters and UTF-8 strings**: a Copy `char` scalar type with character
   literals and escapes, comparisons, patterns and formatting; strings
@@ -282,8 +296,9 @@ locations name the real file and line. The
   matching a reference. Mutable references to `String`, `Vec<T>`, `Rc<T>`
   and `Box<T>` are allowed since 1.4.0. Since 2.7.0 a shared reference may
   be stored in a struct or enum field, a tuple, a local, a parameter or a return
-  value, and inside `Vec`, `Box`, arrays, `Option` and `Result`; the checker
-  tracks those stored loans through aggregates, collected vectors and closures.
+  value, and inside `Vec`, `Box`, arrays, `Option` and `Result`; since 2.8.0 it
+  may also be stored as a `HashMap` value. The checker tracks those stored
+  loans through aggregates, collected vectors, maps and closures.
 - **Fallible code without ceremony**: postfix `?` works on `Option` and
   `Result`, returns from the enclosing function with the same return kind, and
   composes with the standard combinators `Option::map`/`map_or`/`and_then`/
@@ -605,10 +620,10 @@ outlive its referent) and the move checker rejects moving a value while it is
 borrowed. See
 [docs/language/12-references-and-borrowing.md](docs/language/12-references-and-borrowing.md)
 for the rules, the diagnostics and the restrictions (a reference can be stored
-in a struct, enum, tuple, local, parameter or return value, and inside `Vec`,
-`Box`, arrays, `Option` and `Result` since 2.7.0; `HashMap` elements, `Rc`
-payloads, mutable-reference elements and mutable-reference closure captures are
-still rejected).
+in a struct, enum, tuple, local, parameter or return value, inside `Vec`,
+`Box`, arrays, `Option` and `Result` since 2.7.0, and as a `HashMap` value
+since 2.8.0; `Rc` payloads, mutable-reference elements and mutable-reference
+closure captures are still rejected).
 
 Debug-profile builds - the default for `lsaca run` and `lsaca build` - compile
 the runtime with `-DLSACA_DEBUG`, which makes it track reference-counted
@@ -952,25 +967,27 @@ sources with [scripts/docsite.py](scripts/docsite.py)).
 
 ## Benchmarks
 
-`python scripts/bench.py` runs **28 programs** - 25 executed workloads and
+`python scripts/bench.py` runs **29 programs** - 26 executed workloads and
 three compile-only multi-file workloads - in lsaca and in C, Rust, Python and
 Node.js (thirteen scalable workloads are measured at small, medium and large
 scales as well). Every output is checked against an independent Python oracle
 before it is timed; the harness records cold and cached build time, runtime
-median and peak working set. Three executed workloads exercise borrowed views
+median and peak working set. Four executed workloads exercise borrowed views
 directly: `vec_ref_views` builds a `Vec<&i64>` over a large vector,
 `line_views` stores `Vec<&String>`, `Option<&String>` and
-`Result<&String, i64>` fields in a struct, and `compose_views` composes
+`Result<&String, i64>` fields in a struct, `map_ref_views` stores
+`&i64` values in a `HashMap<i64, &i64>`, and `compose_views` composes
 borrowed fields, `collect::<Vec<&i64>>()`, a tuple payload and a closure
 that captures a shared reference.
 
-The official 2.7.0 result is [benchmarks/results/latest.md](benchmarks/results/latest.md),
-archived under [benchmarks/results/archive/v2.7/](benchmarks/results/archive/v2.7/),
+The official 2.8.0 result is [benchmarks/results/latest.md](benchmarks/results/latest.md),
+archived under [benchmarks/results/archive/v2.8/](benchmarks/results/archive/v2.8/),
 with the run published in
-[docs/language/21-benchmarks.md](docs/language/21-benchmarks.md); the 2.6.0
+[docs/language/21-benchmarks.md](docs/language/21-benchmarks.md); the 2.7.0
 baseline is frozen in
-[benchmarks/results/archive/v2.6/](benchmarks/results/archive/v2.6/), the 2.5.0
-baseline in [benchmarks/results/archive/v2.5/](benchmarks/results/archive/v2.5/)
+[benchmarks/results/archive/v2.7/](benchmarks/results/archive/v2.7/), the 2.6.0
+baseline in [benchmarks/results/archive/v2.6/](benchmarks/results/archive/v2.6/),
+the 2.5.0 baseline in [benchmarks/results/archive/v2.5/](benchmarks/results/archive/v2.5/)
 and the 2.2.0 baseline analysis is in
 [benchmarks/results/v2.2-report.md](benchmarks/results/v2.2-report.md). The run
 used Windows 11 on a Core i7-1260P (16 threads, 15.6 GiB), gcc.EXE (Rev6, MSYS2)
@@ -980,55 +997,58 @@ laptop vary noticeably between runs; the benchmarks page records the
 C-normalised cross-release comparison and every workload that moved outside
 the 10% noise budget.
 
-| workload | lsaca 2.7.0 | C (gcc -O2) | Rust (rustc -O) | ratio vs C |
+| workload | lsaca 2.8.0 | C (gcc -O2) | Rust (rustc -O) | ratio vs C |
 | --- | ---: | ---: | ---: | ---: |
-| `fib` | 38.3 ms | 41.4 ms | 25.5 ms | 0.93x |
-| `fib_iter` | 17.7 ms | 18.6 ms | - | 0.95x |
-| `fib_memo` | 22.1 ms | 16.9 ms | - | 1.31x |
-| `loop_sum` | 23.5 ms | 17.2 ms | 22.8 ms | 1.37x |
-| `string_build` | 116.3 ms | 20.8 ms | 99.7 ms | 5.59x |
-| `vec_memory` | 26.1 ms | 19.8 ms | 21.0 ms | 1.32x |
-| `vec_ref_views` | 54.5 ms | 61.0 ms | - | 0.89x |
-| `line_views` | 104.1 ms | 70.2 ms | - | 1.48x |
-| `compose_views` | 80.7 ms | 53.9 ms | - | 1.50x |
-| `sort_i64` | 46.4 ms | 44.3 ms | 41.6 ms | 1.05x |
-| `sort_insertion` | 20.1 ms | 21.2 ms | - | 0.95x |
-| `matrix_multiply` | 23.9 ms | 20.7 ms | 21.7 ms | 1.15x |
-| `binary_trees` | 295.8 ms | 26.0 ms | 28.2 ms | 11.37x |
-| `binary_trees_refs` | 42.3 ms | 26.4 ms | 30.0 ms | 1.60x |
-| `string_split` | 41.0 ms | 19.9 ms | 20.1 ms | 2.06x |
-| `sieve` | 64.2 ms | 65.3 ms | 51.6 ms | 0.98x |
-| `mandelbrot` | 50.9 ms | 48.2 ms | 38.0 ms | 1.06x |
-| `iterator_pipeline` | 24.8 ms | 20.2 ms | 17.4 ms | 1.23x |
-| `hashmap_wordcount` | 54.8 ms | 42.1 ms | 63.6 ms | 1.30x |
-| `array_wordcount` | 18.3 ms | 15.2 ms | - | 1.20x |
-| `generic_stack` | 21.4 ms | 19.6 ms | 20.6 ms | 1.09x |
-| `fn_pipeline` | 15.5 ms | 13.7 ms | 14.2 ms | 1.13x |
-| `string_unicode` | 49.3 ms | 21.9 ms | 19.2 ms | 2.25x |
-| `hashmap_i64` | 334.9 ms | 245.1 ms | 270.9 ms | 1.37x |
-| `hashmap_string` | 248.9 ms | 244.0 ms | 362.7 ms | 1.02x |
+| `fib` | 35.6 ms | 65.4 ms | 24.7 ms | 0.54x |
+| `fib_iter` | 19.9 ms | 15.0 ms | - | 1.32x |
+| `fib_memo` | 14.7 ms | 15.1 ms | - | 0.97x |
+| `loop_sum` | 15.0 ms | 16.1 ms | 12.8 ms | 0.93x |
+| `string_build` | 109.7 ms | 19.2 ms | 73.5 ms | 5.72x |
+| `vec_memory` | 20.7 ms | 18.9 ms | 21.4 ms | 1.09x |
+| `vec_ref_views` | 53.1 ms | 52.2 ms | - | 1.02x |
+| `line_views` | 87.8 ms | 62.7 ms | - | 1.40x |
+| `map_ref_views` | 261.9 ms | 83.7 ms | - | 3.13x |
+| `compose_views` | 71.5 ms | 45.4 ms | - | 1.58x |
+| `sort_i64` | 40.1 ms | 34.8 ms | 35.5 ms | 1.15x |
+| `sort_insertion` | 19.3 ms | 15.8 ms | - | 1.22x |
+| `matrix_multiply` | 20.0 ms | 17.7 ms | 14.8 ms | 1.13x |
+| `binary_trees` | 289.2 ms | 22.0 ms | 25.0 ms | 13.15x |
+| `binary_trees_refs` | 45.0 ms | 23.3 ms | 24.8 ms | 1.93x |
+| `string_split` | 31.8 ms | 19.4 ms | 17.0 ms | 1.64x |
+| `sieve` | 48.8 ms | 47.1 ms | 37.0 ms | 1.04x |
+| `mandelbrot` | 43.4 ms | 38.1 ms | 36.8 ms | 1.14x |
+| `iterator_pipeline` | 19.0 ms | 17.2 ms | 20.0 ms | 1.11x |
+| `hashmap_wordcount` | 41.6 ms | 30.8 ms | 58.2 ms | 1.35x |
+| `array_wordcount` | 16.0 ms | 13.0 ms | - | 1.23x |
+| `generic_stack` | 23.4 ms | 22.6 ms | 26.3 ms | 1.04x |
+| `fn_pipeline` | 28.0 ms | 36.0 ms | 23.9 ms | 0.78x |
+| `string_unicode` | 57.9 ms | 25.4 ms | 23.2 ms | 2.28x |
+| `hashmap_i64` | 467.5 ms | 258.3 ms | 368.5 ms | 1.81x |
+| `hashmap_string` | 654.6 ms | 538.5 ms | 563.7 ms | 1.22x |
 
 Compile times on the same machine (cold: fresh program cache with a warm
 shared runtime-object cache; cached: only relinking):
 
-| build | lsaca 2.7.0 |
+| build | lsaca 2.8.0 |
 | --- | ---: |
-| cold build, typical single file | 0.89-2.90 s (median 1.17 s) |
-| cached build, typical single file | 169-241 ms (median 186 ms) |
-| `compile_large` (4,511 lines), cold / cached | 3.75 s / 1,382 ms |
-| `modules_compile` (9 files), cold / cached | 5.88 s / 1,292 ms |
-| `package_compile` (13 files, 3 packages), cold / cached | 2.38 s / 321 ms |
+| cold build, typical single file | 0.73-2.74 s (median 1.04 s) |
+| cached build, typical single file | 138-317 ms (median 181 ms) |
+| `compile_large` (4,511 lines), cold / cached | 6.18 s / 2,595 ms |
+| `modules_compile` (9 files), cold / cached | 9.84 s / 1,851 ms |
+| `package_compile` (13 files, 3 packages), cold / cached | 4.65 s / 720 ms |
 
 Peak memory is at parity with C for most workloads: `fib` 4.5 vs 4.0 MiB,
 `vec_memory` 19.3 vs 18.8 MiB, `sieve` 19.3 vs 18.8 MiB,
-`hashmap_i64` 55.8 vs 52.4 MiB, `vec_ref_views` 65.1 vs 64.5 MiB and
+`hashmap_i64` 55.8 vs 52.4 MiB, `vec_ref_views` 65.1 vs 64.6 MiB and
 `compose_views` 66.4 vs 51.8 MiB. The exceptions are documented
 workload-fairness effects: by-value `binary_trees` deep-copies the tree
-when summing (52.3 vs 7.6 MiB, 11.37x runtime) while the borrowed
+when summing (52.3 vs 7.6 MiB, 13.15x runtime) while the borrowed
 `binary_trees_refs` variant is the fair comparison (16.2 vs 7.6 MiB,
-1.60x); `hashmap_string` allocates one shared `String` buffer per
-unique word (30.0 vs 19.6 MiB); and `line_views` keeps 300,000 owned
-strings plus a vector of borrowed views (39.2 vs 12.8 MiB).
+1.93x); `hashmap_string` allocates one shared `String` buffer per
+unique word (30.0 vs 19.6 MiB); `line_views` keeps 300,000 owned
+strings plus a vector of borrowed views (39.1 vs 12.8 MiB); and
+`map_ref_views` stores 1,000,000 borrowed values in a Swiss-table map
+(63.5 vs 43.2 MiB), the memory cost of the map slots themselves.
 
 The single-file cold build is dominated by the system C compiler compiling the
 generated translation units; the runtime translation units are compiled once per
@@ -1036,33 +1056,38 @@ toolchain and profile into a shared runtime-object cache, so a normal program
 build compiles only its own generated unit(s) and links. Cached rebuilds skip
 the C compiler for unchanged content.
 
-At run time, 18 of the 25 executed workloads are within 1.4x of C, 20 are
-within 1.5x and 10 are within 1.15x; the median lsaca/C ratio is 1.23x.
-`vec_ref_views` (0.89x), `fib` (0.93x), `fib_iter` (0.95x),
-`sort_insertion` (0.95x), `sieve` (0.98x), `hashmap_string` (1.02x),
-`sort_i64` (1.05x), `mandelbrot` (1.06x), `generic_stack` (1.09x)
-and `fn_pipeline` (1.13x) are at or below 1.15x. The seven workloads above
+At run time, 17 of the 26 executed workloads are within 1.4x of C, 18 are
+within 1.5x and 11 are within 1.15x; the median lsaca/C ratio is 1.22x.
+`fib` (0.54x), `fn_pipeline` (0.78x), `loop_sum` (0.93x),
+`fib_memo` (0.97x), `vec_ref_views` (1.02x), `sieve` (1.04x),
+`generic_stack` (1.04x), `vec_memory` (1.09x),
+`iterator_pipeline` (1.11x), `matrix_multiply` (1.13x) and
+`mandelbrot` (1.14x) are at or below 1.15x. The nine workloads above
 1.4x are analysed individually on the benchmarks page: `binary_trees`
-(11.37x) is the deliberate by-value semantics comparison; `string_build`
-(5.59x) builds a temporary `String` per token in the frozen two-step form;
-`string_unicode` (2.25x) pays the documented O(n) character API plus Unicode
-table lookups; `string_split` (2.06x) allocates a `String` per token;
-`binary_trees_refs` (1.60x) walks `Option<Box<Node>>` through borrowed
-references; `compose_views` (1.50x) pays for the tuple and closure layers
-around the same views; and `line_views` (1.48x) pays for 300,000 owned
-strings plus the second vector of borrowed views.
+(13.15x) is the deliberate by-value semantics comparison; `string_build`
+(5.72x) builds a temporary `String` per token in the frozen two-step form;
+`map_ref_views` (3.13x) pays for a hash lookup per borrowed value and for
+reading the value through two indirections; `string_unicode` (2.28x) pays
+the documented O(n) character API plus Unicode table lookups; `string_split`
+(1.64x) allocates a `String` per token; `binary_trees_refs` (1.93x)
+walks `Option<Box<Node>>` through borrowed references; `compose_views`
+(1.58x) pays for the tuple and closure layers around the same views; and
+`line_views` (1.40x) pays for 300,000 owned strings plus the second vector
+of borrowed views.
 
-Against 2.6.0, the benchmarks page compares C-normalised ratios: the median
-change over the 24 carried-over workloads is +0.5%, and 6 workloads moved
+Against 2.7.0, the benchmarks page compares C-normalised ratios: the median
+change over the 25 carried-over executed workloads is +2.2%, and 8 moved
 outside the 10% band. Because that comparison mixes two official runs taken at
-different times, the release was validated with a same-host A/B run: the 2.7.0
-compiler and a 2.6.0 compiler built from tag `1189dc2` were measured
-against the same 24 carried-over workloads (five runs each). The median
-runtime ratio was 0.956 (2.7.0 faster by 4.4%) and the median cold-compile
-ratio was 1.006, so 2.7.0 has no median runtime or build regression. Four
-short workloads and two cold-build measurements moved outside the tolerance
-bands; the benchmarks page lists them and explains why their spreads are
-noise-limited. The
+different times, the release was validated with a same-host A/B run: the 2.8.0
+compiler and a 2.7.0 compiler built from tag `97be176` were measured against
+the same 28 carried-over workloads in two rounds that ran the compilers in
+opposite order, with eight measured runtime runs per workload. The pooled
+median runtime ratio was 0.920 (2.8.0 faster by 8.0%) and the median
+cold-compile ratio was 0.908, with no cold-build workload above the 20%
+tolerance. Thirteen short workloads moved outside the 10% runtime band, almost
+all of them faster; `matrix_multiply` (+36.1%) and `hashmap_i64` (+10.4%)
+are the two that slowed down, and both are short workloads whose spread is
+larger than the effect. The
 [benchmarks page](docs/language/21-benchmarks.md) lists every workload and the
 recorded reason for each one above the target.
 
@@ -1217,7 +1242,7 @@ check and tees its output to `target/check-status.log`; the
 
 `scripts/bench_guard.py` compares a result file produced by `scripts/bench.py`
 with the most recently released baseline,
-`benchmarks/results/archive/v2.7/latest.json` (2.7.0). The limits are a runtime
+`benchmarks/results/archive/v2.8/latest.json` (2.8.0). The limits are a runtime
 median regression of at most 10% and a cold compile median regression of at
 most 20% against the previous release in each case. The guard is a hard check
 when the measurement host matches the baseline; on the shared CI runners it

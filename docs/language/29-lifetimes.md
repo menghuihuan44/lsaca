@@ -110,7 +110,7 @@ lifetime parameters that appear only in a return type: two elided input
 references with one borrowed return still produce
 `error[E0106]: missing lifetime specifier`.
 
-`'static` is **not** a supported field lifetime in 2.7.0. Every reference
+`'static` is **not** a supported field lifetime in 2.8.0. Every reference
 field must name a lifetime parameter that the type declares; a field such as
 `text: &'static str` is rejected with
 `error[E0498]: the 'static lifetime is not supported yet` and the note *use a
@@ -133,17 +133,25 @@ A shared reference may be stored in these positions:
   in the containers above, such as `Vec<(&'a T, i64)>` or `Vec<Row<'a>>`
   (since 2.7.0);
 * the captured environment of a closure, when the captured value is a shared
-  reference or a value containing only shared references (since 2.7.0).
+  reference or a value containing only shared references (since 2.7.0);
+* `HashMap` values, including nested containers and user types such as
+  `HashMap<String, &'a String>`, `HashMap<String, Vec<&'a String>>`,
+  `HashMap<String, (&'a String, i64)>` and
+  `HashMap<String, HashMap<String, &'a String>>` (since 2.8.0). Map keys stay
+  owned; a reference cannot be a key.
 
 These forms accept a shared reference only; a mutable-reference element such as
-`Vec<&'a mut T>` is rejected. The remaining rejections use `error[E0498]`. When
-a reference is stored in an unsupported position the diagnostic names the
-supported ones: `error[E0498]: references cannot be stored in this type (found
-&i64); v2.7 allows them in Vec, Box, arrays, Option, Result, tuples and
-user-defined structs and enums`. Still rejected are `HashMap` elements, `Rc`
-payloads, mutable-reference elements, and closures that capture a mutable
-reference. A reference field with no named lifetime is `E0106`, and a `'static`
-field lifetime is `E0498`; see below.
+`Vec<&'a mut T>` or a mutable-reference map value `HashMap<K, &'a mut V>` is
+rejected. The remaining rejections use `error[E0498]`. When a reference is
+stored in an unsupported position the diagnostic names the supported ones:
+`error[E0498]: references cannot be stored in this type (found &i64); v2.8
+allows them in Vec, Box, arrays, Option, Result, tuples and user-defined structs
+and enums, and HashMap values`. Still rejected are `Rc` payloads,
+mutable-reference elements, and closures that capture a mutable reference; a map
+whose value type stores references also rejects mutable accessors
+(`get_mut`, `entry`, `get_or_insert`, `get_or_insert_with`) with `E0498`.
+A reference field with no named lifetime is `E0106`, and a `'static` field
+lifetime is `E0498`; see below.
 
 ## How much checking is done
 
@@ -151,11 +159,13 @@ The borrow checker tracks an aggregate containing references like any other
 value: the borrow lives as long as the aggregate, copying or moving the
 aggregate carries the borrow, and dropping or overwriting the aggregate ends
 it. A stored reference is tracked at whole-aggregate granularity: the loan
-starts when the container, tuple or user aggregate is constructed and grows
-with `push` or `insert`; it is released when the reference is removed with
-`pop` or `remove`, on `clear`, or at the aggregate's last use, so the referent
-can be moved only after that. A closure that captures a shared reference takes
-its own loan, which ends at the closure's last use.
+starts when the container, tuple, user aggregate or map is constructed and grows
+with `push` or `insert`; it is released on `clear` or at the aggregate's last
+use, so the referent can be moved only after that. A `Vec` releases the loan when
+the reference is removed with `pop` or `remove`; a `HashMap` keeps the loan
+conservatively after `remove` or a replaced value, because the whole map is the
+tracked unit. A closure that captures a shared reference takes its own loan,
+which ends at the closure's last use.
 A view copied out of the container keeps the loan alive, and so does a
 temporary `unwrap`/`expect` of a container returned from a function;
 `Option::unwrap`/`expect` and the `Result` equivalents transfer the loan, and a
@@ -168,11 +178,12 @@ equality or subtyping, there are no outlives bounds, and variance is not
 checked, so some programs Rust accepts are rejected and lifetime mistakes are
 not all caught at compile time.
 
-## Known limitations in 2.7.0
+## Known limitations in 2.8.0
 
-* References are still rejected in `HashMap` elements, `Rc` payloads,
-  mutable-reference elements and closures that capture a mutable reference.
-  These are the remaining storage gaps after 2.7.0.
+* References are still rejected in `Rc` payloads, mutable-reference elements
+  and closures that capture a mutable reference, and a map whose value type
+  stores references rejects mutable accessors with `E0498`. These are the
+  remaining storage gaps after 2.8.0.
 * There are no lifetime bounds (`'a: 'b`), no outlives requirements, no
   higher-ranked lifetimes, no variance checks and no named-lifetime
   equivalence checks; user types also have no lifetime equality requirement
@@ -193,18 +204,21 @@ not all caught at compile time.
 * Since 2.6.0 a shared reference may also be stored in a `Vec`, `Box`,
   fixed-size array, `Option` or `Result`; since 2.7.0 also in tuples and
   user-defined structs and enums, nested in any combination, as a field,
-  element, local, parameter or return value, and captured by a closure.
-  `HashMap`, `Rc` and mutable-reference elements, and mutable-reference closure
-  captures, are rejected with `E0498`.
+  element, local, parameter or return value, and captured by a closure; since
+  2.8.0 also as a `HashMap` value (keys stay owned). `Rc` and
+  mutable-reference elements, mutable-reference closure captures, and mutable
+  accessors on a map whose values store references, are rejected with `E0498`.
 * `impl<'a> View<'a>` blocks and functions returning such aggregates use the
   same lifetime parameters.
 * Elision covers function and method signatures and struct paths; `'static` is
   not accepted as a field lifetime, so name a declared parameter.
 * References are storable in `Vec`, `Box`, arrays, `Option`, `Result`, tuples,
-  user-defined structs and enums, and closure captures, so long as they are
-  shared references and every field names a declared lifetime.
-* Moving or dropping the borrowed value while an aggregate or closure holds a
-  live reference is `E0505`; the loan ends at the last use.
+  user-defined structs and enums, `HashMap` values, and closure captures, so long
+  as they are shared references and every field names a declared lifetime.
+* Moving or dropping the borrowed value while an aggregate, map or closure holds
+  a live reference is `E0505`; the loan ends at the last use. `clear` on a map
+  releases the whole-map loan, while `remove` and a replaced value keep it
+  conservatively.
 * Checking is conservative and lifetimes are erased before code generation;
   `E0106`, `E0261`, `E0498`, `E0515` and `E0597` are the relevant diagnostics.
 

@@ -62,9 +62,10 @@ What the RFC does not settle.
 
 ## Accepted RFCs
 
-- [0002: HashMap entry API](0002-hashmap-entry.md) - deferred to v2.8 because a
-  borrowed `Entry` cannot survive an open-addressed rehash; v2.4 ships the
-  by-value `get_or_insert` / `get_or_insert_with` idioms instead.
+- [0002: HashMap entry API](0002-hashmap-entry.md) - its probe-position
+  design was superseded by RFC 0008, and v2.8 ships a narrower
+  standard-library `Entry` that reuses the existing accessors, so this RFC is
+  historical.
 - [0003: Derive, operators and formatting protocols stay closed in 2.x](0003-derive-and-protocols.md)
   - the protocol decisions and their boundary conditions.
 - [0004: Concurrency stays out of 2.x](0004-concurrency.md) - the v3.0
@@ -79,6 +80,10 @@ What the RFC does not settle.
 - [0007: References in user-defined storage and closures](0007-references-in-user-storage-and-closures.md)
   - accepted for v2.7: tuples, user structs/enums, borrowed `collect` and
   shared-reference closure captures, with the `E0392` false positive fixed.
+- [0008: Borrowed map values and the Entry API](0008-borrowed-map-values-and-entry.md)
+  - accepted for v2.8: shared references as `HashMap` values with whole-map
+  loans, mutable access rejected for borrowed values, and a pure-stdlib
+  `Entry` surface.
 
 Open candidates for a future decision: the UFCS call form (implemented or
 diagnostic only; it is diagnostic only today, deviation 19).

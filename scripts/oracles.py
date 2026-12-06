@@ -140,6 +140,12 @@ def _line_views_output(args):
     return "checksum=%d,%d,%d" % (total, n, 2)
 
 
+def _map_ref_views_output(args):
+    (n,) = _ints(args, (1000000,))
+    total = 3 * n * (n - 1) // 2 - 7 * n
+    return "checksum=%d,%d" % (total, total)
+
+
 def _compose_views_output(args):
     (n,) = _ints(args, (2000000,))
     if n <= 0:
@@ -401,6 +407,7 @@ _IMPLEMENTATIONS = {
     "string_build": _string_build_output,
     "vec_memory": _vec_memory_output,
     "compose_views": _compose_views_output,
+    "map_ref_views": _map_ref_views_output,
     "vec_ref_views": _vec_ref_views_output,
     "line_views": _line_views_output,
     "sort_i64": _sort_i64_output,

@@ -934,7 +934,7 @@ build. The build cache compensates: its key hashes the complete generated C, the
 runtime sources, the compiler path and the build mode, so an unchanged program is
 reused as a whole and editing any file in the graph rebuilds it.
 
-## Known limitations in 2.7.0
+## Known limitations in 2.8.0
 
 * Glob imports (`use path::*;`) parse but are rejected by the resolver.
 * `pub(super)` and `pub(in path)` only grant visibility inside an ancestor

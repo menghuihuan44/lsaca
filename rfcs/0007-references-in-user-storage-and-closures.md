@@ -152,7 +152,7 @@ used only as type arguments. The error index therefore keeps its count.
    false positive makes it impossible to express the type at all.
 3. **Introduce a general lifetime/borrow model now.** Rejected: variance,
    outlives and named equality are a larger change and are not needed for the
-   storage composition above; they remain v2.8 work.
+   storage composition above; they remain open beyond v2.8.
 4. **Add a by-reference capture mode for closures.** Rejected: without `Fn`
    traits and closure lifetimes it would be a second, under-specified capture
    rule; by-value capture plus the existing loan model is the smaller step.
@@ -170,7 +170,7 @@ already rejected. No deprecation window is required. The release is 2.7.0.
 * References inside `Rc` payloads and shared ownership of borrowed views -
   deferred; the ORC collector's traceable set must not include references.
 * Mutable-reference elements and mutable closure captures - deferred.
-* Variance, outlives relations and named-lifetime equality - deferred to v2.8.
+* Variance, outlives relations and named-lifetime equality - deferred beyond v2.8.
 * Self-referential structures - see
   [adr/0001-self-referential-structures.md](../adr/0001-self-referential-structures.md);
   not implemented in v2.7.

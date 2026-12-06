@@ -358,7 +358,7 @@ unused lifetime parameter (`E0392`) are separate errors. A lifetime parameter
 used only as a type argument counts as used, so `struct Table<'a> { row:
 Row<'a> }` is accepted; `E0392` means the parameter never appears at all. A
 `'static` reference field is rejected with `E0498`, because storing a static
-borrow in a struct is not supported in 2.7.0; an explicit `'static` in a
+borrow in a struct is not supported in 2.8.0; an explicit `'static` in a
 function signature is fine.
 
 ## References in containers and aggregates
@@ -369,8 +369,11 @@ in any combination, as a struct or enum field, a local, a parameter or a return
 value. Since 2.7.0 tuples and user-defined structs, tuple structs and enums can
 hold them too, transitively through those containers — a `Vec<Row<'a>>` or a
 `Vec<(&'a String, i64)>` — and a closure may capture a value containing only
-shared references. The reference must still name a declared lifetime, and a
-`'static` reference field is rejected with `E0498`. This example prints `hi`:
+shared references. Since 2.8.0 a shared reference may also be a `HashMap`
+value, as in `HashMap<String, &'a String>` or
+`HashMap<String, Vec<&'a String>>`; the keys stay owned. The reference must
+still name a declared lifetime, and a `'static` reference field is rejected
+with `E0498`. This example prints `hi`:
 
 ```ls
 struct Holder<'a> {
@@ -390,17 +393,20 @@ Output:
 hi
 ```
 
-`HashMap` elements, `Rc` payloads, mutable-reference elements
-(`Vec<&'a mut T>`) and mutable-reference closure captures are still rejected
-with `E0498`. Collecting references into a `Vec` is accepted since 2.7.0:
-`.iter().collect::<Vec<&T>>()` adopts the iterator's borrow, and the target
-must still be written as a concrete `Vec<T>` type.
+`Rc` payloads, mutable-reference elements (`Vec<&'a mut T>`) and
+mutable-reference closure captures are still rejected with `E0498`. A map whose
+value type stores references is shared-only: `get`, `insert`, `remove`,
+`clear` and iteration work, while `get_mut`, `entry`, `get_or_insert` and
+`get_or_insert_with` are `E0498`. Collecting references into a `Vec` is accepted
+since 2.7.0: `.iter().collect::<Vec<&T>>()` adopts the iterator's borrow, and the
+target must still be written as a concrete `Vec<T>` type.
 
-The remaining borrow-model work — lifetime variance, outlives relations,
-lifetime equality, generic lifetime bounds and borrowed `HashMap` entries —
-moves to v2.8. Until then, store owned values (`String`, `Vec<T>`, `Box<T>`),
-store indices or ranges instead of references, or pass a borrowed slice as a
-function argument and borrow only for the call.
+Borrowed `HashMap` values and the `Entry` API arrived in 2.8.0. The remaining
+borrow-model work — lifetime variance, outlives relations, lifetime equality and
+generic lifetime bounds — is still not implemented, and lifetime storage remains
+conservative at whole-container granularity. Until those land, store owned values
+(`String`, `Vec<T>`, `Box<T>`), store indices or ranges instead of references, or
+pass a borrowed slice as a function argument and borrow only for the call.
 
 ## What is not implemented yet
 
@@ -414,9 +420,11 @@ the authority on each item:
 * no lifetime bounds or outlives clauses such as `'a: 'b`, no variance, no
   subtyping between lifetime-parameterized types, and no way to require two
   lifetimes to be equal;
-* no references in `HashMap` elements, `Rc` payloads, mutable-reference
-  elements or mutable-reference closure captures (shared references are
-  accepted in tuples, user-defined types and closure captures since 2.7.0);
+* no references in `Rc` payloads, mutable-reference elements or
+  mutable-reference closure captures (shared references are accepted in tuples,
+  user-defined types and closure captures since 2.7.0, and as `HashMap`
+  values since 2.8.0, though mutable access to a map whose values store
+  references is still `E0498`);
 * no user-defined `Copy` or `Clone`, and no derive attributes.
 
 The lifetime checker is conservative and single-pass. It rejects many programs
@@ -438,10 +446,10 @@ reference and keep the borrow short.
 | Associated types, constants, generic methods | Yes | No | **Not implemented yet.** Use a separate trait or a free function. |
 | Supertraits and blanket impls | Yes | No | **Not implemented yet.** Repeat the bounds where needed. |
 | Const generics and default type parameters | Yes | No | **Not implemented yet.** Use a fixed-size type or a runtime length. |
-| Named lifetimes on reference storage | `struct S<'a> { field: &'a T }` | Same, plus shared references in `Vec`, `Box`, arrays, `Option` and `Result` since 2.6.0, and in tuples and user-defined types since 2.7.0 | **Same for those positions.** A reference field must name a declared lifetime. |
+| Named lifetimes on reference storage | `struct S<'a> { field: &'a T }` | Same, plus shared references in `Vec`, `Box`, arrays, `Option` and `Result` since 2.6.0, in tuples and user-defined types since 2.7.0, and in `HashMap` values since 2.8.0 | **Same for those positions.** A reference field must name a declared lifetime. |
 | Lifetime elision | Full elision rules | One input reference flows to the output | **Different model.** A simplified rule; write the lifetime explicitly when there is more than one input. |
-| Variance, outlives and lifetime equality | Yes | No | **Not implemented yet (v2.8).** The checker stays conservative. |
-| References in containers and aggregates | `Vec<&T>`, `Option<&T>`, `Box<&T>`, `HashMap` values | Shared references in `Vec`, `Box`, arrays, `Option` and `Result` since 2.6.0, in tuples and user-defined types since 2.7.0 | **Different model.** `HashMap` elements, `Rc` payloads, mutable-reference elements and mutable-reference closure captures are rejected. |
+| Variance, outlives and lifetime equality | Yes | No | **Not implemented yet.** Still absent through 2.8.0; the checker stays conservative. |
+| References in containers and aggregates | `Vec<&T>`, `Option<&T>`, `Box<&T>`, `HashMap` values | Shared references in `Vec`, `Box`, arrays, `Option` and `Result` since 2.6.0, in tuples and user-defined types since 2.7.0, and in `HashMap` values since 2.8.0 | **Different model.** `Rc` payloads, mutable-reference elements, mutable-reference closure captures and mutable access to a map whose values store references are rejected. |
 | `'static` reference fields | Yes | Rejected with `E0498` | **Not implemented yet.** Use a named lifetime parameter instead. |
 | Trait objects | `dyn Trait` anywhere | Behind `Box`, `Rc`, `&` or `&mut` only | **Different model.** Generic bounds are static dispatch; trait objects are a separate, narrower feature. |
 | Generated code | LLVM with monomorphization | One C function per instantiation | **Tooling.** The generated C is readable and names are mangled with crate and module qualifiers. |
@@ -457,10 +465,11 @@ reference and keep the borrow short.
   flow to the output; elision is deliberately simpler than Rust.
 * A shared reference can be stored in `Vec`, `Box`, arrays, `Option`,
   `Result`, tuples and user-defined types (since 2.6.0 for the containers,
-  2.7.0 for tuples and user types) and captured by a closure; `HashMap`, `Rc`,
-  mutable-reference elements and mutable-reference captures are still rejected.
-  Generic bodies are checked per instantiation, so exercise every instantiation
-  you ship.
+  2.7.0 for tuples and user types), as a `HashMap` value since 2.8.0, and
+  captured by a closure; `Rc`, mutable-reference elements, mutable-reference
+  captures and mutable access to a map whose values store references are still
+  rejected. Generic bodies are checked per instantiation, so exercise every
+  instantiation you ship.
 
 ## Summary
 
@@ -476,10 +485,11 @@ reference and keep the borrow short.
   repeats it.
 * Lifetimes are elided in simple signatures and erased before code generation.
 * Shared references in `Vec`, `Box`, arrays, `Option` and `Result` are
-  supported since 2.6.0, and in tuples and user-defined types since 2.7.0;
-  variance, outlives and lifetime equality are not implemented yet, and
-  `HashMap` elements, `Rc` payloads, mutable-reference elements and
-  mutable-reference closure captures remain rejected.
+  supported since 2.6.0, in tuples and user-defined types since 2.7.0, and as
+  `HashMap` values since 2.8.0; variance, outlives and lifetime equality are not
+  implemented yet, and `Rc` payloads, mutable-reference elements,
+  mutable-reference closure captures and mutable access to a map whose values
+  store references remain rejected.
 
 ## Exercises
 

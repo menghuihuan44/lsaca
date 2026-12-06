@@ -594,6 +594,109 @@ Exit criteria (all required):
 - [x] the workspace is 2.7.0, the docs site rebuilds from this tree, and
       `v2.7.0` is tagged locally.
 
+### v2.8 - Borrowed map values and Entry (contract frozen 2026-12-06)
+
+Theme: finish the container story by letting a `HashMap` value store shared
+references under the same whole-container loan rule as `Vec`, and add the
+small `Entry` surface that the map's update-or-insert workflows need. This is
+the release that closes RFC 0002's deferral: the implementation follows
+[RFC 0008](rfcs/0008-borrowed-map-values-and-entry.md), not RFC 0002's
+probe-position design. The scope is frozen: anything not listed here is a v2.9
+or later item.
+
+1. **Borrowed map values.** `HashMap<K, V>` validates `V` with the v2.7
+   storage grammar instead of the strict rule. Shared references may appear as
+   a value directly or transitively through `Vec`, `Box`, arrays, `Option`,
+   `Result`, tuples, user structs/enums and nested `HashMap` values, at any
+   depth. Keys keep their existing owned key types. Accepted examples include
+   `HashMap<String, &'a String>`, `HashMap<String, Vec<&'a String>>`,
+   `HashMap<String, Row<'a>>`, `HashMap<String, (&'a String, i64)>` and
+   `HashMap<String, HashMap<String, &'a String>>`. Mutable-reference values
+   stay `E0498`.
+2. **Whole-map loan ownership.** `insert` and a map constructed from pairs
+   adopt the loans of every stored value; `clear` releases the map's loans;
+   moving or dropping a referent while the map is live is `E0505`; moving or
+   returning the map carries its loans; `remove` and the old value returned by
+   a replacing `insert` keep a conservative copy of the map's loans so a later
+   `clear` cannot invalidate them. The map keeps its own copy at whole-map
+   granularity, exactly like the v2.6 `Vec` rule.
+3. **Mutable access is rejected for borrowed values.** A `&mut V` could
+   overwrite a stored reference and lose its loan, so when `V` contains
+   references `get_mut`, `get_or_insert`, `get_or_insert_with` and `entry` are
+   `E0498` with a message naming the borrowed map value. `insert`, `remove`,
+   `clear`, `get`, `contains_key`, `keys`, `values`, `len`, iteration and
+   whole-map moves remain available.
+4. **Entry.** `Entry<'a, K, V>` is a pure standard-library struct holding
+   `&'a mut HashMap<K, V>` and the owned key; it needs no new intrinsic and no
+   stable slot address. `HashMap::entry(&mut self, key: K) -> Entry<K, V>`, and
+   `Entry` offers `key`, `or_insert`, `or_insert_with` and `and_modify`. Methods
+   take `&mut self` instead of consuming `self`; `or_insert` may do a second
+   lookup rather than caching a probe position. The map is exclusively borrowed
+   for the entry's live range and usable again after its last use. `Entry` is
+   available only for borrow-free value types.
+5. **Lifetimes, ORC and code generation.** The entry lifetime is elided from
+   the receiver and resolved like other return-elided references. Lifetimes
+   stay erased: no variance, outlives relations or named-lifetime equality.
+   References in map values and the entry map field never retain, release,
+   trace or drop their referent; `Ty::Ref` stays untraceable and `Rc` payloads
+   stay strict. The emitted C for construction, insertion, lookup, removal,
+   `clear`, iteration, entry use and whole-map moves compiles warning-free,
+   and FFI behavior is unchanged.
+6. **Diagnostics and truth gates.** No new diagnostic code is introduced;
+   `E0498` keeps its number and narrows to mutable-reference map values and
+   mutable access to reference-containing values. `scripts/check_limitations.py`
+   gains acceptance cases for every new storage position and rejection cases
+   for every excluded one. The language reference (20-hashmap, 29-lifetimes,
+   limitations, deviations, 16-roadmap, 32-unsafe-and-ffi), the stdlib map and
+   iterator pages, the tutorial chapters and the README are updated, and every
+   v2.8 promise this contract does not cover is re-dated to v2.9.
+7. **Release.** Bump the workspace to 2.8.0, write the CHANGELOG entry, update
+   STATUS rows and targets, rerun the benchmark matrix against the v2.7 archive
+   with at least one new borrowed-map workload, republish the docs site and tag
+   `v2.8.0`. The fifth real program requirement was satisfied in v2.6; this
+   release reuses the existing five and records that decision.
+
+Not in v2.8: references inside `Rc` payloads, mutable-reference elements
+(`Vec<&'a mut T>`, `HashMap<K, &'a mut V>`), mutable closure captures,
+variance, outlives relations, named-lifetime equality, `'static` storage,
+self-referential implementation, threads (v3.0), `Fn`/`FnMut` closure traits,
+`Occupied`/`Vacant`, `or_default`, `or_insert_with_key`, custom hashers,
+reference keys, and moving a value out of a map through `Entry`.
+
+Definition of done: type checking for every new storage position, typeck and
+borrow tests for every loan case, a runtime fixture with exact output, stable
+diagnostic codes and messages, standard-library documentation, unit and e2e
+tests, a STATUS.md row and a CHANGELOG entry. The shared exit criteria apply
+unchanged; the limitation truth gate grows with every acceptance and rejection
+claimed above.
+
+Exit criteria (all required):
+
+- [x] `HashMap<String, &'a String>`, `HashMap<String, Vec<&'a String>>`,
+      `HashMap<String, Row<'a>>`, `HashMap<String, (&'a String, i64)>` and a
+      nested map value are accepted and have runtime tests with exact output;
+- [x] moving or dropping a referent while a live map stores an entry for it is
+      `E0505`, and `clear` releases the map's loan;
+- [x] a map returned from a function and a value removed from a map carry the
+      loans documented above; the loan ends at the owner's last use;
+- [x] `get_mut`, `get_or_insert`, `get_or_insert_with` and `entry` on a map
+      whose value contains references are `E0498` with the documented message;
+- [x] `Entry` works for owned values: `key`, `or_insert`, `or_insert_with`,
+      `and_modify` chaining, and the map is usable again after the entry's last
+      use;
+- [x] the generated C for every new position compiles warning-free, the
+      collector still skips references, and FFI behavior is unchanged;
+- [x] the excluded positions and mutable map access are still rejected with
+      the documented codes and messages, and the error index count is unchanged;
+- [x] the language reference, limitations page, stdlib map page, tutorial,
+      STATUS.md and CHANGELOG.md are updated; docs drift, link, status,
+      limitation, tutorial and error-index gates are green;
+- [x] benchmarks are rerun against the v2.7 archive with the new workload, with
+      no runtime median regression and no cold-compile median regression above
+      20%; the results are archived under `benchmarks/results/archive/v2.8/`;
+- [x] the workspace is 2.8.0, the docs site rebuilds from this tree, and
+      `v2.8.0` is tagged locally.
+
 ### v3.0 - Memory model and concurrency decision (direction)
 
 An ADR decides whether lsaca stays single-threaded or gains Send/Sync, Arc and
@@ -605,14 +708,15 @@ only release allowed to make breaking changes without a prior deprecation cycle.
 
 ### Performance budget
 
-The official 2.7.0 results are published in
+The official 2.8.0 results are published in
 [docs/language/21-benchmarks.md](docs/language/21-benchmarks.md) and frozen in
-[benchmarks/results/archive/v2.7/](benchmarks/results/archive/v2.7/): 25 executed
-workloads, 18 within 1.4x of C, 20 within 1.5x and 10 within 1.15x, a median of
-1.23x, typical cold single-file builds of 0.89-2.90 s (median 1.17 s) and cached
-rebuilds of 169-241 ms on the reference machine. The comparison with the 2.6.0
+[benchmarks/results/archive/v2.8/](benchmarks/results/archive/v2.8/): 26 executed
+workloads, 17 within 1.4x of C, 18 within 1.5x and 11 within 1.15x, a median of
+1.22x, typical cold single-file builds of 0.73-2.74 s (median 1.04 s) and cached
+rebuilds of 138-317 ms on the reference machine. The comparison with the 2.7.0
 baseline is made on C-normalised ratios and cross-checked with a same-host A/B
-run, because host state alone moves individual ratios by tens of percent. Every
+run (median runtime ratio 0.920, median cold-compile ratio 0.908), because host
+state alone moves individual ratios by tens of percent. Every
 release:
 
 * reruns the official matrix and publishes the numbers;

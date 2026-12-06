@@ -40,8 +40,9 @@ lifetime parameter, and since 2.6.0 as elements of a `Vec`, `Box`, fixed-size
 array, `Option` or `Result`, including nested combinations (see
 [Lifetimes](29-lifetimes.md)). Since 2.7.0 they can also sit in tuples and
 user-defined struct and enum elements, nested in any combination, or be captured
-by a closure. `HashMap` elements, `Rc` payloads, mutable-reference elements and
-mutable-reference closure captures still reject a reference with `E0498`.
+by a closure, and since 2.8.0 a slice or `&str` may be a `HashMap` value. `Rc`
+payloads, mutable-reference elements and mutable-reference closure captures still
+reject a reference with `E0498`.
 
 ## Slice expressions
 
@@ -307,7 +308,7 @@ length word of the fat struct is the C `size_t`. The generated C project needs n
 new runtime functions for slices and `str`; the small helpers are emitted inline
 by the compiler.
 
-## Known limitations in 2.7.0
+## Known limitations in 2.8.0
 
 * Fixed-length arrays `[T; N]` exist since 2.2.0 and coerce to `&[T]`, but they
   are not iterable by value and cannot be mutated through `&mut` (see
@@ -317,8 +318,9 @@ by the compiler.
   [Lifetimes](29-lifetimes.md)); since 2.6.0 a shared slice or text reference may
   also be stored in `Vec`, `Box`, `Option`, `Result` and fixed-size arrays, and
   since 2.7.0 in tuples and user-defined struct and enum elements, nested in any
-  combination. `HashMap` elements, `Rc` payloads, mutable-reference elements and
-  mutable-reference closure captures still reject references (`E0498`). A slice
+  combination, and since 2.8.0 as a `HashMap` value. `Rc` payloads,
+  mutable-reference elements and mutable-reference closure captures still reject
+  references (`E0498`). A slice
   or `str` is never an owned value - it is borrowed for the duration of the
   owning `Vec` or `String`.
 * Mutating slice accessors exist (`get_mut`, `first_mut`, `last_mut`) and `&mut [T]`

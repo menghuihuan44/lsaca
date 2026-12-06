@@ -196,8 +196,11 @@ release are listed in [Known limitations](limitations.md); the plan is in
     `String`) can be iterated with `for (key, value) in &map`, and its
     `iter()`, `keys()` and `values()` borrow instead of cloning; `HashMap::from`
     builds a map from a vector of pairs, and 2.4.0 adds the entry idioms
-    `get_or_insert` and `get_or_insert_with` (a borrowed `Entry` value is deferred
-    to v2.8 by [RFC 0002](../../rfcs/0002-hashmap-entry.md)). The other collection
+    `get_or_insert` and `get_or_insert_with`. Since 2.8.0 a shared reference may
+    also be a map value, and `HashMap::entry` returns a borrowed `Entry` value as
+    proposed by [RFC 0008](../../rfcs/0008-borrowed-map-values-and-entry.md) (the
+    earlier deferral in [RFC 0002](../../rfcs/0002-hashmap-entry.md) is historical).
+    The other collection
     types gain constructors and accessors in 2.4.0, listed in the
     [standard library](15-standard-library.md#collections-beyond-hashmap). Formatting still
     has no named or indexed arguments and no integer bases. The `?` operator is
@@ -266,7 +269,9 @@ release are listed in [Known limitations](limitations.md); the plan is in
     (`impl<'a> View<'a>`). Since 2.6.0 a shared reference may also be stored in
     `Vec`, `Box`, a fixed-size array, `Option` or `Result`; since 2.7.0 in
     tuples and user-defined structs and enums, nested in any combination, and in
-    a closure capture. A reference field must name a declared lifetime (`E0106`
+    a closure capture; since 2.8.0 as a `HashMap` value (for example
+    `HashMap<String, &'a String>`), with keys still owned. A reference field
+    must name a declared lifetime (`E0106`
     otherwise), a lifetime argument must name a declared parameter (`E0261`),
     and `'static` is **not** accepted as a field lifetime:
     `struct View { text: &'static str }` is
@@ -277,12 +282,15 @@ release are listed in [Known limitations](limitations.md); the plan is in
     relations, does not check that named lifetimes are equal, and extends the
     `E0515`/`E0597` borrow checks to aggregates. Stored references are tracked at
     whole-container granularity: a move or drop of the referent while the
-    container, collected `Vec<&T>` or closure is live is `E0505`, and
+    container, collected `Vec<&T>`, map or closure is live is `E0505`, and
     `Option::unwrap`/`expect` and `Result` equivalents transfer the loan.
-    `HashMap` elements, `Rc` payloads, mutable-reference elements,
-    mutable-reference closure captures and `'static` storage are still rejected
-    (`E0498`); borrowed `HashMap` entries and lifetime relations are deferred to
-    v2.8. See [Lifetimes](29-lifetimes.md).
+    Whole-map tracking means `clear` releases the map's loans while `remove` and
+    a replaced value keep them conservatively. `Rc` payloads,
+    mutable-reference elements, mutable-reference closure captures and `'static`
+    storage are still rejected (`E0498`), and a map whose value type stores
+    references rejects `get_mut`, `get_or_insert`, `get_or_insert_with` and
+    `entry` with `E0498`; lifetime relations are deferred beyond 2.8.0. See
+    [Lifetimes](29-lifetimes.md).
 17. **Error conversion through `From`.** The library provides the `From<T>`
     trait and the `Error` trait's `source` default method. In a function that
     returns a `Result`, `?` converts the found error type into the expected

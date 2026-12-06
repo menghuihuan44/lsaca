@@ -7,6 +7,7 @@ tracing, see [STATUS.md](../STATUS.md).
 
 | Version | Theme | Highlights |
 | --- | --- | --- |
+| 2.8.0 | Borrowed map values and Entry | Shared references stored as `HashMap` values (directly and through the v2.7 storage grammar, including nested maps); whole-map loans adopted by `insert`/`from`, released by `clear`, and inherited by returned maps and removed or replaced values; `Entry`/`or_insert`/`or_insert_with`/`and_modify`; mutable access to borrowed values rejected with E0498 |
 | 2.7.0 | Composition and closures | Shared references stored in tuples and user-defined structs/enums as well as the v2.6 containers; `.collect::<Vec<&T>>()`; closures capture shared references with loan tracking; user aggregates adopt loans and block moving a live referent; the E0392 false positive for lifetimes used only as type arguments fixed; E0498 narrowed |
 | 2.6.0 | Borrowed containers | Shared references stored in `Vec`, `Box`, fixed-size arrays, `Option` and `Result` (including nested combinations) in fields, locals, parameters and returns; aggregate loan tracking through construction, `push`/`insert`, copy-out, iteration, `clear` and drop; the two stored-reference loan leaks closed; E0498 narrowed |
 | 2.5.0 | System foundation | `unsafe` blocks and `unsafe fn`, raw pointers, `extern "C"` declarations, `repr(C)` structs and unions, `CString`/`CStr`/`MaybeUninit`, sanitizer and generated-C gates |
@@ -27,7 +28,8 @@ series.
 Each release has a frozen benchmark archive. The current results and the
 methodology are on the [Benchmarks](language/21-benchmarks.md) page; the raw
 tables are in `benchmarks/results/latest.md` and the per-release copies in
-`benchmarks/results/archive/v2.3/`, `v2.4/`, `v2.5/` and `v2.6/`.
+`benchmarks/results/archive/v2.3/`, `v2.4/`, `v2.5/`, `v2.6/`,
+`v2.7/` and `v2.8/`.
 
 ## Compatibility promise
 

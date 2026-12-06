@@ -503,10 +503,11 @@ enum or tuple struct can hold a direct `&'a T` or `&'a mut T` field when the
 type declares a named lifetime parameter (see [Reference fields and lifetime
 parameters](#reference-fields-and-lifetime-parameters) below and
 [Lifetimes](29-lifetimes.md)). Since 2.6.0 a shared reference can also be stored
-in a `Vec`, `Box`, `Option`, `Result` or fixed-size array, and since 2.7.0 in
+in a `Vec`, `Box`, `Option`, `Result` or fixed-size array, since 2.7.0 in
 a tuple, in a user-defined struct or enum element (nested in any combination) or
-in a closure capture; `HashMap` elements, `Rc` payloads, mutable-reference
-elements and mutable-reference closure captures are still `E0498`. A reference
+in a closure capture, and since 2.8.0 as a `HashMap` value; `Rc` payloads,
+mutable-reference elements and mutable-reference closure captures are still
+`E0498`. A reference
 field never keeps its referent alive: the borrow checker instead requires the
 borrowed value to outlive the aggregate.
 
@@ -644,7 +645,7 @@ The rules are:
   used"), unlike unused type parameters, which are accepted. Since 2.7.0 a
   lifetime that appears only as a type argument counts as used:
   `struct Table<'a> { row: Row<'a> }` is accepted.
-* The `'static` lifetime is not a supported field lifetime in 2.7.0:
+* The `'static` lifetime is not a supported field lifetime in 2.8.0:
   `struct View<'a> { text: &'static str }` is `E0498` ("the 'static lifetime
   is not supported yet"). Declare a named parameter and use it instead.
 * An `impl` block repeats the parameter: `impl<'a> View<'a> { fn first(&self)
@@ -655,11 +656,13 @@ The rules are:
   the normal rules, so assigning it copies the two-word views and both bindings
   stay usable.
 * Since 2.6.0 a shared reference can be stored in `Vec`, `Box`, `Option`,
-  `Result` or a fixed-size array, and since 2.7.0 in tuples and user-defined
-  structs and enums, nested in any combination, or captured by a closure;
-  `HashMap` elements, `Rc` payloads, mutable-reference elements and
-  mutable-reference closure captures cannot (`E0498`); a reference field
-  cannot be returned from a method whose receiver does not decide its lifetime.
+  `Result` or a fixed-size array, since 2.7.0 in tuples and user-defined
+  structs and enums, nested in any combination, or captured by a closure, and
+  since 2.8.0 as a `HashMap` value (keys stay owned); `Rc` payloads,
+  mutable-reference elements and mutable-reference closure captures cannot
+  (`E0498`), and a map whose values store references only permits shared
+  access; a reference field cannot be returned from a method whose receiver
+  does not decide its lifetime.
 * Lifetime checking is deliberately small: it checks that no reference field
   outlives the value it borrows, using the same conservative `E0515`/`E0597`
   rules as locals and returns, with no variance, outlives relations or named

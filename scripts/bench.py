@@ -127,6 +127,14 @@ PROGRAMS = {
         "workload": {"n": 300000, "storage": "Vec<&String> and borrowed fields"},
         "languages": ["lsaca", "c"],
     },
+    "map_ref_views": {
+        "expected": "checksum=1499991500000,1499991500000",
+        "description": "build a 1,000,000-element Vec<i64> and borrow every element through "
+                       "a HashMap<i64, &i64> value, sum by keyed lookup and by iterating the "
+                       "map values; checksum is the keyed sum and the iterated sum",
+        "workload": {"n": 1000000, "storage": "HashMap<i64, &i64> values"},
+        "languages": ["lsaca", "c"],
+    },
     "compose_views": {
         "expected": "checksum=5999995000000,1999999000000,1999999000000,5,0",
         "description": "build a 2,000,000-element Vec<i64>, view it through Vec<Entry<'a>> "

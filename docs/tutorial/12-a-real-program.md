@@ -66,8 +66,9 @@ does not, so the first user argument is always args()[0].
 ## Counting words
 
 Now combine input, a HashMap and a sorted report. The loop reads until EOF, splits
-each line on whitespace, lowercases each word and updates its count. Because
-there is no Entry API, the get/match/insert sequence is explicit:
+each line on whitespace, lowercases each word and updates its count. The
+get/match/insert sequence stays explicit here; since 2.8.0 the Entry API could
+replace it, but it needs a bound entry first and would not shorten this loop:
 
 ```ls,stdin=The quick brown fox|The lazy dog|The end
 fn main() {
@@ -181,7 +182,7 @@ tools only when they pay for themselves.
 | --- | --- | --- | --- |
 | Reading a line | stdin().read_line(&mut buf) returns Result<usize>; newline stays in buf | read_line() returns Option<String>; newline is stripped | **Different model.** EOF is Option::None, so no separate buffer and no unwrap on every read. |
 | Program arguments | env::args() includes the program name | args() excludes the program name | **Design tradeoff.** The common case indexes user arguments directly. |
-| Count map updates | Entry API, or get_mut/insert | get/match/insert, or get_or_insert | **Not implemented yet.** HashMap has no Entry API; get_or_insert covers some cases. |
+| Count map updates | Entry API, or get_mut/insert | The Entry API since 2.8.0 (bound to a local), or get/match/insert and get_or_insert | **Different model.** Entry methods take `&mut self`, so bind the entry before calling them; there is no `Occupied`/`Vacant`, `or_default` or moving a value out. |
 | Sorting map keys | collect, sort, iterate | map keys to owned Strings, sort, then look up | **Different model.** Since 2.7.0 `collect` can build a `Vec<&T>`, but that keeps the source borrowed; this program clones the keys to end the borrow before sorting. |
 | Compile and run | cargo run | lsaca run | **Tooling.** Same idea; lsaca has no subcommand-level manifest resolution beyond the nearest package. |
 | Build output | target/debug or target/release | current directory, or -o DIR | **Tooling.** No workspace layout to navigate. |
@@ -197,10 +198,12 @@ tools only when they pay for themselves.
 
 * Read lines with the prelude helper and parse with `parse_i64`;
   `args()` excludes the program name, unlike `std::env::args()`.
-* Replace the Entry API with `get`/`match`/`insert` or
-  `get_or_insert`. A borrowed collection such as `collect::<Vec<&String>>()`
-  is accepted since 2.7.0 but keeps the map borrowed; clone keys before sorting
-  when the report should own them.
+* Entry code works if each entry is bound first:
+  `let mut entry = map.entry(k);` then `entry.or_insert(v)`. `and_modify` can
+  chain before `or_insert`; `get`/`match`/`insert` and `get_or_insert` are still
+  fine. A borrowed collection such as `collect::<Vec<&String>>()` is accepted
+  since 2.7.0 but keeps the map borrowed; clone keys before sorting when the
+  report should own them.
 * Map `cargo run`, `cargo build`, `cargo check` and `cargo test` to
   the `lsaca` commands; output goes to the current directory or `-o`.
 * Open the documentation with `lsaca doc`; there is no registry or
@@ -210,7 +213,8 @@ tools only when they pay for themselves.
 
 * read_line() returns Option<String>; while let reads until EOF.
 * args() returns user arguments only, without the program name.
-* HashMap get/match/insert is the explicit replacement for Entry.
+* HashMap get/match/insert is an explicit alternative to Entry; since 2.8.0
+  the Entry API is available too when the entry is bound to a local.
 * `collect::<Vec<&T>>()` is accepted since 2.7.0 but keeps the source
   borrowed; clone keys before sorting when the result must outlive the borrow.
 * The workflow is lsaca check, lsaca build [-r], lsaca run and lsaca test; exit

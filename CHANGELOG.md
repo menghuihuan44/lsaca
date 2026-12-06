@@ -8,6 +8,60 @@ Release dates before 2.3 were not recorded in the repository. This file was
 reconstructed on 2026-11-15 from the release documentation; entries describe
 user-visible behaviour, not the internal refactoring history.
 
+## [2.8.0] - 2026-12-06
+
+Borrowed maps. A shared reference can now be stored as a HashMap value, and the
+borrow checker keeps every referent alive while the map needs it. The same
+release adds the Entry API: entry, or_insert, or_insert_with and and_modify.
+The scope was frozen in [ROADMAP.md](ROADMAP.md) and designed in
+[RFC 0008](rfcs/0008-borrowed-map-values-and-entry.md).
+
+### Added
+
+- A shared reference may be stored, directly or transitively, as a HashMap
+  value: HashMap<String, &'a String>, HashMap<String, Vec<&'a String>>,
+  HashMap<String, Row<'a>>, HashMap<String, (&'a String, i64)> and nested
+  HashMaps are accepted. Keys stay owned: i64, u64, isize, usize, bool, char and
+  String.
+- Map construction, HashMap::from and insert adopt the loans of the values they
+  receive; clear releases them; get, keys, values and iteration keep them;
+  remove and a replaced old value keep the loan conservatively. Moving or
+  dropping a referent while a live map still needs it is E0505, and the loan
+  ends at the map's last use. Reference values are never retained, released,
+  traced or dropped by the runtime.
+- The Entry API in the standard library: HashMap::entry returns
+  Entry<'a, K, V>, with key, or_insert, or_insert_with and and_modify. Methods
+  take &mut self rather than self; chaining directly on the temporary returned
+  by entry is rejected, so bind the entry first.
+- Mutable access to a map whose value type stores references is rejected with
+  E0498: get_mut, get_or_insert, get_or_insert_with and entry cannot hand out a
+  mutable value that would let a stored reference be overwritten.
+  Shared get, insert, remove, clear and iteration still work.
+
+### Fixed
+
+- The generated C for HashMap helpers no longer prints a duplicated const
+  qualifier for reference values, and the debug helper accepts the const box
+  receiver without discarding qualifiers. Both were latent for map values that
+  contain references.
+
+### Changed
+
+- E0498 keeps its number and its message now names HashMap values among the
+  allowed positions. Rc payloads, mutable-reference elements, mutable-reference
+  closure captures and 'static storage remain rejected.
+- The language reference, standard-library HashMap and iterator pages, the
+  limitations page and the tutorial describe borrowed map values and the Entry
+  API, and move the remaining promises to v2.9.
+
+### Not in this release
+
+References inside Rc payloads, mutable-reference elements and mutable-reference
+closure captures, lifetime variance, outlives relations, named-lifetime
+equality, 'static storage, self-referential structures, threads, Fn/FnMut
+closure traits, Occupied/Vacant Entry variants, or_default, or_insert_with_key,
+custom hashers and reference keys.
+
 ## [2.7.0] - 2026-12-05
 
 Borrowed values compose. A shared reference can now be stored inside the

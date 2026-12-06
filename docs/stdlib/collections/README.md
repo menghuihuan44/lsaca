@@ -7,9 +7,9 @@ language: `HashMap` (available since 1.5 and migrated to the `std` crate in
 
 ## Containers
 
-| Container | Page | Status in 2.7.0 | Iteration order | Key or element types |
+| Container | Page | Status in 2.8.0 | Iteration order | Key or element types |
 | --- | --- | --- | --- | --- |
-| `HashMap<K, V>` | [hash_map](hash-map.md) | API migrated from 1.7; borrowed `get`/`get_mut` in 2.2.0, borrowed iteration plus `from` in 2.3.0, `get_or_insert`/`get_or_insert_with` in 2.4.0 | internal slot order, not insertion order | `i64`, `u64`, `isize`, `usize`, `bool`, `char`, `String` keys |
+| `HashMap<K, V>` | [hash_map](hash-map.md) | API migrated from 1.7; borrowed `get`/`get_mut` in 2.2.0, borrowed iteration plus `from` in 2.3.0, `get_or_insert`/`get_or_insert_with` in 2.4.0, borrowed `Entry` and shared-reference values in 2.8.0 | internal slot order, not insertion order | `i64`, `u64`, `isize`, `usize`, `bool`, `char`, `String` keys |
 | `HashSet<T>` | [hash_set](hash-set.md) | implemented; `from` in 2.3.0, `extend` in 2.4.0 | insertion order, deterministic, read with `elements()` / `to_vec()` | same keys as `HashMap` |
 | `BTreeSet<T>` | [btree_set](btree-set.md) | implemented; `from`/`to_vec` in 2.4.0 | ascending key order, read with `elements()` / `to_vec()` | the integer types, `char`, `String` |
 | `BTreeMap<K, V>` | [btree_map](btree-map.md) | implemented; `get_mut`/`first_key`/`last_key`/`from`/`to_vec` in 2.4.0 | ascending key order, read with `keys()` / `values()` / `to_vec()` | same keys as `BTreeSet` |

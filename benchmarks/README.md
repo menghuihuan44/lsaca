@@ -24,12 +24,13 @@ whose binary package depends on two library packages through path dependencies.
       programs/            five sources per executed workload (lsaca, C, Rust,
                            Python, Node.js), e.g. fib.ls fib.c fib.rs fib.py fib.js;
                            workloads: fib, loop_sum, string_build, vec_memory,
-                           compose_views, vec_ref_views, line_views, sort_i64, matrix_multiply,
+                           compose_views, map_ref_views, vec_ref_views, line_views,
+                           sort_i64, matrix_multiply,
                            binary_trees, binary_trees_refs, string_split, sieve,
                            mandelbrot, iterator_pipeline, hashmap_wordcount,
                            generic_stack, fn_pipeline, string_unicode, hashmap_i64,
                            hashmap_string
-        compose_views.*, vec_ref_views.*, line_views.*
+        compose_views.*, map_ref_views.*, vec_ref_views.*, line_views.*
                            borrowed-value workloads, one lsaca and one C source
                            each
         fib_iter.*, fib_memo.*, sort_insertion.*, array_wordcount.*
@@ -79,8 +80,8 @@ Then run the suite from the repository root:
 
     python scripts/bench.py
 
-That takes several minutes on a modern laptop. The suite has twenty-eight programs:
-twenty-five are executed (7 measured runs each plus the peak-memory run) and three are
+That takes several minutes on a modern laptop. The suite has twenty-nine programs:
+twenty-six are executed (7 measured runs each plus the peak-memory run) and three are
 compile-only; thirteen of the executed workloads also have small and large data-scale rows
 (3 measured runs each by default). The published 1.6 run took about three and a half
 minutes for its nineteen programs, eighteen of them executed; the 2.0 suite adds the four
@@ -122,6 +123,7 @@ fails; fallback results are labelled in the JSON and in the markdown tables.
 | vec_memory | allocation / peak memory | 1,000,000 Point{x=i, y=2*i} records, checksum of x+y | checksum=1499998500000 |
 | vec_ref_views | Vec<&i64> views and loan transfer | 4,000,000 i64 values viewed through a Vec<&i64> built by a borrowed push loop, summed by index and by iteration, then the last view copied out with pop; checksum is the indexed sum plus the last element, and the iterated sum | checksum=8000001999999,7999998000000 |
 | compose_views | user aggregates, collect and closure captures | 2,000,000 i64 values viewed through a Vec<Entry<'a>> whose field borrows each value, a Vec<&i64> collected from the owned values, a closure capturing a reference, and a Vec<(&i64, i64)>; checksum is the weighted entry sum, the collected sum, the closure total, the tuple total and the first value | checksum=5999995000000,1999999000000,1999999000000,5,0 |
+| map_ref_views | HashMap values that borrow | 1,000,000 i64 values borrowed through a HashMap<i64, &i64>, summed by keyed lookup and by iterating the map values; checksum is the keyed sum and the iterated sum | checksum=1499991500000,1499991500000 |
 | line_views | Vec<&String> and borrowed struct fields | 300,000 decimal lines in a Vec<String>, indexed through Vec<&String> stored in a struct with Option<&String> and Result<&String, i64> fields; checksum is the total digit count, the line count and the first line length counted twice | checksum=1688890,300000,2 |
 | sort_i64 | sorting / indexed writes | in-language iterative quicksort of 200,000 pseudo-random i64 values; checksum is first,last,sum | checksum=21749,2147481261,214813518297651 |
 | sort_insertion | insertion sort on a small input (alternative implementation) | the same pseudo-random sequence, n=1,000, sorted with insertion sort instead of quicksort; checksum is first,last,sum | checksum=91125,2140623151,1054904362226 |

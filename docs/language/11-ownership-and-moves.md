@@ -842,17 +842,17 @@ Mutable references to a user struct or enum are supported, including types with 
 * User-defined generics and traits exist since 1.5.0, and `Copy`, `Clone` and `Drop` remain the only compiler-known traits; since 2.0 a trait value can be used behind a pointer as a trait object (`Box<dyn Trait>`, `Rc<dyn Trait>`, `&dyn Trait`) with calls dispatched through a vtable (see [Trait objects](25-trait-objects.md)).
 * Since 1.5.0 user structs, enums, tuples, `Vec`, `Option`, `Result`, references and `HashMap` compare with `==`; function values do not (`E0369`).
 
-## Known limitations in 2.7.0
+## Known limitations in 2.8.0
 
 * `Copy` and `Clone` cannot be implemented (both are derived automatically); `Drop` keeps its special form, and user-defined traits can be implemented since 1.5.0.
 * Lifetime syntax covers references in fields and owned containers: since 2.2.0 a
   struct, enum or tuple struct field may hold a direct `&'a T`/`&'a mut T` with
   a declared lifetime parameter; since 2.6.0 a shared reference may also be
-  stored in a `Vec`, `Box`, `Option`, `Result` or fixed-size array, and since
+  stored in a `Vec`, `Box`, `Option`, `Result` or fixed-size array, since
   2.7.0 in tuples and user-defined structs and enums, nested in any combination,
-  or captured by a closure. `HashMap` elements, `Rc` payloads, mutable-reference
-  elements and mutable-reference closure captures are still rejected with
-  `E0498`, and there are no lifetime bounds or relations (see
+  or captured by a closure, and since 2.8.0 as a `HashMap` value. `Rc` payloads,
+  mutable-reference elements and mutable-reference closure captures are still
+  rejected with `E0498`, and there are no lifetime bounds or relations (see
   [Lifetimes](29-lifetimes.md)).
 * A value with a Drop impl cannot be cloned, and a container whose elements have drop glue (for example `Vec<Guard>`) cannot be cloned either.
 * Moving out of a field, an indexed element or a dereference is rejected (E0507); clone the part or move the whole value. A `let` pattern that binds an owning value moves the whole value (partial move), while a pattern that binds only `Copy` values copies them; `match` moves the scrutinee (see [Variables](06-variables-and-mutability.md#destructuring-bindings)).
@@ -869,7 +869,7 @@ yields references instead.
 
 * A value is copied when its type is Copy, and moved otherwise. Copy is derived from the type structure; there is nothing to annotate.
 * String, Vec, Rc, Box, function values and types with a Drop impl are move-only.
-* Using a move-only value by value transfers ownership; the old binding cannot be used afterwards (E0382). Fields, indexed elements and dereferences cannot be moved out (E0507), and a borrowed value cannot be moved (E0505) — including when the live borrow is stored in a supported container, user aggregate or closure capture (2.7.0).
+* Using a move-only value by value transfers ownership; the old binding cannot be used afterwards (E0382). Fields, indexed elements and dereferences cannot be moved out (E0507), and a borrowed value cannot be moved (E0505) — including when the live borrow is stored in a supported container, user aggregate, map or closure capture (2.7.0, maps 2.8.0).
 * `.clone()` produces an independent value for clonable types; Rc clones share the cell, String and Vec clones are independent.
 * `impl Drop for T` declares a hook that runs when the value is released: hook first, then fields; locals in reverse declaration order; parameters in reverse order; temporaries at the end of their statement; overwritten values immediately.
 * Drop hooks do not run on panic or exit, and there is no explicit drop function.

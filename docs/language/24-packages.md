@@ -627,7 +627,7 @@ so a function `pub fn triple` in the package `util` is emitted as
 The generated C program has one entry point, the `fn main` of the root
 package's root module. A library package contributes no entry point.
 
-## Known limitations in 2.7.0
+## Known limitations in 2.8.0
 
 - Only path dependencies; no registry, git dependencies, version selection,
   lockfile or workspaces.

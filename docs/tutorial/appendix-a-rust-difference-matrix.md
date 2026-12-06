@@ -36,7 +36,7 @@ chapter gives the detail.
 | --- | --- | --- | --- |
 | &T and &mut T | &T and &mut T | **Same** | Shared views or one mutable view; no ownership transfer. |
 | Full NLL borrow checker | Single forward pass, conservative | **Different model** | The checker proves aliasing, not memory safety; ORC handles release. Some Rust-accepted programs are rejected. |
-| References in containers and aggregates | Allowed in Vec, Box, arrays, Option and Result since 2.6.0; tuple elements and user-defined structs and enums since 2.7.0, including nested combinations; HashMap elements, Rc payloads and mutable-reference elements are rejected | **Different model.** Composition is broader than the 2.6 subset but still not Rust's general model. |
+| References in containers and aggregates | Allowed in Vec, Box, arrays, Option and Result since 2.6.0; tuple elements and user-defined structs and enums since 2.7.0; HashMap values since 2.8.0, including nested combinations; Rc payloads, mutable-reference elements and mutable-reference closure captures are rejected | **Different model.** Composition is broader than the 2.6 subset but still not Rust's general model; a map whose values store references is shared-only. |
 | Reference fields with lifetime parameters | A reference field or owned container of shared references, declaring a lifetime, then erased | **Different model** | Lifetimes are lightweight: no bounds, variance or outlives relations yet. |
 | Option<&T> fields and tuples containing references | Both allowed since 2.7.0, nested in any combination | **Different model** | The field must name a declared lifetime, as with any reference field. |
 | Mutable references to arrays | Rejected | **Not implemented yet** | Use an owning array or restructure the code. |
@@ -66,7 +66,7 @@ chapter gives the detail.
 | --- | --- | --- | --- |
 | Vec<T>, String, HashMap<K, V> | Same core types | **Same** | Ownership and mutation rules are the same shape. |
 | Vec::sort_by and sort_by_key | Only Vec::sort | **Not implemented yet** | Sorting is limited to the builtin ordered element types. |
-| HashMap Entry API | get, get_mut, get_or_insert, insert | **Not implemented yet** | Explicit get/match/insert replaces entry. |
+| HashMap Entry API | Entry API since 2.8.0: entry(k) returns a borrowed Entry with key, or_insert, or_insert_with and and_modify, plus get, get_mut, get_or_insert and insert | **Different model** | Methods take &mut self, so bind the entry to a local first; chaining on the temporary is E0596. No Occupied/Vacant, or_default, or_insert_with_key or moving the value out. |
 | HashMap keys: any Hash + Eq | i64, u64, isize, usize, bool, char, String | **Design tradeoff** | A fixed key set keeps the builtin map simple; i32 is not a key type. |
 | Iterators: map, filter, collect, fold | Same adapters and terminals | **Same** | filter receives a reference, so dereference the element. |
 | Parenthesized range expression | Write the range directly or bind it first | **Not implemented yet** | The parser does not accept (a..b) as a range yet; the error is "expected ')', found ..". |
@@ -130,8 +130,10 @@ five-second check, not a redesign:
 5. **Collecting references is accepted since 2.7.0**, but the resulting
    `Vec<&T>` keeps the source borrowed; clone the values when the Vec must
    outlive the borrow.
-6. **Do not call sort_by or the Entry API.** Use Vec::sort and explicit
-   get/match/insert (or get_or_insert).
+6. **Do not call sort_by; do bind an Entry before using it.** Use Vec::sort.
+   The Entry API exists since 2.8.0, but its methods take &mut self, so write
+   `let mut entry = map.entry(k);` before `entry.or_insert(v)`;
+   `get/match/insert` and `get_or_insert` remain valid.
 7. **Do not dereference a Box with *.** Use .get() and .set(); Box is not a
    Deref type.
 8. **Do not expect cargo doc-style API pages, workspaces or a registry.** The
@@ -139,10 +141,12 @@ five-second check, not a redesign:
    generated from items. Those are tooling gaps, not language semantics; the
    CLI is deliberately small.
 9. **Do not expect 'static fields or Weak.** Neither is in the 2.x model.
-10. **Do not expect references in HashMap.** HashMap elements and Rc payloads
-    are still E0498. Arrays, Vec, Box, Option and Result accept shared
-    references since 2.6.0, and tuples and user-defined types since 2.7.0. Use
-    owned keys and values.
+10. **Do watch which map accessors accept references.** Since 2.8.0 a shared
+    reference may be a HashMap value, and arrays, Vec, Box, Option and Result
+    have accepted them since 2.6.0 and tuples and user-defined types since
+    2.7.0. Keys stay owned. Rc payloads, mutable-reference values and mutable
+    accessors on a map whose values store references are still E0498; use owned
+    keys and values when the code needs get_mut or entry.
 11. **Do not look for #[test] attributes or unit-test modules.** Add a
     program under tests/ and run lsaca test. A test is an ordinary binary and
     sees the package through its public API only. Use lsaca test --no-run to
@@ -162,9 +166,11 @@ comparison the important points are:
 * v2.7 shipped reference composition and closure capture: shared references in
   tuples and user-defined types, collected `Vec<&T>` views, and closures that
   capture shared references. That removes the tuple, collect and closure rows
-  above. HashMap elements and the borrowed Entry API (v2.8 per RFC 0002), Rc
-  payload references, mutable-reference elements and variance/outlives relations
-  remain later work.
+  above.
+* v2.8 shipped shared references as HashMap values and the borrowed Entry API
+  (RFC 0008). Map loans are tracked at whole-map granularity, and a map whose
+  values store references only permits shared access. Rc payload references,
+  mutable-reference elements and variance/outlives relations remain later work.
 * v3.0 decides the threading model. Arc, Send and Sync would only exist if that
   decision introduces threads; until then, single-threaded is the contract.
 

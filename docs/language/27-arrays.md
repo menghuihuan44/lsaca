@@ -293,7 +293,7 @@ Output:
 A reference array field follows the same lifetime rule as any stored reference
 and must name a declared lifetime.
 
-## Known limitations in 2.7.0
+## Known limitations in 2.8.0
 
 * Arrays are not iterable by value and have no `.iter()` or `.iter_mut()`
   method. Fixed-size array patterns work since 2.4.0: `let [a, b] = [1, 2];`
@@ -308,7 +308,7 @@ and must name a declared lifetime.
   the length is not known at compile time.
 * Array-to-slice coercions cover `&array` to `&[T]` and range indexing; a
   mutable whole-array view (`&mut array` as `&mut [T]`) is not part of the
-  2.7.0 surface described here.
+  2.8.0 surface described here.
 
 ## Summary
 

@@ -11,11 +11,15 @@ it is passed to functions by value or by
 reference like any other value (see [Ownership and
 moves](11-ownership-and-moves.md)).
 
-In 2.0 the map is `std::collections::HashMap`: the type stays builtin (its
-declaration in the `std` crate is a marker that the compiler maps to the
-builtin table) and the API described here is unchanged, so the same methods work
-through `use std::collections::HashMap` or through the prelude re-export. See
-the standard library reference for [HashMap](../stdlib/collections/hash-map.md).
+In 2.0 the map is described in the `std::collections` module: the type stays
+builtin (its declaration in the `std` crate is a marker that the compiler maps
+to the builtin table) and the API described here is unchanged. The prelude
+re-export puts the bare name `HashMap` in scope in every module without an
+import; an explicit import is written `use std::hash_map::HashMap;`.
+(`use std::collections::HashMap` is not accepted: the `collections` module path
+resolves associated items such as `std::collections::HashMap::new()`, not the
+type itself.) See the standard library reference for
+[HashMap](../stdlib/collections/hash-map.md).
 
 Version 2.2.0 made the lookups borrowed: `get` takes the key by reference
 (`map.get(&key)`) and returns `Option<&V>`, while `get_mut` returns
@@ -24,14 +28,20 @@ iteration borrowed as well: `map.iter()` yields `(&K, &V)`, `map.keys()`
 yields `&K`, `map.values()` yields `&V`, and `for (key, value) in &map`
 iterates without cloning or consuming the map. Version 2.3.0 also added
 `HashMap::from`. Version 2.4.0 added the entry idioms `get_or_insert` and
-`get_or_insert_with`; a borrowed `Entry` value is still deliberately deferred
-to v2.8, as recorded in
-[the entry RFC](../../rfcs/0002-hashmap-entry.md).
+`get_or_insert_with`. Version 2.8.0 allows shared references as map values
+through the storage grammar introduced in 2.6 and 2.7, and adds the borrowed
+`Entry` value from
+[RFC 0008](../../rfcs/0008-borrowed-map-values-and-entry.md); the earlier
+[RFC 0002](../../rfcs/0002-hashmap-entry.md) records the original proposal.
 
 Unlike `Vec`, the key type is restricted: it must be one of `i64`, `u64`,
 `isize`, `usize`, `bool`, `String` or `char`. The value type may be any valid
-value type, including move-only types and types that implement `Drop`. The
-pointer-sized integer types hash like the other integer types.
+value type, including move-only types and types that implement `Drop`. Since
+2.8.0 the value type may also store shared references, using the same storage
+grammar as `Vec` and user-defined types; keys stay owned and keep the closed key
+set. See [Borrowed map values](#borrowed-map-values). Mutable-reference values
+(`HashMap<K, &'a mut V>`), `Rc` payloads and `'static` fields remain `E0498`.
+The pointer-sized integer types hash like the other integer types.
 
 The list is exhaustive: in particular `i32` is not a key type, even though it is
 the default integer type since 2.1.0, and neither are `i8`, `i16`, `u8`, `u16`
@@ -140,19 +150,23 @@ Output:
 | `get_mut(&key)` | `→ Option<&mut V>` | borrows the key argument; returns a mutable reference to the stored value; needs a mutable binding |
 | `get_or_insert(key, default)` | `→ &mut V` | moves the key and the default; inserts the default when the key is absent and returns a mutable reference to the stored value; the default is dropped when the key is already present |
 | `get_or_insert_with(key, f)` | `→ &mut V` | moves the key; `f` has type `fn() -> V`, is called only when the key is absent, and its result is inserted; returns a mutable reference to the stored value |
+| `entry(key)` | `→ Entry<K, V>` | moves the key into an `Entry` that mutably borrows the map; needs a mutable binding; see [Entry API](#entry-api) |
 | `get_with(key, f)` | `→ Option<U>` | copies the key argument; `f` has type `Fn(&V) -> U` and is called with a reference to the stored value |
 | `contains_key(key)` | `→ bool` | copies the key argument |
 | `remove(key)` | `→ Option<V>` | copies the key argument; moves the stored value out of the map |
 | `len()` | `→ usize` | number of entries |
 | `is_empty()` | `→ bool` | true when the map has no entries |
-| `clear()` | `()` | removes every entry |
+| `clear()` | `(&mut self)` | removes every entry |
 | `iter()` | `→ iterator of (&K, &V)` | borrows the map; does not clone or consume it |
 | `keys()` | `→ iterator of &K` | borrows the map; does not clone the keys |
 | `values()` | `→ iterator of &V` | borrows the map; does not clone the values |
 
-`insert`, `remove`, `get_mut` and `clear` mutate the map, so they need a mutable
-binding (`let mut map`); the other methods take `&self` and work on a shared
-binding.
+`insert`, `remove`, `get_mut`, `entry` and `clear` mutate the map, so they need
+a mutable binding (`let mut map`); the other methods take `&self` and work on a
+shared binding. On a map whose value type stores references, `get_mut` and
+`entry` are rejected with `E0498` (see
+[Borrowed map values](#borrowed-map-values)).
+
 
 Keys are compared by value. A `String` key is compared by its text, so
 `String::from("a")` finds an entry inserted with a different `String` holding
@@ -570,19 +584,238 @@ drop g
 one value without cloning it; `get_with` hands a reference to the stored value
 to a closure and returns the closure result.
 
-## Entry idioms
+## Borrowed map values
 
-Version 2.4.0 adds the two entry idioms `get_or_insert` and
-`get_or_insert_with` described above. Together with `get`, `get_mut`,
-`get_with`, `contains_key`, `insert` and `remove`, they cover the common
-lookup-or-insert patterns without cloning a key or value on the hot path.
+Since 2.8.0 a map value may store a shared reference. The value type uses the
+same storage grammar as `Vec` since 2.6.0 and tuples and user-defined types
+since 2.7.0, so all of these are accepted when the referent outlives the map:
 
-There is still no borrowed `Entry` value in 2.7.0. Such a value would hold a
-mutable borrow of the map and a slot index that a later insertion could
-invalidate when the table grows and rehashes; the representation does not
-expose stable slot addresses to lsaca code. The recommendation, the alternatives
-considered, and the plan to revisit the borrowed form in v2.8 are recorded in
-[rfcs/0002-hashmap-entry.md](../../rfcs/0002-hashmap-entry.md).
+* `HashMap<String, &'a String>`;
+* `HashMap<String, Vec<&'a String>>`;
+* `HashMap<String, Row<'a>>` when `Row` declares the lifetime;
+* `HashMap<String, (&'a String, i64)>`;
+* a nested `HashMap<String, HashMap<String, &'a String>>`.
+
+Keys remain owned values from the closed key set. Mutable-reference values
+(`HashMap<K, &'a mut V>`), `Rc` payloads and `'static` fields remain `E0498`;
+the E0498 message now names `HashMap` values among the supported positions.
+Map reference values are never retained, released, traced or dropped by ORC: the
+map stores the pointer, and the compiler alone tracks the loan.
+
+The loan is tracked at whole-map granularity, exactly like a `Vec` since 2.6.0
+and a user aggregate since 2.7.0. `insert` and `HashMap::from` adopt the loans
+of the values they store; `clear` releases them; `get`, `values` and iteration
+keep them. `remove`, and the old value displaced by a replacing `insert`, keep
+the loan conservatively while the map is still live, so a referent cannot be
+moved even after it has been removed. Moving or dropping the referent while the
+map still needs the loan is `E0505`; the loan ends at the map's last use.
+
+```ls
+fn main() {
+    let alpha = String::from("alpha");
+    let mut map: HashMap<String, &String> = HashMap::new();
+    map.insert(String::from("a"), &alpha);
+    println!("{}", **map.get(&String::from("a")).unwrap());
+    for value in map.values() {
+        println!("{}", **value);
+    }
+    println!("{}", map.len());
+}
+```
+
+Output:
+
+```text
+alpha
+alpha
+1
+```
+
+A map that stores references offers shared access only. `get_mut`,
+`get_or_insert`, `get_or_insert_with` and `entry` are rejected with `E0498`,
+because each would hand out a mutable reference to a value that stores
+references. `get`, `insert`, `remove`, `clear`, `contains_key`, `keys`,
+`values` and iteration continue to work.
+
+```ls,compile-fail
+fn main() {
+    let alpha = String::from("alpha");
+    let mut map: HashMap<String, &String> = HashMap::new();
+    map.insert(String::from("a"), &alpha);
+    let moved = alpha;
+    println!("{} {}", moved, map.len());
+}
+```
+
+Error:
+
+```text
+error[E0505]: cannot move out of alpha because it is borrowed
+  --> example-20.ls:5:17
+   |
+ 5 |     let moved = alpha;
+   |                 ^^^^^
+   = note: example-20.ls:4:35: shared borrow occurs here
+   = note: a move would leave the reference pointing at a value the program no longer owns; clone the value instead of moving it
+
+lsaca: example-20.ls: could not compile example-20.ls due to previous error(s)
+```
+
+```ls,compile-fail
+fn main() {
+    let alpha = String::from("alpha");
+    let mut map: HashMap<String, &String> = HashMap::new();
+    map.insert(String::from("a"), &alpha);
+    let key = String::from("a");
+    if let Some(value) = map.get_mut(&key) {
+        println!("{}", **value);
+    }
+}
+```
+
+Error:
+
+```text
+error[E0498]: HashMap::get_mut cannot hand out a mutable value of type &String that stores references; v2.8 only allows shared access to borrowed map values
+  --> example-21.ls:6:30
+   |
+ 6 |     if let Some(value) = map.get_mut(&key) {
+   |                              ^^^^^^^
+
+lsaca: example-21.ls: could not compile example-21.ls due to previous error(s)
+```
+
+## Entry API
+
+Since 2.8.0 [RFC 0008](../../rfcs/0008-borrowed-map-values-and-entry.md) adds a
+borrowed entry type to the standard library:
+
+```text
+pub struct Entry<'a, K, V> {
+    map: &'a mut HashMap<K, V>,
+    key: K,
+}
+```
+
+`HashMap::entry(&mut self, key: K) -> Entry<K, V>` moves the key and returns an
+entry that mutably borrows the map. The entry surface is:
+
+| Method | Signature (informal) | Ownership |
+| --- | --- | --- |
+| `HashMap::entry` | `(&mut self, key: K) → Entry<K, V>` | moves the key; mutably borrows the map |
+| `Entry::key` | `(&self) → &K` | borrows the stored key |
+| `Entry::or_insert` | `(&mut self, default: V) → &mut V` | inserts `default` when the key is absent, otherwise drops it; returns the value |
+| `Entry::or_insert_with` | `(&mut self, f: fn() -> V) → &mut V` | calls `f` only when the key is absent, inserts its result, returns the value |
+| `Entry::and_modify` | `(&mut self, f: fn(&mut V)) → &mut Entry<K, V>` | runs `f` when the key is present; returns the entry so `or_insert` can follow |
+
+The entry methods take `&mut self`, not `self`. A by-value method that
+returned `&mut V` could not return a reference in the current borrow model (it
+would report `E0596`), so the entry is always used through a mutable binding.
+`and_modify` returns the entry itself, which is what allows
+`entry.and_modify(...).or_insert(...)`.
+
+The entry must be bound to a local first. Chaining directly on the temporary
+`map.entry(key)` is `E0596` ("the receiver is not a place expression"), because
+the temporary has no place to hold the mutable borrow.
+
+The entry borrows the whole map, and a reference returned by `or_insert` or
+`or_insert_with` inherits that loan. The map therefore stays exclusively
+borrowed until the returned reference's last use, so mutating or reading it
+through another path is `E0506` or `E0502` while the reference is live. Once
+both are done, the map is usable again:
+
+```text
+let mut entry = counts.entry(key);
+let value = entry.or_insert(0);
+```
+
+```ls
+fn compute() -> i64 {
+    40 + 2
+}
+
+fn main() {
+    let mut counts: HashMap<String, i64> = HashMap::new();
+
+    let mut entry = counts.entry(String::from("apple"));
+    let value = entry.or_insert(0);
+    *value += 1;
+    println!("{}", *value);
+
+    let mut entry = counts.entry(String::from("pear"));
+    let value = entry.or_insert_with(compute);
+    println!("{}", *value);
+
+    let mut entry = counts.entry(String::from("apple"));
+    entry.and_modify(|value| *value += 10).or_insert(0);
+    println!("{}", counts.get(&String::from("apple")).unwrap());
+
+    let mut entry = counts.entry(String::from("pear"));
+    println!("{}", entry.key().len());
+    println!("{}", counts.len());
+}
+```
+
+Output:
+
+```text
+1
+42
+11
+4
+2
+```
+
+The entry covers only maps whose value type stores no references; `entry` on a
+borrowed-value map is the `E0498` shown above.
+
+```ls,compile-fail
+fn main() {
+    let alpha = String::from("alpha");
+    let mut map: HashMap<String, &String> = HashMap::new();
+    map.insert(String::from("a"), &alpha);
+    let key = String::from("a");
+    let entry = map.entry(key);
+    println!("{}", entry.key().len());
+}
+```
+
+Error:
+
+```text
+error[E0498]: HashMap::entry cannot hand out a mutable value of type &String that stores references; v2.8 only allows shared access to borrowed map values
+  --> example-23.ls:6:21
+   |
+ 6 |     let entry = map.entry(key);
+   |                     ^^^^^
+
+lsaca: example-23.ls: could not compile example-23.ls due to previous error(s)
+```
+
+```ls,compile-fail
+fn main() {
+    let mut counts: HashMap<String, i64> = HashMap::new();
+    counts.entry(String::from("a")).or_insert(0);
+}
+```
+
+Error:
+
+```text
+error[E0596]: cannot mutate through this receiver: the receiver is not a place expression
+  --> example-24.ls:3:5
+   |
+ 3 |     counts.entry(String::from("a")).or_insert(0);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+lsaca: example-24.ls: could not compile example-24.ls due to previous error(s)
+```
+
+There is no `Occupied`/`Vacant` enum, no `or_default`, no
+`or_insert_with_key`, and no way to move the value out through an entry. When
+the key is absent the map is looked up again after the insert, so the returned
+reference is always a fresh lookup, and the map stays mutably borrowed while the
+entry is live.
 
 ## Iterating by value is not supported
 
@@ -604,23 +837,28 @@ Error:
 
 ```text
 error[E0277]: cannot iterate over a value of type HashMap<i64, i64>; for loops require a range, a Vec<T>, a type that implements Iterator<T>, or a borrowed collection (&Vec<T>, &mut Vec<T>, &[T], &mut [T] or &HashMap<K, V>)
-  --> example-19.ls:4:18
+  --> example-25.ls:4:18
    |
  4 |     for entry in scores {
    |                  ^^^^^^
    = note: iterate over a borrowed map: for (key, value) in &map
 
-lsaca: example-19.ls: could not compile example-19.ls due to previous error(s)
+lsaca: example-25.ls: could not compile example-25.ls due to previous error(s)
 ```
 
-## Known limitations in 2.7.0
+## Known limitations in 2.8.0
 
 * Key types are limited to `i64`, `u64`, `isize`, `usize`, `bool`, `String` and
   `char`; user structs, enums and other types cannot be keys.
-* There is no borrowed `Entry` value and no `insert_or_update`.
-  `get_or_insert` and `get_or_insert_with` cover lookup-or-insert, and
-  `get_with` inspects a stored value through a closure; the entry RFC records
-  the design decision and defers borrowed entries to v2.8.
+* A map whose value type stores references offers shared access only:
+  `get_mut`, `get_or_insert`, `get_or_insert_with` and `entry` are `E0498`.
+  Its whole-map loan is conservative: `remove` and a replaced value do not
+  release the loan early, so the referent cannot be moved until the map's last
+  use.
+* `Entry` is minimal: there is no `Occupied`/`Vacant` enum, no `or_default`,
+  no `or_insert_with_key`, and no moving the value out. Its methods take
+  `&mut self`, so the entry must be bound to a local rather than chained
+  directly on the `map.entry(key)` temporary.
 * `iter()`, `keys()` and `values()` borrow the map; there is no mutable
   iteration over the stored values and no way to remove entries while
   iterating. A map cannot be mutated during a borrowed iteration.
@@ -644,7 +882,10 @@ See [Known limitations](limitations.md) for the full list.
 
 * `HashMap<K, V>` is a builtin generic map with key types `i64`, `u64`,
   `isize`, `usize`, `bool`, `String` and `char`; the value type may be any
-  value type.
+  value type, and since 2.8.0 it may also store a shared reference in the
+  supported positions (`HashMap<String, &String>`, `Vec<&String>`, a struct
+  with a lifetime, a tuple, or a nested map). Mutable-reference values and
+  `Rc` payloads remain `E0498`.
 * `HashMap::new()` creates an empty map; `HashMap::from(Vec<(K, V)>)` builds
   one from owned pairs, with the last value winning for a repeated key.
 * `insert` moves key and value and returns the previous value; `get(&key)`
@@ -654,17 +895,29 @@ See [Known limitations](limitations.md) for the full list.
 * `map.iter()` yields `(&K, &V)`, `map.keys()` yields `&K` and `map.values()`
   yields `&V`; all three borrow the map and clone nothing. `for (key, value) in
   &map` iterates the same pairs.
-* `insert`, `remove`, `get_mut` and `clear` need a mutable binding.
+* `entry(key)` returns `Entry<K, V>`, which mutably borrows the map; bind it
+  to a local and call `key`, `or_insert`, `or_insert_with` or `and_modify`.
+  A reference returned by `or_insert` or `or_insert_with` keeps the map
+  borrowed until its last use. The methods take `&mut self`, and
+  `and_modify` returns the entry so `and_modify(...).or_insert(...)` chains.
+  There is no `Occupied`/`Vacant` enum, no `or_default` and no
+  `or_insert_with_key`.
+* `insert`, `remove`, `get_mut`, `entry` and `clear` need a mutable binding.
+* A map whose value type stores references keeps its whole-map loan until its
+  last use: moving or dropping the referent is `E0505`, while `clear` releases
+  the loan. Mutable access to such a map is `E0498`.
 * `==` compares contents, ignoring insertion order; `{}` and `{:?}` print the
   entries in slot order.
-* There is no borrowed `Entry` value and no iteration over a `HashMap` value by
-  value; `get_or_insert` and `get_or_insert_with` cover lookup-or-insert, and
-  you must borrow the map to iterate it.
+* There is no iteration over a `HashMap` value by value; you must borrow the
+  map to iterate it.
 
 ## What next
 
 * Iterators and borrowed loops: [Iterators](19-iterators.md).
-* The entry API decision: [rfcs/0002-hashmap-entry.md](../../rfcs/0002-hashmap-entry.md).
+* The entry API and borrowed map values:
+  [rfcs/0008-borrowed-map-values-and-entry.md](../../rfcs/0008-borrowed-map-values-and-entry.md)
+  (the earlier [RFC 0002](../../rfcs/0002-hashmap-entry.md) records the first
+  proposal).
 * The `std::collections` reference: [HashMap](../stdlib/collections/hash-map.md)
   and [collections](../stdlib/collections/README.md).
 * Generic types in general: [Generics](17-generics.md).

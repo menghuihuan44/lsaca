@@ -18,7 +18,7 @@ and the completion matrix in [STATUS.md](../../STATUS.md).
 
 ## Compatibility
 
-lsaca 2.7.0 is an additive release for most accepted code. The 2.4 release
+lsaca 2.8.0 is an additive release for most accepted code. The 2.4 release
 added array/slice/`@` patterns, break values, `pub(super)`/`pub(in path)` and
 module aliases, collection entry idioms and constructors, the `min`/`max`
 iterator terminals, `process::Command`, UDP sockets and crate-wide formatting.
@@ -31,8 +31,8 @@ The 2.4-specific changes are:
   `pub(super)` and `pub(in path)` are accepted, and a `use … as …` alias may
   name a module as well as an item.
 * **New library surface.** `HashMap::get_or_insert` and
-  `get_or_insert_with` (a borrowed `Entry` is deferred to v2.8 per
-  [RFC 0002](../../rfcs/0002-hashmap-entry.md)), constructors and accessors on
+  `get_or_insert_with` (the borrowed `Entry` arrived later in 2.8.0 per
+  [RFC 0008](../../rfcs/0008-borrowed-map-values-and-entry.md)), constructors and accessors on
   `HashSet`, `BTreeSet`, `BTreeMap`, `VecDeque` and `BinaryHeap`, the
   `min`/`max` iterator terminals, `process::Command`, and
   `net::SocketAddr`/`UdpSocket`. The additions are additive; no C ABI breaks.
@@ -89,9 +89,10 @@ Still rejected with `E0498` in 2.6: `HashMap` elements, `Rc` payloads, tuple
 payloads, closure captures, mutable-reference elements (`Vec<&'a mut T>`) and
 user-defined types that themselves carry references (`Vec<Row<'a>>`). Collecting
 references into a `Vec` was a current limitation. Composition, borrowed
-`collect` and closure captures are delivered in 2.7 (below); lifetime variance,
+`collect` and closure captures were delivered in 2.7 (below); lifetime variance,
 `outlives`, named-lifetime equality, generic lifetime bounds and borrowed
-`HashMap` entries are deferred to v2.8.
+`HashMap` entries were deferred at the time, and the borrowed map entries
+arrived in 2.8.0 (below).
 
 The 2.7 release adds composition and closures. It is additive for accepted code:
 a shared reference may now be stored in tuples and user-defined structs, tuple
@@ -107,11 +108,33 @@ referent is `E0505`, and the loan ends at the owning aggregate's or closure's
 last use.
 `.collect::<Vec<&T>>()` is accepted and adopts the iterator's loan.
 `HashMap` elements, `Rc` payloads, mutable-reference elements and
-mutable-reference closure captures stay `E0498`; captures remain by value, with
-no `Fn`/`FnMut` traits. Variance, `outlives`, named-lifetime equality, generic
-lifetime bounds and borrowed `HashMap` entries are deferred to v2.8 (see
-[ROADMAP.md](../../ROADMAP.md) and
+mutable-reference closure captures stayed `E0498` at that release; captures
+remain by value, with no `Fn`/`FnMut` traits. Variance, `outlives`, named-lifetime
+equality, generic lifetime bounds and borrowed `HashMap` entries were deferred at
+the time (see [ROADMAP.md](../../ROADMAP.md) and
 [RFC 0007](../../rfcs/0007-references-in-user-storage-and-closures.md)).
+
+The 2.8 release adds borrowed map values and the Entry API. It is additive for
+accepted code: a shared reference may now be stored as a `HashMap` value through
+the 2.6/2.7 storage grammar, so `HashMap<String, &'a String>`,
+`HashMap<String, Vec<&'a String>>`, `HashMap<String, Row<'a>>`,
+`HashMap<String, (&'a String, i64)>` and nested maps are accepted. Keys remain
+owned. The map's loan is tracked at whole-map granularity: `insert` and
+`HashMap::from` adopt the loans, `clear` releases them, `get`, `values` and
+iteration keep them, and `remove` or a replaced value keeps them conservatively;
+moving or dropping the referent while the map is live is `E0505`.
+`HashMap::entry` returns the stdlib `Entry<'a, K, V>` with `key`,
+`or_insert`, `or_insert_with` and `and_modify`; the methods take `&mut self`,
+so the entry is bound to a local, and `and_modify(...).or_insert(...)` chains.
+A map whose value type stores references is shared-access only: `get_mut`,
+`get_or_insert`, `get_or_insert_with` and `entry` are `E0498`, while `get`,
+`insert`, `remove`, `clear`, `contains_key`, `keys`, `values` and iteration
+work. `Rc` payloads, mutable-reference values, mutable-reference closure
+captures and `'static` fields remain `E0498`. Reference keys, custom hashers,
+`Occupied`/`Vacant`, `or_default` and moving a value out through an entry remain
+later work; lifetime variance, `outlives`, named-lifetime equality and generic
+lifetime bounds remain deferred (see
+[RFC 0008](../../rfcs/0008-borrowed-map-values-and-entry.md)).
 
 The 2.2 changes remain when upgrading from 2.1 or earlier:
 

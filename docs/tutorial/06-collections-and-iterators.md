@@ -109,10 +109,35 @@ the: 2
 ```
 
 `get_or_insert(key, default)` returns `&mut V`, inserting the default when the
-key is absent. It covers the common counting and grouping cases that Rust writes
-with `entry(key).or_insert(default)`. There is no `Entry` API yet, and no
-`and_modify`/`or_insert_with` chain; for values that are expensive to build, check
-`contains_key` first or use `get_or_insert_with(key, function)`.
+key is absent. It remains the shortest insertion idiom for the counting and
+grouping cases in this chapter. Since 2.8.0 there is also the `Entry` API:
+`map.entry(key)` returns a borrowed `Entry` whose `or_insert`,
+`or_insert_with` and `and_modify` methods are spelled like Rust's. The methods
+take `&mut self`, so an entry must be bound before use — chaining directly on
+`map.entry(key)` is `E0596`:
+
+```ls
+use std::hash_map::HashMap;
+
+fn main() {
+    let mut counts: HashMap<String, i64> = HashMap::new();
+    let mut entry = counts.entry(String::from("the"));
+    let value = entry.or_insert(0);
+    *value += 1;
+    println!("{}", *value);
+}
+```
+
+Output:
+
+```text
+1
+```
+
+The API is deliberately small: there is no `Occupied`/`Vacant` enum, no
+`or_default`, no `or_insert_with_key` and no moving a value out through an
+entry. For values that are expensive to build, `or_insert_with(|| ...)` builds
+the default only when the key is absent.
 
 Keys may be `i64`, `u64`, `isize`, `usize`, `bool`, `char` or `String`. An
 `i32` key is rejected; use `i64` for counters. This is a deliberate restriction
@@ -198,7 +223,7 @@ is the static-reference branch of the literal rule from chapter 3.
 | `String` | Owned UTF-8, `len` in bytes | Same | **Same.** |
 | `HashMap<K, V>` | In `std::collections`, needs `use` | In the prelude, no `use` | **Design tradeoff.** The prelude is larger so beginner programs have fewer imports; the cost is a bigger namespace and less explicit provenance. |
 | `sort` | `sort` and `sort_by` | `sort` only, restricted element types | **Not implemented yet.** A comparator-based sort needs function values and a generic algorithm; the current `sort` is a shell sort over supported scalar types. |
-| `Entry` API | `entry(k).or_insert(v)` | `get_or_insert(k, v)` | **Not implemented yet.** `get_or_insert` covers insertion; update chains need explicit `get_mut`. |
+| `Entry` API | `entry(k).or_insert(v)` with `Occupied`/`Vacant` | Since 2.8.0 `entry(k)` returns a borrowed `Entry` with `or_insert`, `or_insert_with`, `and_modify` and `key`, plus the older `get_or_insert` | **Different model.** Entry methods take `&mut self`, so bind the entry to a local before use; chaining on the temporary is `E0596`. No `Occupied`/`Vacant`, `or_default`, `or_insert_with_key` or moving a value out. |
 | HashMap key types | Any `Eq + Hash` type | `i64`, `u64`, `isize`, `usize`, `bool`, `char`, `String` | **Different model.** The hasher is monomorphic over a closed key set; `i32` is not in it. |
 | `cloned()` / `copied()` | Yes | No | **Not implemented yet.** Use `map` with an explicit clone or dereference. |
 | `sum` type inference | `sum::<T>()` or annotation; auto-deref not needed when items are values | Same, but the closure often needs `*` | **Design tradeoff.** Iterator item types are explicit references in more places; this follows from the simpler iterator model. |
@@ -207,8 +232,9 @@ is the static-reference branch of the literal rule from chapter 3.
 | Package manager | Cargo fetches crates | Path dependencies only | **Not implemented yet.** The standard library is embedded; there is no registry. |
 
 The API surface is close enough that Rust code often compiles after removing
-`use` lines and a few adapters. The two differences that require real rewrites
-are missing `sort_by` and missing `Entry`.
+`use` lines and a few adapters. The difference that still requires a real
+rewrite is missing `sort_by`; `Entry` code works after binding the entry to a
+local, and `get_or_insert` remains available for the simple insertion case.
 
 ### Migrating from Rust
 
@@ -216,8 +242,11 @@ are missing `sort_by` and missing `Entry`.
   prelude.
 * Replace `sort_by` with `sort` for the supported scalar element types,
   and remember that HashMap keys are limited to the built-in key set.
-* Replace `entry(k).or_insert(v)` with `get_or_insert(k, v)`; use
-  `get` and `get_mut` for the other entry operations.
+* Keep `entry` code, but bind it first: `let mut entry = map.entry(k);`
+  then `let value = entry.or_insert(v);`. `and_modify` returns the entry so it
+  can chain before `or_insert`. Expect no `Occupied`/`Vacant`, `or_default`,
+  `or_insert_with_key` or moving the value out. `get_or_insert(k, v)` is still
+  available as a shorter form.
 * Replace `cloned()` and `copied()` with an explicit `map` that clones
   or dereferences.
 
@@ -226,8 +255,9 @@ are missing `sort_by` and missing `Entry`.
 * `Vec<T>` grows with `push`, sorts with `sort` and borrows with `iter`.
 * `String` is UTF-8; `len()` is bytes, `char_count()` is characters, `trim()`
   borrows.
-* `HashMap<K, V>` is in the prelude; `get_or_insert` is the insertion idiom and
-  iteration order is unspecified.
+* `HashMap<K, V>` is in the prelude; `get_or_insert` is the insertion idiom,
+  `entry` returns a borrowed `Entry` (bound before use), values may store shared
+  references since 2.8.0, and iteration order is unspecified.
 * `iter`/`iter_mut`/`into_iter` plus adapters and a terminal form a pipeline.
 * `filter` predicates take references; `sum` needs dereferenced items.
 * Missing adapters and APIs are listed rather than emulated silently.

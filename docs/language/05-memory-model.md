@@ -57,10 +57,10 @@ Every lsaca value is represented in one of three ways:
    is never retained or released. Since 2.2.0 it may be a direct field of a struct, enum or tuple
    struct that names a lifetime parameter; since 2.6.0 a shared reference may
    also be stored in a `Vec`, `Box`, `Option`, `Result` or fixed-size array,
-   and since 2.7.0 in tuples and user-defined structs and enums (nested in any
-   combination) or captured by a closure. `HashMap` elements, `Rc` payloads,
-   mutable-reference elements and closures that capture a mutable reference
-   still reject it (`E0498`).
+   since 2.7.0 in tuples and user-defined structs and enums (nested in any
+   combination) or captured by a closure, and since 2.8.0 as a `HashMap` value.
+   `Rc` payloads, mutable-reference elements and closures that capture a mutable
+   reference still reject it (`E0498`).
 
 `Copy` and `Clone` are derived automatically from a type's definition;
 `Drop` is the one builtin trait you can implement (user-defined traits also
@@ -717,10 +717,11 @@ enum or tuple struct may hold a reference field when its declaration names a
 lifetime parameter (`struct View<'a> { data: &'a [i64] }`); such aggregates are
 `Copy` when every field is a reference. Since 2.7.0 the same reference can sit
 in a tuple or user-defined aggregate element, be nested in any combination, and
-be captured by a closure; moving or dropping the referent while the container
-or closure is live is `E0505`. Storage in a `HashMap` element, an `Rc` payload,
-a mutable-reference element and a mutable-reference closure capture is still
-`E0498`. See [Lifetimes](29-lifetimes.md) and
+be captured by a closure, and since 2.8.0 it can be a `HashMap` value; moving or
+dropping the referent while the container, map or closure is live is `E0505`.
+Storage in an `Rc` payload, a mutable-reference element and a mutable-reference
+closure capture is still `E0498`, and a map whose values store references only
+permits shared access. See [Lifetimes](29-lifetimes.md) and
 [References and borrowing](12-references-and-borrowing.md).
 
 Since 2.0 the same rule extends to the *fat* references: `&[T]`, `&mut [T]`,
@@ -729,10 +730,10 @@ They are produced by coercion (`&Vec<T>` to `&[T]`, `&mut Vec<T>` to
 `&mut [T]`, `&String` to `&str`, `&mut String` to `&mut str`, `&T` to
 `&dyn Trait`) or by taking a slice with `&values[1..3]`; copying one copies the
 two words and never touches a reference count. Since 2.6.0 a shared reference
-can be stored in a `Vec`, `Box`, `Option`, `Result` or fixed-size array, and since
+can be stored in a `Vec`, `Box`, `Option`, `Result` or fixed-size array, since
 2.7.0 in tuples and user-defined structs and enums, nested in any combination
-(a struct, enum or tuple struct field may hold one since 2.2.0); a `HashMap`
-element or `Rc` payload still rejects one with `E0498`. Since 2.1.0 a string literal used where a `&str` is
+(a struct, enum or tuple struct field may hold one since 2.2.0), and since
+2.8.0 as a `HashMap` value; an `Rc` payload still rejects one with `E0498`. Since 2.1.0 a string literal used where a `&str` is
 expected — `greet("hello")`, `s.contains("x")`, `let t: &str = "x";` — is a
 **static slice**: the bytes live in the program image, the two-word view
 points at them, and no `String` is allocated or reference-counted. An owned
