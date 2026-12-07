@@ -197,23 +197,25 @@ are compiled](#how-generics-are-compiled)).
 
 ## Lifetime parameters
 
-A type can also be generic over a lifetime: `struct View<'a> { data: &'a [i64] }`
+A type may also be generic over a lifetime: `struct View<'a> { data: &'a [i64] }`
 stores a reference and names the lifetime on the field. Lifetime parameters are
 written in the same `<…>` list as type parameters (`struct Pair<'a, T> { first:
 &'a T, second: T }`), but they are erased before code generation, so they never
 create monomorphic instantiations, never change a type's layout and are not
-counted as type arguments for inference. An `impl` block repeats them:
+counted as type arguments for inference. An `impl` block may repeat them, as in
 `impl<'a> View<'a> { … }`.
 
-Lifetime parameters are required by reference fields and by fields whose type is
-a supported reference-storing container or user type such as `Vec<&'a T>`,
-`Option<&'a T>` or `Row<'a>`, and every stored reference must name a declared
-parameter; a
-lifetime used only as a type argument of a user type (`struct Table<'a> { row:
-Row<'a> }`) counts as used since 2.7.0, while an unused lifetime parameter is
-`E0392`, and a field with an elided reference lifetime is `E0106`. A struct type path may omit
-the lifetime argument, as in `fn first(view: View) -> i64`; the omitted
-lifetime is inferred from the argument. See [Lifetimes](29-lifetimes.md) and
+Since the planned 2.9.0 release, a field that stores references does not need a
+lifetime annotation: `struct View { data: &[i64] }` is complete, and the
+compiler tracks the aggregate loan directly. The older annotated form remains
+accepted. If a type does declare a lifetime parameter, at least one field must
+use it; otherwise the parameter is `E0392`. A field that names an undeclared lifetime
+is `E0261`, a field written with the `'_` lifetime is `E0106`, and a
+`'static` field is `E0498`. A type path may still omit an existing lifetime
+argument, as in `fn first(view: View) -> i64`; the omitted lifetime is inferred
+from the argument. Reference-carrying fields may appear directly, or inside a
+supported container or user type such as `Vec<&T>`, `Option<&T>` or
+`Row`. See [Lifetimes](29-lifetimes.md) and
 [Reference fields and lifetime parameters](10-structs-enums-and-impl.md#reference-fields-and-lifetime-parameters).
 
 ## Bounds

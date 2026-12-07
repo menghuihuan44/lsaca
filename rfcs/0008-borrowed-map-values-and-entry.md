@@ -197,4 +197,4 @@ unavailable, and borrowed map values cannot be obtained through `get_mut`.
 * Should per-key loan release be possible after `remove`, or is the
   conservative whole-map copy permanent?
 * Nested maps of borrowed values are accepted by the storage grammar; whether
-  they deserve dedicated tests and documentation examples is a v2.9 question.
+  they deserve dedicated tests and documentation examples is a later-release question.

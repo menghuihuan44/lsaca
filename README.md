@@ -37,7 +37,7 @@ used, removing the E0392 false positive.
 Version 2.6.0 was the borrowed-containers release: shared references in `Vec`,
 `Box`, arrays, `Option` and `Result`, aggregate loan tracking, and the two
 borrow-checker loan leaks from 2.5.0 closed. Reference fields still needed a
-lifetime annotation in 2.6.0; in the unreleased change after 2.8.0 the field
+lifetime annotation in 2.6.0; in the planned 2.9.0 change the field
 and the containing type may omit it, and the older annotated form is still
 accepted. Lifetime information is erased after checking and variance or
 outlives relations remain out of scope, and
@@ -305,8 +305,8 @@ locations name the real file and line. The
   and `Box<T>` are allowed since 1.4.0. Since 2.7.0 a shared reference may
   be stored in a struct or enum field, a tuple, a local, a parameter or a return
   value, and inside `Vec`, `Box`, arrays, `Option` and `Result`; since 2.8.0 it
-  may also be stored as a `HashMap` value. In the unreleased change after
-  2.8.0 a reference field needs no lifetime annotation
+  may also be stored as a `HashMap` value. In the planned 2.9.0 change a
+  reference field needs no lifetime annotation
   (`struct View { data: &[i64] }`), while the older annotated form still
   compiles. The checker
   tracks those stored loans through aggregates, collected vectors, maps and

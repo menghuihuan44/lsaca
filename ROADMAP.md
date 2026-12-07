@@ -7,7 +7,7 @@ when its exit criteria are met. The completion state of every area is tracked in
 [CHANGELOG.md](CHANGELOG.md). The language reference for the current release is
 [docs/README.md](docs/README.md).
 
-Version 2.5.0 is the current release; 2.4.0 is the baseline for the v2.5 performance budget.
+Version 2.8.0 is the current release and the baseline for the v2.9 performance budget.
 
 ## Principles
 
@@ -63,9 +63,10 @@ such.
 
 ## Release train
 
-v2.3 through v2.8 are shipped contracts. v3.0 is the current frozen contract;
-later sections are direction papers, and each release freezes its own contract
-(scope, exit criteria, not-doing list) when it starts.
+v2.3 through v2.8 are shipped contracts. v2.9 is the current minor contract;
+v3.0 remains the next major contract, frozen 2026-12-06. Later sections are
+direction papers, and each release freezes its own contract (scope, exit
+criteria, not-doing list) when it starts.
 
 ### v2.3 - Close the promises (shipped 2026-11-27)
 
@@ -602,8 +603,8 @@ references under the same whole-container loan rule as `Vec`, and add the
 small `Entry` surface that the map's update-or-insert workflows need. This is
 the release that closes RFC 0002's deferral: the implementation follows
 [RFC 0008](rfcs/0008-borrowed-map-values-and-entry.md), not RFC 0002's
-probe-position design. The scope is frozen: anything not listed here is a v2.9
-or later item.
+probe-position design. The scope is frozen: anything not listed here is a later
+release item.
 
 1. **Borrowed map values.** `HashMap<K, V>` validates `V` with the v2.7
    storage grammar instead of the strict rule. Shared references may appear as
@@ -650,7 +651,7 @@ or later item.
    for every excluded one. The language reference (20-hashmap, 29-lifetimes,
    limitations, deviations, 16-roadmap, 32-unsafe-and-ffi), the stdlib map and
    iterator pages, the tutorial chapters and the README are updated, and every
-   v2.8 promise this contract does not cover is re-dated to v2.9.
+   v2.8 promise this contract does not cover is re-dated to a later release.
 7. **Release.** Bump the workspace to 2.8.0, write the CHANGELOG entry, update
    STATUS rows and targets, rerun the benchmark matrix against the v2.7 archive
    with at least one new borrowed-map workload, republish the docs site and tag
@@ -698,6 +699,88 @@ Exit criteria (all required):
 - [x] the workspace is 2.8.0, the docs site rebuilds from this tree, and
       `v2.8.0` is tagged locally.
 
+### v2.9 - Implicit reference-field lifetimes (contract frozen 2026-12-07)
+
+Theme: remove the last piece of lifetime ceremony from reference-carrying user
+types without adding a region solver. [RFC 0010](rfcs/0010-implicit-reference-field-lifetimes.md)
+records the decision. The change was implemented on main as commit 4c4890a
+before the RFC was written; this contract turns it into the 2.9.0 release. The
+scope is frozen: anything not listed here is a later-release item.
+
+1. **Optional annotations.** A struct, tuple struct or enum may store direct
+   shared or mutable reference fields without declaring a lifetime parameter on
+   the type. The reference may be nested through the existing v2.6-v2.8 storage
+   grammar (`Vec`, `Box`, arrays, `Option`, `Result`, tuples, user types and
+   `HashMap` values). Generic user types may omit the field lifetime too
+   (`struct Slice<T> { items: &[T] }`), and `impl View` needs no lifetime. The
+   older annotated form (`struct View<'a> { data: &'a [i64] }`, `impl<'a>
+   View<'a>`) remains accepted. Function parameter and return elision is
+   unchanged. No region inference, variance, outlives relation, named-lifetime
+   equality or generic lifetime bound is added.
+2. **Diagnostics.** No new diagnostic code is introduced. A field written
+   `&'_ T` stays `E0106`, a `'static` field stays `E0498`, an undeclared named
+   lifetime stays `E0261`, and a declared-but-unused lifetime stays `E0392`.
+   The E0498 message keeps naming the allowed storage positions. The error index
+   stays at 94 codes.
+3. **Loan safety.** Constructing a view adopts the referent's loan; reading a
+   reference field or copying a view keeps it until the view's last use; moving
+   or dropping the referent while the view is live is `E0505`. A function
+   returning an aggregate that stores references carries the loans of every
+   reference-carrying input, not just the first one. With
+   `fn make(a: &String, b: &String) -> Pair`, both inputs stay alive. Plain
+   reference returns keep their existing conservative rule. References in views
+   are never retained, released, traced or dropped by the ORC runtime, and
+   `Rc` payloads stay strict.
+4. **Documentation and truth gates.** The language reference, limitations,
+   deviations, roadmap, tutorial, README, STATUS and CHANGELOG describe the
+   implicit form as the default and the annotated form as the explicit escape
+   hatch. `scripts/check_limitations.py` gains acceptance cases for implicit
+   reference fields, nested containers, generic user types, `Option` fields and
+   the annotated form, and rejection cases for `'_`, `'static`, undeclared and
+   unused lifetimes. Unit and borrow tests cover the loan rules and diagnostics;
+   existing e2e and runtime fixtures cover reference-carrying view storage.
+   Docs drift, link, status, tutorial, limitation and error-index gates are
+   green.
+5. **Release.** Bump the workspace to 2.9.0, write the CHANGELOG entry, update
+   STATUS rows and targets, rerun the official benchmark matrix against the
+   v2.8 archive with the existing workloads (this release adds no new runtime
+   feature and no new benchmark workload is required), archive the results under
+   `benchmarks/results/archive/v2.9/`, republish the docs site and tag `v2.9.0`.
+   The same-host A/B run against 2.8.0 is the contract evidence for the no-
+   regression rule.
+
+Not in v2.9: variance, outlives relations, named-lifetime equality, generic
+lifetime bounds, a region solver, accepting `'_` as a field elision marker,
+`'static` storage, self-referential structures, `Rc` payload references,
+mutable-reference elements, mutable-reference closure captures, threads
+(v3.1), or any other language or standard-library surface. The annotated form
+is not deprecated.
+
+Definition of done: the optional-annotation surface and its diagnostics, loan
+tests for construction/projection/return and multi-input aggregate returns,
+runtime coverage, the limitations gate cases, the documentation truth pass, a
+STATUS.md row and a CHANGELOG entry. The shared exit criteria apply unchanged.
+
+Exit criteria (all required):
+
+- [x] implicit reference fields are accepted in structs, tuple structs, enums,
+      nested containers, generic user types and `HashMap` values, and the older
+      annotated form still compiles;
+- [x] `'_`, `'static`, undeclared and unused lifetimes report `E0106`, `E0498`,
+      `E0261` and `E0392` respectively, with no new diagnostic code;
+- [x] field construction and projection keep the loan; moving or dropping a
+      live referent is `E0505`; a multi-input aggregate return keeps every
+      reference input alive;
+- [x] unit and borrow tests cover the accepted and rejected forms, existing
+      e2e and runtime fixtures cover reference-carrying view storage, and the
+      limitations gate has matching acceptance and rejection cases;
+- [x] the language reference, limitations, deviations, roadmap, tutorial,
+      README, STATUS and CHANGELOG are updated; docs drift, link, status,
+      tutorial, limitation and error-index gates are green;
+- [ ] the workspace is 2.9.0, the CHANGELOG and STATUS rows are final, the
+      benchmark results are archived under `benchmarks/results/archive/v2.9/`,
+      the docs site rebuilds from this tree, and `v2.9.0` is tagged locally.
+
 ### v3.0 - Single-threaded stability (contract frozen 2026-12-06)
 
 Theme: turn the single-threaded ORC memory model into an explicit, tested
@@ -706,7 +789,9 @@ contract and ship the performance target before concurrency is added.
 additive in v3.1; v3.0 itself ships no thread API, no `Arc` and no
 `Send`/`Sync`. The major number marks the memory-model commitment, not a
 permission to break accepted code: v3.0 makes no breaking language change. The
-scope is frozen: anything not listed here is a v3.1+ item.
+scope is frozen: anything not listed here is a v3.1+ item. v2.9 ships the
+implicit-lifetime change as a separate minor release; it is not part of this
+contract, and v3.0 adds no compiler feature of its own.
 
 1. **Single-threaded contract, documented and enforced.** The language and
    runtime reference state that 3.0 is single-threaded: one program thread, no

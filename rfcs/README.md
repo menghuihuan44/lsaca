@@ -88,6 +88,10 @@ Architecture decisions that outlive one release are recorded in
   - accepted for v2.8: shared references as `HashMap` values with whole-map
   loans, mutable access rejected for borrowed values, and a pure-stdlib
   `Entry` surface.
+- [0010: Implicit reference-field lifetimes](0010-implicit-reference-field-lifetimes.md)
+  - accepted for v2.9: user-defined types may omit lifetime parameters on
+  reference fields, the annotated form remains accepted, and no region solver
+  or new diagnostic code is added.
 
 Open candidates for a future decision: the UFCS call form (implemented or
 diagnostic only; it is diagnostic only today, deviation 19).

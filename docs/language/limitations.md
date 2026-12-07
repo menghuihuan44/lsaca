@@ -242,7 +242,7 @@ Items already delivered, intentionally no longer on the list:
   and `continue 'label` — **delivered in 2.2.0**;
 * direct reference fields in structs, tuple structs and enums, with optional
   lifetime parameters and `impl<'a>` blocks — **delivered in 2.2.0**, with the
-  lifetime requirement removed in the unreleased change after 2.8.0;
+  lifetime requirement removed in the planned 2.9.0 change;
 * the `From` trait, `?` error conversion through `From` and the `Error::source`
   default method — **delivered in 2.2.0**;
 * `lsaca fmt` with `--check` and `--stdout` — **delivered in 2.2.0**;

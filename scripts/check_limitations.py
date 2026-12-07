@@ -536,6 +536,88 @@ fn main() {}
     ),
     Case(
         area="Reference storage",
+        name="implicit_reference_field",
+        source="""\
+struct View { data: &[i64] }
+
+fn main() {
+    let values = [1i64, 2, 3];
+    let view = View { data: &values };
+    println!("{}", view.data.len());
+}
+""",
+    ),
+    Case(
+        area="Reference storage",
+        name="implicit_nested_reference_storage",
+        source="""\
+struct View {
+    items: Vec<Option<&i64>>,
+    boxed: Box<[&i64; 2]>,
+    pair: Result<&i64, i64>,
+}
+
+fn main() {
+    let x = 1i64;
+    let view = View {
+        items: vec![Some(&x), None],
+        boxed: Box::new([&x, &x]),
+        pair: Ok(&x),
+    };
+    println!("{} {}", view.items.len(), view.pair.unwrap());
+}
+""",
+    ),
+    Case(
+        area="Reference storage",
+        name="implicit_lifetime_on_a_generic_user_type",
+        source="""\
+struct Slice<T> { items: &[T] }
+
+fn main() {
+    let values = [1i64, 2, 3];
+    let slice: Slice<i64> = Slice { items: &values };
+    println!("{}", slice.items.len());
+}
+""",
+    ),
+    Case(
+        area="Reference storage",
+        name="annotated_reference_field",
+        source="""\
+struct View<'a> { data: &'a [i64] }
+
+fn main() {
+    let values = [1i64, 2, 3];
+    let view = View { data: &values };
+    println!("{}", view.data.len());
+}
+""",
+    ),
+    Case(
+        area="Lifetimes",
+        name="underscore_reference_field_rejected",
+        source="""\
+struct Holder { item: &'_ i64 }
+
+fn main() {}
+""",
+        code="E0106",
+        contains=("missing lifetime specifier",),
+    ),
+    Case(
+        area="Lifetimes",
+        name="unused_lifetime_parameter_rejected",
+        source="""\
+struct Holder<'a> { item: i64 }
+
+fn main() {}
+""",
+        code="E0392",
+        contains=("lifetime parameter 'a' is never used",),
+    ),
+    Case(
+        area="Reference storage",
         name="option_reference_local",
         source="""\
 fn main() {

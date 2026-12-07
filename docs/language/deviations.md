@@ -265,7 +265,7 @@ release are listed in [Known limitations](limitations.md); the plan is in
     [Ownership and moves](11-ownership-and-moves.md).
 
 16. **Lightweight lifetimes, not Rust's.** Since 2.2.0 a struct, enum or tuple
-    struct may store direct `&T`/`&mut T` fields. Since the unreleased change after 2.8.0
+    struct may store direct `&T`/`&mut T` fields. In the planned 2.9.0 change
     the field needs no lifetime annotation and the type needs no lifetime
     parameter (`struct View { data: &[i64] }`); the older annotated form
     (`struct View<'a> { data: &'a [i64] }`) and `impl<'a> View<'a>` blocks are

@@ -612,7 +612,7 @@ lsaca: example-17.ls: could not compile example-17.ls due to previous error(s)
 
 ### Reference fields and lifetime parameters
 
-Since 2.2.0 a value type can hold a reference. Since the unreleased change after 2.8.0 the
+Since 2.2.0 a value type can hold a reference. In the planned 2.9.0 change the
 field needs no lifetime annotation, and the type needs no lifetime parameter:
 
 ```rust

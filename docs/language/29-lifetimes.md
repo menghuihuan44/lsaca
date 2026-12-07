@@ -1,7 +1,7 @@
 # Lifetimes
 
-Reference fields may store shared or mutable references. In the unreleased
-change after 2.8.0, neither the field nor the containing type has to spell a
+Reference fields may store shared or mutable references. In the planned 2.9.0
+change, neither the field nor the containing type has to spell a
 lifetime: `struct View { data: &[i64] }` is complete. Older code that declares a
 lifetime parameter and names it on each field
 (`struct View<'a> { data: &'a [i64] }`) still compiles and is equivalent.
@@ -48,8 +48,8 @@ struct View<'a> {
 ```
 
 Both forms declare the same type and are accepted together. If a type does
-declare a lifetime parameter, that parameter must be used by a field;
-otherwise it is `error[E0392]: lifetime parameter 'a is never used`. A field
+declare a lifetime parameter, at least one field must use it; otherwise it is
+`error[E0392]: lifetime parameter 'a is never used`. A field
 that names a lifetime the type does not declare is
 `error[E0261]: use of undeclared lifetime name`. A field written with `'_` is
 still `error[E0106]: missing lifetime specifier`; omit the lifetime entirely

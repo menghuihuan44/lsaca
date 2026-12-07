@@ -9,7 +9,7 @@ the underlying value alive and tracks every allocation exactly as before.
 References are the second way to avoid copying data (the first is `Rc<T>`, the shared
 *mutable* cell). They are deliberately small: lifetime annotations are optional on
 reference fields and on functions that need to name a relation (since 2.2.0 a
-struct, enum or tuple struct may hold a reference; since the unreleased change after 2.8.0
+struct, enum or tuple struct may hold a reference; in the planned 2.9.0 change
 the lifetime may be omitted entirely). Since 2.6.0 a shared reference may also be
 stored in a `Vec`, `Box`,
 a fixed-size array, `Option` or `Result`; since 2.7.0 tuples, user-defined
@@ -1236,7 +1236,7 @@ References are restricted to the places where their lifetime is obvious. They ma
 - mutable references to owned heap values: `&mut String`, `&mut Vec<T>`,
   `&mut Rc<T>` and `&mut Box<T>` (new in version 1.4);
 - reference fields of a struct, enum or tuple struct, with or without a
-  declared lifetime parameter (since 2.2.0; optional in the unreleased change after 2.8.0);
+  declared lifetime parameter (since 2.2.0; optional in the planned 2.9.0 change);
 - stored inside `Vec<T>`, `Box<T>`, a fixed-size array `[T; N]`, `Option<T>` or
   `Result<T, E>` as a shared reference (since 2.6.0), in tuples or
   user-defined structs and enums (since 2.7.0), nested in any combination, and

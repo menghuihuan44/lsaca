@@ -16,8 +16,8 @@ user-visible behaviour, not the internal refactoring history.
   `&[i64]` no longer makes the type name carry a lifetime; the older annotated
   form still compiles, and the compiler tracks the borrow through the
   aggregate's loans. A field written as `&'_ T` is still rejected with E0106, a
-  `'static` field with E0498, and an undeclared lifetime with E0261. No release
-  version has been assigned to this change yet.
+  `'static` field with E0498, and an undeclared lifetime with E0261. Planned
+  for 2.9.0; see [RFC 0010](rfcs/0010-implicit-reference-field-lifetimes.md).
 
 ## [2.8.0] - 2026-12-06
 
@@ -63,7 +63,7 @@ The scope was frozen in [ROADMAP.md](ROADMAP.md) and designed in
   closure captures and 'static storage remain rejected.
 - The language reference, standard-library HashMap and iterator pages, the
   limitations page and the tutorial describe borrowed map values and the Entry
-  API, and move the remaining promises to v2.9.
+  API, and move the remaining promises to later releases.
 
 ### Not in this release
 

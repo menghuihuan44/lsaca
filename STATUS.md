@@ -1,8 +1,8 @@
 # lsaca STATUS
 
 Completion matrix for the release train in [ROADMAP.md](ROADMAP.md).
-Baseline: version 2.8.0 (2026-12-06), plus the unreleased changes listed in
-[CHANGELOG.md](CHANGELOG.md). Every row marked complete must be traced to tests
+Baseline: version 2.8.0 (2026-12-06), plus the changes planned for 2.9.0 and
+listed in [CHANGELOG.md](CHANGELOG.md). Every row marked complete must be traced to tests
 and to a documentation anchor; scripts/check_status.py enforces that and is run
 in CI.
 
@@ -29,8 +29,8 @@ A row may mix states; the state column records the weakest applicable one.
 | Structs, enums, impl, tuple and unit structs | complete | impl Copy and impl Clone rejected because both are derived | - |
 | Ownership, moves, Drop | complete | Partial moves since 2.3.0, all-or-nothing: a pattern that binds an owning value moves the whole aggregate and the source becomes unavailable (deviation 15); no explicit drop() | - |
 | Borrow checker | complete | Conservative: whole-container and whole-aggregate borrows; two mutable borrows of the same place in one expression rejected; &mut of a struct with a heap or reference field works. The two v2.5 loan leaks are closed, and loans follow tuples, user aggregates, collected Vec<&T> values, closures that capture shared references and, since 2.8.0, HashMap values; no known soundness gap remains | - |
-| References in aggregates | partial | Shared references are payload of Vec, Box, [T; N], Option, Result, tuples, user-defined structs and enums and HashMap values, including nested combinations, and may appear as fields, locals, parameters and returns since 2.7.0 (HashMap values since 2.8.0); a reference field may omit its lifetime annotation (the older annotated form is accepted); closures may capture shared references with loan tracking. Still E0498: Rc payloads, mutable-reference elements and mutable-reference closure captures | v2.9 |
-| Lifetimes | partial | Lightweight only: reference-field annotations are optional in the unreleased change after 2.8.0; no variance, no outlives relations, no named-lifetime equality; a 'static field lifetime is rejected; a lifetime used as a user-type argument counts as used since 2.7.0 | v2.9 |
+| References in aggregates | partial | Shared references are payload of Vec, Box, [T; N], Option, Result, tuples, user-defined structs and enums and HashMap values, including nested combinations, and may appear as fields, locals, parameters and returns since 2.7.0 (HashMap values since 2.8.0); a reference field may omit its lifetime annotation (planned for 2.9.0; the older annotated form is accepted); closures may capture shared references with loan tracking. Still E0498: Rc payloads, mutable-reference elements and mutable-reference closure captures | later releases |
+| Lifetimes | partial | Lightweight only: reference-field annotations are optional in the planned 2.9.0 change; no variance, no outlives relations, no named-lifetime equality; a 'static field lifetime is rejected; a lifetime used as a user-type argument counts as used since 2.7.0 | later releases |
 | Generics | partial | Monomorphized and late-checked; no where clauses, associated types, const generics or default parameters; unused parameters accepted; 128-instantiation depth limit | later releases |
 | Traits | partial | No associated functions, associated types, associated constants, supertraits or generic methods; default bodies since 2.0; protocol boundaries fixed by RFC 0003 | later releases |
 | Trait objects | complete | Only behind Box, Rc, & or &mut; no upcasting; no equality or ordering (E0369) | - |
@@ -79,12 +79,12 @@ A row may mix states; the state column records the weakest applicable one.
 | Conformance traceability | complete | Every complete row is traced to tests and a docs anchor; checked by scripts/check_status.py | - |
 | Real-program CI gate | complete | examples/programs/json.ls, markdown.ls, lisp.ls, wordstats.ls and lineindex.ls run in CI with golden output and a C comparison | - |
 
-## Test baseline at 2.8.0
+## Test baseline at 2.8.0 and the 2.9.0 development tree
 
 * 1,076 library unit tests, 22 end-to-end tests, 2 module audits, 122 robustness
   tests, 1 v2.3 feature test, 1 v2.4 feature test, 1 v2.5 feature test and 69 CLI
   tests, 1,294 in the workspace;
-* the unreleased lifetime change adds five tests, so the development tree totals
+* the planned 2.9.0 lifetime change adds five tests, so the development tree totals
   1,299 workspace tests;
 * the C runtime smoke suite, 121 checks;
 * the FFI acceptance suite in crates/lsaca/tests/programs/cffi/ (6 positive
@@ -94,6 +94,9 @@ A row may mix states; the state column records the weakest applicable one.
   release and reported in the release notes;
 * 26 executed benchmark workloads plus 3 compile-only workloads; the official
   results are archived in benchmarks/results/archive/v2.8/.
+
+The v2.9.0 contract is frozen in [ROADMAP.md](ROADMAP.md); the optional-lifetime
+change is implemented in the development tree but is not released yet.
 
 ## v2.8 closure checklist
 

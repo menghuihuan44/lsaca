@@ -18,7 +18,15 @@ and the completion matrix in [STATUS.md](../../STATUS.md).
 
 ## Next releases
 
-v3.0 is the next release and is deliberately narrow.
+v2.9.0 is the next minor release and is deliberately small. It makes
+reference-field lifetime annotations optional on user-defined types
+([RFC 0010](../../rfcs/0010-implicit-reference-field-lifetimes.md)): neither the
+type nor its fields have to spell a lifetime, and the annotated form remains
+accepted. No region inference, variance, outlives relation or named-lifetime
+equality is added, and accepted 2.8 programs keep compiling. The scope and exit
+criteria are frozen in [ROADMAP.md](../../ROADMAP.md).
+
+v3.0 follows and is deliberately narrow.
 [ADR 0002](../../adr/0002-concurrency.md) decides that lsaca adds concurrency
 as an opt-in, additive feature in v3.1, not in v3.0: `Rc<T>` stays non-atomic and
 neither `Send` nor `Sync`, while `Arc<T>`, compiler-derived `Send`/`Sync`
@@ -89,8 +97,8 @@ The 2.6 release adds borrowed containers. It is additive for accepted code: a
 shared reference may now be stored in `Vec<T>`, `Box<T>`, a fixed-size array
 `[T; N]`, `Option<T>` and `Result<T, E>`, nested in any combination, as a struct
 or enum field, a local, a parameter or a return value. In 2.6 a reference
-field still had to name a declared lifetime (`E0106`/`E0261`); since the
-unreleased post-2.8.0 change the annotation is optional and the older form stays accepted,
+field still had to name a declared lifetime (`E0106`/`E0261`); in the
+planned 2.9.0 change the annotation is optional and the older form stays accepted,
 while a `'static` field remains unsupported (`E0498`). The borrow checker tracks a stored reference at
 whole-container granularity until the container's last use, so moving or
 dropping the referent while the container — or a view copied out of it, or a
@@ -149,6 +157,18 @@ captures and `'static` fields remain `E0498`. Reference keys, custom hashers,
 later work; lifetime variance, `outlives`, named-lifetime equality and generic
 lifetime bounds remain deferred (see
 [RFC 0008](../../rfcs/0008-borrowed-map-values-and-entry.md)).
+
+The planned 2.9.0 release makes reference-field lifetime annotations optional.
+A struct, tuple struct or enum may write `struct View { data: &[i64] }`; the
+older `struct View<'a> { data: &'a [i64] }` and `impl<'a> View<'a>` remain
+accepted. The implicit form is accepted for direct fields, nested containers,
+generic user types and `HashMap` values, while `&'_ T` stays `E0106`, `'static`
+stays `E0498`, an undeclared lifetime stays `E0261` and a declared-but-unused
+lifetime stays `E0392`. Loan tracking is unchanged: the view keeps the referent
+alive until its last use, and an aggregate returned from a function keeps every
+reference-carrying input alive. No region solver, variance, outlives relation
+or named-lifetime equality is added; see
+[RFC 0010](../../rfcs/0010-implicit-reference-field-lifetimes.md).
 
 The 2.2 changes remain when upgrading from 2.1 or earlier:
 

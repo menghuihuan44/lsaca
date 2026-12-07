@@ -278,7 +278,7 @@ levels and reports `E0275` beyond that.
 
 ## Lifetimes for borrowed fields
 
-A reference field stores a borrow. Since the unreleased change after 2.8.0
+A reference field stores a borrow. In the planned 2.9.0 change
 you do not write a lifetime parameter for it:
 
 ```ls
