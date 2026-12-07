@@ -545,7 +545,7 @@ implicitly:
 * a string literal is compiled as a static `&str` where a `&str` is expected.
 
 Reference types may be used as struct, enum or tuple struct fields since
-2.2.0; the lifetime parameter is optional in the planned 2.9.0 change. See
+2.2.0; the lifetime parameter is optional since 2.9.0. See
 [Lifetimes](29-lifetimes.md).
 
 Methods with `&self`/`&mut self` receivers are covered in [Structs, enums and

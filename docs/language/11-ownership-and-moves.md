@@ -842,12 +842,12 @@ Mutable references to a user struct or enum are supported, including types with 
 * User-defined generics and traits exist since 1.5.0, and `Copy`, `Clone` and `Drop` remain the only compiler-known traits; since 2.0 a trait value can be used behind a pointer as a trait object (`Box<dyn Trait>`, `Rc<dyn Trait>`, `&dyn Trait`) with calls dispatched through a vtable (see [Trait objects](25-trait-objects.md)).
 * Since 1.5.0 user structs, enums, tuples, `Vec`, `Option`, `Result`, references and `HashMap` compare with `==`; function values do not (`E0369`).
 
-## Known limitations in 2.8.0
+## Known limitations in 2.9.0
 
 * `Copy` and `Clone` cannot be implemented (both are derived automatically); `Drop` keeps its special form, and user-defined traits can be implemented since 1.5.0.
 * Lifetime syntax covers references in fields and owned containers: since 2.2.0 a
   struct, enum or tuple struct field may hold a direct `&T`/`&mut T`, with or
-  without a lifetime parameter (the annotation becomes optional in the planned 2.9.0 change);
+  without a lifetime parameter (the annotation is optional since 2.9.0);
   since 2.6.0 a shared reference may also be
   stored in a `Vec`, `Box`, `Option`, `Result` or fixed-size array, since
   2.7.0 in tuples and user-defined structs and enums, nested in any combination,

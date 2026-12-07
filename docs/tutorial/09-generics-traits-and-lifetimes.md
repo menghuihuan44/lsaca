@@ -278,8 +278,8 @@ levels and reports `E0275` beyond that.
 
 ## Lifetimes for borrowed fields
 
-A reference field stores a borrow. In the planned 2.9.0 change
-you do not write a lifetime parameter for it:
+A reference field stores a borrow. Since 2.9.0 you do not write a
+lifetime parameter for it:
 
 ```ls
 struct Excerpt {

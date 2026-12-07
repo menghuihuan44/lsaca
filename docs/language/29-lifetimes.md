@@ -1,8 +1,7 @@
 # Lifetimes
 
-Reference fields may store shared or mutable references. In the planned 2.9.0
-change, neither the field nor the containing type has to spell a
-lifetime: `struct View { data: &[i64] }` is complete. Older code that declares a
+Reference fields may store shared or mutable references. Since 2.9.0
+neither the field nor the containing type has to spell a lifetime: `struct View { data: &[i64] }` is complete. Older code that declares a
 lifetime parameter and names it on each field
 (`struct View<'a> { data: &'a [i64] }`) still compiles and is equivalent.
 This is not the full Rust lifetime system: there are no lifetime bounds,
@@ -189,12 +188,12 @@ equality or subtyping, there are no outlives bounds, and variance is not
 checked, so some programs Rust accepts are rejected and lifetime mistakes are
 not all caught at compile time.
 
-## Known limitations in 2.8.0
+## Known limitations in 2.9.0
 
 * References are still rejected in `Rc` payloads, mutable-reference elements
   and closures that capture a mutable reference, and a map whose value type
   stores references rejects mutable accessors with `E0498`. These are the
-  remaining storage gaps after 2.8.0.
+  remaining storage gaps after 2.9.0.
 * There are no lifetime bounds (`'a: 'b`), no outlives requirements, no
   higher-ranked lifetimes, no variance checks and no named-lifetime
   equivalence checks; user types also have no lifetime equality requirement

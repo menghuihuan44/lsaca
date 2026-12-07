@@ -200,8 +200,7 @@ Fields written with `'_` must be changed to the bare reference form, and
 The change was implemented as a feasibility spike before this RFC was written,
 to confirm that the existing type erasure and aggregate-loan machinery could
 carry the semantics without a region solver. The implementation commit is
-4c4890a. Until 2.9.0 ships, the change is described as planned for 2.9.0 rather
-than as released behavior. The spike added:
+4c4890a, released in 2.9.0. The spike added:
 
 * acceptance of omitted field and type lifetimes, with the diagnostics in the
   table above;

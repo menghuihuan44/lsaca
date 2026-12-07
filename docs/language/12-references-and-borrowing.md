@@ -9,7 +9,7 @@ the underlying value alive and tracks every allocation exactly as before.
 References are the second way to avoid copying data (the first is `Rc<T>`, the shared
 *mutable* cell). They are deliberately small: lifetime annotations are optional on
 reference fields and on functions that need to name a relation (since 2.2.0 a
-struct, enum or tuple struct may hold a reference; in the planned 2.9.0 change
+struct, enum or tuple struct may hold a reference; since 2.9.0
 the lifetime may be omitted entirely). Since 2.6.0 a shared reference may also be
 stored in a `Vec`, `Box`,
 a fixed-size array, `Option` or `Result`; since 2.7.0 tuples, user-defined
@@ -39,7 +39,7 @@ not keep its referent alive on its own, and the compiler only accepts a borrow w
 owner provably outlives its last use. Most lifetimes are inferred: a borrow ends at the last point where the reference is
 used, and the checker is conservative inside a single expression (two mutable borrows
 there are rejected even when Rust would accept them; see
-[Known limitations](#known-limitations-in-280)). Since 2.2.0 an explicit
+[Known limitations](#known-limitations-in-290)). Since 2.2.0 an explicit
 `'a` is needed only on reference fields and on functions whose elided signature
 cannot say which input is borrowed. Since 1.4 the ownership
 and move checks (E0382, E0507, E0505) run alongside the reference checks, so moving a
@@ -1236,7 +1236,7 @@ References are restricted to the places where their lifetime is obvious. They ma
 - mutable references to owned heap values: `&mut String`, `&mut Vec<T>`,
   `&mut Rc<T>` and `&mut Box<T>` (new in version 1.4);
 - reference fields of a struct, enum or tuple struct, with or without a
-  declared lifetime parameter (since 2.2.0; optional in the planned 2.9.0 change);
+  declared lifetime parameter (since 2.2.0; optional since 2.9.0);
 - stored inside `Vec<T>`, `Box<T>`, a fixed-size array `[T; N]`, `Option<T>` or
   `Result<T, E>` as a shared reference (since 2.6.0), in tuples or
   user-defined structs and enums (since 2.7.0), nested in any combination, and
@@ -1492,7 +1492,7 @@ stays alive. The field itself may omit the lifetime annotation.
 Errors without a code (parser level): `reference patterns are not supported; match a
 reference scrutinee directly, bindings become references`.
 
-## Known limitations in 2.8.0
+## Known limitations in 2.9.0
 
 Version 1.3.0 introduced references, 1.4.0 added ownership and moves on top of
 them, and 1.5.0 added `==` between references. The current restrictions are:

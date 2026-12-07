@@ -18,7 +18,7 @@ and the completion matrix in [STATUS.md](../../STATUS.md).
 
 ## Next releases
 
-v2.9.0 is the next minor release and is deliberately small. It makes
+v2.9.0 shipped on 2026-12-07 and was deliberately small. It made
 reference-field lifetime annotations optional on user-defined types
 ([RFC 0010](../../rfcs/0010-implicit-reference-field-lifetimes.md)): neither the
 type nor its fields have to spell a lifetime, and the annotated form remains
@@ -38,8 +38,10 @@ concurrency surface will be frozen by RFC 0009 before v3.1 starts.
 
 ## Compatibility
 
-lsaca 2.8.0 is an additive release for most accepted code. The 2.4 release
-added array/slice/`@` patterns, break values, `pub(super)`/`pub(in path)` and
+lsaca 2.9.0 is a small additive release: accepted 2.8.0 programs keep
+compiling. The compatibility notes for 2.4 and earlier follow.
+
+The 2.4 release added array/slice/`@` patterns, break values, `pub(super)`/`pub(in path)` and
 module aliases, collection entry idioms and constructors, the `min`/`max`
 iterator terminals, `process::Command`, UDP sockets and crate-wide formatting.
 The 2.4-specific changes are:
@@ -97,8 +99,8 @@ The 2.6 release adds borrowed containers. It is additive for accepted code: a
 shared reference may now be stored in `Vec<T>`, `Box<T>`, a fixed-size array
 `[T; N]`, `Option<T>` and `Result<T, E>`, nested in any combination, as a struct
 or enum field, a local, a parameter or a return value. In 2.6 a reference
-field still had to name a declared lifetime (`E0106`/`E0261`); in the
-planned 2.9.0 change the annotation is optional and the older form stays accepted,
+field still had to name a declared lifetime (`E0106`/`E0261`); since
+2.9.0 the annotation is optional and the older form stays accepted,
 while a `'static` field remains unsupported (`E0498`). The borrow checker tracks a stored reference at
 whole-container granularity until the container's last use, so moving or
 dropping the referent while the container — or a view copied out of it, or a
@@ -158,7 +160,7 @@ later work; lifetime variance, `outlives`, named-lifetime equality and generic
 lifetime bounds remain deferred (see
 [RFC 0008](../../rfcs/0008-borrowed-map-values-and-entry.md)).
 
-The planned 2.9.0 release makes reference-field lifetime annotations optional.
+The 2.9.0 release makes reference-field lifetime annotations optional.
 A struct, tuple struct or enum may write `struct View { data: &[i64] }`; the
 older `struct View<'a> { data: &'a [i64] }` and `impl<'a> View<'a>` remain
 accepted. The implicit form is accepted for direct fields, nested containers,

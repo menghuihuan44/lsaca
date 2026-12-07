@@ -205,7 +205,7 @@ create monomorphic instantiations, never change a type's layout and are not
 counted as type arguments for inference. An `impl` block may repeat them, as in
 `impl<'a> View<'a> { … }`.
 
-Since the planned 2.9.0 release, a field that stores references does not need a
+Since 2.9.0, a field that stores references does not need a
 lifetime annotation: `struct View { data: &[i64] }` is complete, and the
 compiler tracks the aggregate loan directly. The older annotated form remains
 accepted. If a type does declare a lifetime parameter, at least one field must

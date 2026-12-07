@@ -7,7 +7,7 @@ when its exit criteria are met. The completion state of every area is tracked in
 [CHANGELOG.md](CHANGELOG.md). The language reference for the current release is
 [docs/README.md](docs/README.md).
 
-Version 2.8.0 is the current release and the baseline for the v2.9 performance budget.
+Version 2.9.0 is the current release. The v3.0 performance budget is still measured against the v2.8.0 archive because 2.9.0 changes no runtime behavior.
 
 ## Principles
 
@@ -63,8 +63,8 @@ such.
 
 ## Release train
 
-v2.3 through v2.8 are shipped contracts. v2.9 is the current minor contract;
-v3.0 remains the next major contract, frozen 2026-12-06. Later sections are
+v2.3 through v2.9 are shipped contracts. v3.0 is the next major contract,
+frozen 2026-12-06. Later sections are
 direction papers, and each release freezes its own contract (scope, exit
 criteria, not-doing list) when it starts.
 
@@ -699,7 +699,7 @@ Exit criteria (all required):
 - [x] the workspace is 2.8.0, the docs site rebuilds from this tree, and
       `v2.8.0` is tagged locally.
 
-### v2.9 - Implicit reference-field lifetimes (contract frozen 2026-12-07)
+### v2.9 - Implicit reference-field lifetimes (shipped 2026-12-07)
 
 Theme: remove the last piece of lifetime ceremony from reference-carrying user
 types without adding a region solver. [RFC 0010](rfcs/0010-implicit-reference-field-lifetimes.md)
@@ -777,7 +777,7 @@ Exit criteria (all required):
 - [x] the language reference, limitations, deviations, roadmap, tutorial,
       README, STATUS and CHANGELOG are updated; docs drift, link, status,
       tutorial, limitation and error-index gates are green;
-- [ ] the workspace is 2.9.0, the CHANGELOG and STATUS rows are final, the
+- [x] the workspace is 2.9.0, the CHANGELOG and STATUS rows are final, the
       benchmark results are archived under `benchmarks/results/archive/v2.9/`,
       the docs site rebuilds from this tree, and `v2.9.0` is tagged locally.
 
@@ -872,15 +872,25 @@ RFC 0009, which must be accepted before the v3.1 contract freezes.
 
 ### Performance budget
 
-The official 2.8.0 results are published in
+The official 2.9.0 results are published in
 [docs/language/21-benchmarks.md](docs/language/21-benchmarks.md) and frozen in
-[benchmarks/results/archive/v2.8/](benchmarks/results/archive/v2.8/): 26 executed
-workloads, 17 within 1.4x of C, 18 within 1.5x and 11 within 1.15x, a median of
-1.22x, typical cold single-file builds of 0.73-2.74 s (median 1.04 s) and cached
-rebuilds of 138-317 ms on the reference machine. The comparison with the 2.7.0
-baseline is made on C-normalised ratios and cross-checked with a same-host A/B
-run (median runtime ratio 0.920, median cold-compile ratio 0.908), because host
-state alone moves individual ratios by tens of percent. Every
+[benchmarks/results/archive/v2.9/](benchmarks/results/archive/v2.9/): 26 executed
+workloads, 17 within 1.4x of C, 19 within 1.5x and 9 within 1.15x, a median of
+1.34x, typical cold single-file builds of 0.81-3.74 s (median 1.40 s) and cached
+rebuilds of 155-293 ms on the reference machine. 2.9.0 changes only type
+checking, so it reruns the same matrix: the C-normalised median moves +0.5%
+against 2.8.0 and 9 of 26 workloads fall outside the 10% band. A same-host A/B
+run against tag `b1022f2` (2.8.0) measured all 29 workloads in two rounds with
+the compiler order reversed and pooled ten runtime samples and four cold-build
+samples per workload: median runtime ratio 0.968, median cold-compile ratio
+1.017, largest cold-build ratio 1.199 (below the 20% tolerance), and four short
+workloads outside the 10% runtime band (`string_split` +14.9%,
+`fib_iter` +14.2%, `line_views` +12.7%, `loop_sum` +11.1%) with a
+documented measurement-noise reason. Because 2.9.0 changes no runtime path, the
+v3.0 performance budget remains measured against the 2.8.0 archive: 17 within
+1.4x, 18 within 1.5x, 11 within 1.15x, median 1.22x, cold 0.73-2.74 s (median
+1.04 s), cached 138-317 ms, and a same-host A/B median runtime ratio of 0.920
+against 2.7.0. Every
 release:
 
 * reruns the official matrix and publishes the numbers;

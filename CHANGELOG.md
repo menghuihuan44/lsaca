@@ -8,7 +8,14 @@ Release dates before 2.3 were not recorded in the repository. This file was
 reconstructed on 2026-11-15 from the release documentation; entries describe
 user-visible behaviour, not the internal refactoring history.
 
-## [Unreleased]
+## [2.9.0] - 2026-12-07
+
+Reference-field lifetimes become implicit. A user type that stores references no
+longer has to declare a lifetime parameter and spell it on every field. This
+removes the last piece of lifetime ceremony from reference-carrying types while
+keeping the older annotated form and the existing loan checking. The scope was
+frozen in [ROADMAP.md](ROADMAP.md) and designed in
+[RFC 0010](rfcs/0010-implicit-reference-field-lifetimes.md).
 
 ### Changed
 
@@ -16,8 +23,8 @@ user-visible behaviour, not the internal refactoring history.
   `&[i64]` no longer makes the type name carry a lifetime; the older annotated
   form still compiles, and the compiler tracks the borrow through the
   aggregate's loans. A field written as `&'_ T` is still rejected with E0106, a
-  `'static` field with E0498, and an undeclared lifetime with E0261. Planned
-  for 2.9.0; see [RFC 0010](rfcs/0010-implicit-reference-field-lifetimes.md).
+  `'static` field with E0498, and an undeclared lifetime with E0261. See
+  [RFC 0010](rfcs/0010-implicit-reference-field-lifetimes.md).
 
 ## [2.8.0] - 2026-12-06
 

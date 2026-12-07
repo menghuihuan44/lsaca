@@ -15,7 +15,7 @@ cargo build --release
 ```
 
 On Windows the binary is `target\release\lsaca.exe`. The output looks like
-`lsaca 2.8.0`; the exact patch version is the one you built.
+`lsaca 2.9.0`; the exact patch version is the one you built.
 
 You also need a C17 compiler, because lsaca translates programs to C and then
 invokes the system C compiler. GCC and Clang both work. On Windows the supported

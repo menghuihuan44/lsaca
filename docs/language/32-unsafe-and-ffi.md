@@ -542,9 +542,9 @@ The ordinary rules still apply: a type mismatch is `E0308`, use after move is
 `E0382`, destructuring a `Drop` value is `E0509`, and borrowing errors keep
 their usual codes. See [Error codes](31-error-codes.md) for the full index.
 
-## Limits in 2.8.0
+## Limits in 2.9.0
 
-The unsafe layer is intentionally smaller than Rust's. In 2.8.0:
+The unsafe layer is intentionally smaller than Rust's. In 2.9.0:
 
 * there are no function pointers or callbacks, so C APIs that take a callback
   cannot be bound;
