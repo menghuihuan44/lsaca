@@ -5,7 +5,7 @@ members = ["crates/lsaca", "crates/lsaca-cli"]
 [workspace.package]
 version = "2.9.0"
 edition = "2024"
-rust-version = "1.99"
+rust-version = "1.100"
 license = "Apache-2.0"
 authors = ["The lsaca language authors"]
 

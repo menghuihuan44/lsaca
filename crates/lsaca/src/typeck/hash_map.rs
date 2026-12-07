@@ -27,7 +27,7 @@ fn method(
     }
 }
 
-impl<'a> Checker<'a> {
+impl Checker {
     /// Whether ty is one of the accepted HashMap key types.
     pub fn hash_map_key_supported(&self, ty: &ITy) -> bool {
         matches!(

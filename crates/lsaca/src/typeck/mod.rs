@@ -115,24 +115,20 @@ fn check_reporting_with_options(
     options: &CheckOptions,
 ) -> (Result<hir::Program, Diagnostics>, Diagnostics) {
     let name = program_name(sources);
-    check_program_reporting(program, prelude, sources, name, options.require_main)
+    check_program_reporting(program, prelude, name, options.require_main)
 }
 
 /// Type check a whole crate graph, lowering the root crate to HIR.
-pub fn check_crate(
-    graph: &ast::CrateGraph,
-    sources: &dyn SourceLookup,
-) -> Result<hir::Program, Diagnostics> {
-    check_crate_reporting_with_options(graph, None, sources, &CheckOptions::default()).0
+pub fn check_crate(graph: &ast::CrateGraph) -> Result<hir::Program, Diagnostics> {
+    check_crate_reporting_with_options(graph, None, &CheckOptions::default()).0
 }
 
 /// Type check a crate graph together with the standard-library prelude.
 pub fn check_crate_with_prelude(
     graph: &ast::CrateGraph,
     prelude: Option<&ast::Program>,
-    sources: &dyn SourceLookup,
 ) -> Result<hir::Program, Diagnostics> {
-    check_crate_reporting_with_options(graph, prelude, sources, &CheckOptions::default()).0
+    check_crate_reporting_with_options(graph, prelude, &CheckOptions::default()).0
 }
 
 /// Like [check_crate_with_prelude] but also returns warnings and honours
@@ -140,10 +136,9 @@ pub fn check_crate_with_prelude(
 pub fn check_crate_reporting_with_options(
     graph: &ast::CrateGraph,
     prelude: Option<&ast::Program>,
-    sources: &dyn SourceLookup,
     options: &CheckOptions,
 ) -> (Result<hir::Program, Diagnostics>, Diagnostics) {
-    let mut checker = Checker::new(sources);
+    let mut checker = Checker::new();
     // Dependency crates are registered first: their items are visible to the
     // root crate through the extern prelude (uniform paths), but only the root
     // crate is lowered to HIR.
@@ -168,11 +163,10 @@ pub fn check_crate_reporting_with_options(
 fn check_program_reporting(
     program: &ast::Program,
     prelude: Option<&ast::Program>,
-    sources: &dyn SourceLookup,
     name: String,
     require_main: bool,
 ) -> (Result<hir::Program, Diagnostics>, Diagnostics) {
-    let mut checker = Checker::new(sources);
+    let mut checker = Checker::new();
     let crate_id = checker.begin_crate(&name, false);
     checker.root_crate = crate_id;
     let root_module = checker.crate_roots[crate_id];
@@ -183,7 +177,7 @@ fn check_program_reporting(
 
 /// Register the embedded standard library as a separate crate. Its items are
 /// generic and only reach the HIR when instantiated.
-fn collect_prelude(checker: &mut Checker<'_>, prelude: Option<&ast::Program>) {
+fn collect_prelude(checker: &mut Checker, prelude: Option<&ast::Program>) {
     let Some(prelude) = prelude else {
         return;
     };
@@ -194,7 +188,7 @@ fn collect_prelude(checker: &mut Checker<'_>, prelude: Option<&ast::Program>) {
 
 /// Run the shared pipeline over every collected crate and lower the root crate.
 fn finish_program_check(
-    mut checker: Checker<'_>,
+    mut checker: Checker,
     name: String,
     require_main: bool,
 ) -> (Result<hir::Program, Diagnostics>, Diagnostics) {
@@ -268,7 +262,7 @@ fn split_diagnostics(diagnostics: Diagnostics) -> (Diagnostics, Diagnostics) {
     (errors, warnings)
 }
 
-fn validate_main(checker: &mut Checker<'_>, require_main: bool) {
+fn validate_main(checker: &mut Checker, require_main: bool) {
     if !require_main {
         return;
     }
@@ -464,13 +458,13 @@ mod tests {
     }
 
     fn analyze(source: &str) -> Diagnostics {
-        let (program, file, parse_diagnostics) = parse_source(source);
+        let (program, _file, parse_diagnostics) = parse_source(source);
         assert!(
             !parse_diagnostics.has_errors(),
             "unexpected parse errors: {:?}",
             messages(&parse_diagnostics)
         );
-        let mut checker = Checker::new(&file);
+        let mut checker = Checker::new();
         let crate_id = checker.begin_crate("program", false);
         checker.root_crate = crate_id;
         checker.collect_items_only(&program, DefOrigin::User);
@@ -6528,7 +6522,7 @@ fn main() {
             root,
         };
         let options = CheckOptions::new().require_main(require_main);
-        check_crate_reporting_with_options(&graph, None, &sources, &options).0
+        check_crate_reporting_with_options(&graph, None, &options).0
     }
 
     fn expect_crate_ok(crates: &[(&str, &str)], root: usize) -> hir::Program {

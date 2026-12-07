@@ -38,7 +38,7 @@ fn common_provenance(mut provenances: Vec<Provenance>) -> Provenance {
 }
 
 /// Resolve a type and remove every outer reference level.
-fn peel_references(checker: &Checker<'_>, ty: &ITy) -> ITy {
+fn peel_references(checker: &Checker, ty: &ITy) -> ITy {
     let mut current = checker.infer.resolve(ty);
     let mut guard = 0;
     loop {
@@ -53,7 +53,7 @@ fn peel_references(checker: &Checker<'_>, ty: &ITy) -> ITy {
     }
 }
 
-impl<'a> Checker<'a> {
+impl Checker {
     /// Resolve a type and remove every outer reference level.
     pub fn peel_refs(&self, ty: &ITy) -> ITy {
         peel_references(self, ty)

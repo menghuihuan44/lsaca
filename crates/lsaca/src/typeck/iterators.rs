@@ -64,7 +64,7 @@ pub fn is_iterator_sugar_name(name: &str) -> bool {
     SUGAR_METHODS.contains(&name)
 }
 
-impl<'a> Checker<'a> {
+impl Checker {
     fn prelude_fn(&self, name: &str) -> Option<usize> {
         self.lookup_generic_fn(name)
     }

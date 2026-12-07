@@ -25,7 +25,7 @@ pub(super) enum LiteralTarget {
     Union(usize),
 }
 
-impl<'a> Checker<'a> {
+impl Checker {
     /// Check one expression, using the hint as the expected type where that
     /// helps local inference.
     pub fn check_expr(&mut self, expr: &ast::Expr, hint: Option<&ITy>) -> TExpr {

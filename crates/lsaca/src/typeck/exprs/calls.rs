@@ -22,7 +22,7 @@ use crate::types::{FloatTy, IntTy, SelfKind};
 /// be arbitrarily deep, so this is only an anti-DoS guard.
 const MAX_CALL_PATH_SEGMENTS: usize = 256;
 
-impl<'a> Checker<'a> {
+impl Checker {
     pub fn check_call(
         &mut self,
         callee: &ast::Expr,

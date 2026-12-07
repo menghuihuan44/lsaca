@@ -18,7 +18,7 @@ use crate::typeck::modules::{BuiltinTypeKind, DefRef, ModuleId};
 use crate::typeck::tree::{TExpr, TExprKind};
 use crate::types::SelfKind;
 
-impl<'a> Checker<'a> {
+impl Checker {
     /// How many generic parameters a definition has, for arity messages.
     fn generic_arity(generics: &[ast::GenericParam]) -> usize {
         generics

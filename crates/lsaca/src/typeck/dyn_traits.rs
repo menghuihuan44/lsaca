@@ -55,7 +55,7 @@ pub struct VtableInfo {
     pub span: Span,
 }
 
-impl Checker<'_> {
+impl Checker {
     /// Register (or reuse) the trait object for `dyn Trait<args>` and return the
     /// index stored in [ITy::Dyn].
     ///

@@ -40,7 +40,7 @@ fn product(alternatives: &[Vec<EPat>]) -> Vec<Vec<EPat>> {
     acc
 }
 
-impl<'a> Checker<'a> {
+impl Checker {
     /// Check a match for exhaustiveness and report unreachable arms.
     pub fn check_match_exhaustive(
         &mut self,

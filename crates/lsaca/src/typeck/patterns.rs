@@ -21,7 +21,7 @@ struct BindingInfo {
     mutable: bool,
 }
 
-impl<'a> Checker<'a> {
+impl Checker {
     /// Check an irrefutable pattern (let binding, for loop head, closure param).
     pub fn check_irrefutable_pattern(
         &mut self,

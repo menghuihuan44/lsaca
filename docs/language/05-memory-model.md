@@ -510,7 +510,9 @@ uses one thread, `Rc<T>` reference counts are plain non-atomic integers, and
 ORC's trial-deletion cycle collector runs on the program thread. There is no
 thread API, no `Arc<T>`, no `Send`/`Sync` and no atomic or synchronization
 operation in the language or the standard library. The C runtime's no-locking
-fast path is part of the contract, not an accident.
+fast path is part of the contract, not an accident. The release test
+`crates/lsaca/tests/v30_contract.rs` rejects `thread::spawn`, `Arc`, `Send` and
+`Sync` so the contract cannot drift silently.
 
 This is a deliberate trade: single-threaded counts keep `Rc` cheap and the
 collector simple. [ADR 0002](../../adr/0002-concurrency.md) records the decision

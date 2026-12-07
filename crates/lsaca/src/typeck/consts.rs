@@ -25,7 +25,7 @@ fn folded(value: ConstVal) -> FoldOutcome {
     FoldOutcome::Value(value)
 }
 
-impl<'a> Checker<'a> {
+impl Checker {
     /// Evaluate a constant declaration on demand.
     pub fn ensure_const(&mut self, id: usize) {
         if id >= self.consts.len() {

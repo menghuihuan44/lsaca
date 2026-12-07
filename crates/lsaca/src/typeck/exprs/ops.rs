@@ -8,7 +8,7 @@ use crate::typeck::itype::{ITy, VarKind};
 use crate::typeck::tree::{TBlock, TExpr, TExprKind, TLit};
 use crate::types::IntTy;
 
-impl<'a> Checker<'a> {
+impl Checker {
     pub fn check_unary(
         &mut self,
         op: AstUnaryOp,

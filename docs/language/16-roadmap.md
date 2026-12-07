@@ -32,9 +32,13 @@ as an opt-in, additive feature in v3.1, not in v3.0: `Rc<T>` stays non-atomic an
 neither `Send` nor `Sync`, while `Arc<T>`, compiler-derived `Send`/`Sync`
 capabilities, `thread::spawn` and a mutex arrive in v3.1. v3.0 itself is a
 single-threaded stability release: no thread API, no new language surface, no
-breaking changes, and an official benchmark median within 1.3x of C. The exact
-v3.0 scope and exit criteria are frozen in [ROADMAP.md](../../ROADMAP.md); the
-concurrency surface will be frozen by RFC 0009 before v3.1 starts.
+breaking changes, and an official benchmark median within 1.3x of C. The
+dead-code audit is recorded in
+[docs/development/subtraction-audit-3.0.md](../development/subtraction-audit-3.0.md),
+and the release test `crates/lsaca/tests/v30_contract.rs` rejects `thread::spawn`,
+`Arc`, `Send` and `Sync`. The exact v3.0 scope and exit criteria are frozen in
+[ROADMAP.md](../../ROADMAP.md); the concurrency surface will be frozen by RFC 0009
+before v3.1 starts.
 
 ## Compatibility
 

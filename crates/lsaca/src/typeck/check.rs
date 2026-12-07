@@ -14,7 +14,7 @@ use super::traits::TraitInfo;
 use super::tree::{TBlock, TClosure, TExpr, TStmt};
 use crate::ast::ImplBlock;
 use crate::diag::{Diagnostic, Diagnostics};
-use crate::span::{SourceLookup, Span};
+use crate::span::Span;
 use crate::types::{SelfKind, Ty};
 
 /// A local binding in scope.
@@ -108,11 +108,7 @@ impl Frame {
     }
 }
 
-pub struct Checker<'a> {
-    /// The source files of the program being checked. Diagnostics produced by
-    /// the checker carry global spans, so rendering them needs the same map.
-    #[allow(dead_code)]
-    pub sources: &'a dyn SourceLookup,
+pub struct Checker {
     pub structs: Vec<StructInfo>,
     pub enums: Vec<EnumInfo>,
     pub unions: Vec<UnionInfo>,
@@ -248,10 +244,9 @@ fn diagnostic_item_name(name: &str) -> String {
     name.strip_prefix("__lsaca_").unwrap_or(name).to_string()
 }
 
-impl<'a> Checker<'a> {
-    pub fn new(sources: &'a dyn SourceLookup) -> Checker<'a> {
+impl Checker {
+    pub fn new() -> Checker {
         Checker {
-            sources,
             structs: Vec::new(),
             enums: Vec::new(),
             unions: Vec::new(),

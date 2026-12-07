@@ -212,7 +212,7 @@ enum ImportOutcome {
     Unresolved,
 }
 
-impl<'a> Checker<'a> {
+impl Checker {
     // -- crate and module construction --------------------------------------
 
     /// Start a new crate and create its root module. Returns the crate id.

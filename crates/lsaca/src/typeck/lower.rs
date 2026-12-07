@@ -13,7 +13,7 @@ use super::items::ConstState;
 use super::itype::ITy;
 use super::tree::*;
 
-impl<'a> Checker<'a> {
+impl Checker {
     pub fn build_hir(&mut self, name: String) -> Program {
         self.infer.default_literals();
         self.validate_literal_checks();

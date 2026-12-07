@@ -124,7 +124,7 @@ fn bool_expr(value: bool, span: Span) -> TExpr {
     TExpr::new(ITy::Bool, TExprKind::Lit(TLit::Bool(value)), span)
 }
 
-impl<'a> Checker<'a> {
+impl Checker {
     /// Check a method call that names an Option or Result combinator.
     pub fn check_combinator_method(
         &mut self,

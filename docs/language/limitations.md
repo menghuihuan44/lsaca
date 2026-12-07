@@ -106,7 +106,11 @@ The roadmap items that are still open:
   `#[link]` and extra libraries, `repr(packed/align/transparent)`, `repr(C)`
   enums, inline assembly, allocator APIs and `Box::into_raw`/`Rc` raw interop;
 * threads (2.x and v3.0 are single-threaded by contract; opt-in concurrency is
-  scheduled for v3.1 by [ADR 0002](../../adr/0002-concurrency.md));
+  scheduled for v3.1 by [ADR 0002](../../adr/0002-concurrency.md)). The release
+  test `crates/lsaca/tests/v30_contract.rs` rejects `thread::spawn`, `Arc`,
+  `Send` and `Sync` in type position and imports. Undeclared trait bounds are
+  not validated by the checker, so a bound such as `T: Send` is accepted for any
+  name; it declares no trait and grants no capability;
 * separate compilation and per-crate incremental compilation;
 * a language server (LSP).
 

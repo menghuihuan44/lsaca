@@ -14,8 +14,8 @@ use super::itype::ITy;
 use super::modules::{Binding, BuiltinTypeKind, DefRef, ModuleId};
 use super::tree::TBlock;
 use crate::ast::{
-    self, Block, EnumDecl, Expr, ExprKind, FieldDef, FnDecl, ImplBlock, Item, LetStmt, Program,
-    Stmt, StructDecl, TraitRef, TypeAliasDecl, TypeExpr, VariantDef, VecLit, Visibility,
+    self, Block, EnumDecl, Expr, ExprKind, FieldDef, FnDecl, ImplBlock, Item, LetStmt, Stmt,
+    StructDecl, TraitRef, TypeAliasDecl, TypeExpr, VariantDef, VecLit, Visibility,
 };
 use crate::diag::{Diagnostic, Diagnostics};
 use crate::span::Span;
@@ -524,14 +524,14 @@ fn scan_expr<'a>(expr: &'a Expr, out: &mut Vec<&'a Item>) {
 // Collection phase
 // ---------------------------------------------------------------------------
 
-impl<'a> Checker<'a> {
+impl Checker {
     /// Build the module tree of one program and record the items of every
     /// module. Call [Checker::register_collected_items] once all crates (user
     /// program, dependencies and the prelude) have been collected.
     ///
     /// Used by the type-checker tests; kept next to the collection API.
-    #[allow(dead_code)]
-    pub fn collect_items_only(&mut self, program: &Program, origin: DefOrigin) {
+    #[cfg(test)]
+    pub fn collect_items_only(&mut self, program: &crate::ast::Program, origin: DefOrigin) {
         let module = self.current_crate_root();
         self.modules[module].origin = origin;
         self.collect_program_items(module, &program.items);

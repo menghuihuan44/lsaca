@@ -9,7 +9,7 @@ diagnostics. The language itself starts in
 
 To build the compiler you need:
 
-* Rust 1.99 or newer (stable) and Cargo.
+* Rust 1.100.1 or newer (stable) and Cargo.
 * No third-party crates: the workspace is dependency-free.
 
 To compile lsaca programs to native executables you also need:

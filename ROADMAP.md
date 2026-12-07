@@ -810,6 +810,8 @@ contract, and v3.0 adds no compiler feature of its own.
    duplicate implementations, dead builtins and stale compatibility code. Record
    what was removed and what replaced it; every removal keeps a test and a
    documentation pointer. v3.0 is the audit release before the concurrency work.
+   The record is
+   [docs/development/subtraction-audit-3.0.md](docs/development/subtraction-audit-3.0.md).
 4. **No breaking changes.** Every accepted 2.8 program in the test corpus
    compiles and runs unchanged; no keyword, diagnostic code or standard-library
    signature changes. Deprecation warnings are not introduced.
@@ -965,6 +967,7 @@ the benchmark page in the same change.
 | [docs/language/16-roadmap.md](docs/language/16-roadmap.md) | Roadmap summary and compatibility notes |
 | [docs/language/deviations.md](docs/language/deviations.md) | Deliberate deviations from Rust |
 | [docs/language/limitations.md](docs/language/limitations.md) | Verified limitations of the current release |
+| [docs/development/subtraction-audit-3.0.md](docs/development/subtraction-audit-3.0.md) | v3.0 dead-code audit: removals, replacements, retained candidates |
 | [docs/language/32-unsafe-and-ffi.md](docs/language/32-unsafe-and-ffi.md) | The unsafe and C FFI safety contract |
 | [docs/language/21-benchmarks.md](docs/language/21-benchmarks.md) | Measured performance |
 | [docs/README.md](docs/README.md) | Language reference (current release) |

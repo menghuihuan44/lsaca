@@ -26,7 +26,7 @@ pub struct TraitInfo {
     pub methods: Vec<TraitMethod>,
 }
 
-impl<'a> Checker<'a> {
+impl Checker {
     // -----------------------------------------------------------------------
     // Registration
     // -----------------------------------------------------------------------

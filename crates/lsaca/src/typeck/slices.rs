@@ -12,7 +12,7 @@ use super::check::Checker;
 use super::itype::ITy;
 use super::tree::{TExpr, TExprKind};
 
-impl Checker<'_> {
+impl Checker {
     /// Check a slice bound expression. Bounds are `usize` indices.
     pub fn check_slice_bound(&mut self, bound: &ast::Expr) -> TExpr {
         let expected = ITy::usize();

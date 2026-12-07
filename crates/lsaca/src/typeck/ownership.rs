@@ -12,7 +12,7 @@ use super::check::Checker;
 use super::items::TypeKey;
 use super::itype::ITy;
 
-impl<'a> Checker<'a> {
+impl Checker {
     /// Whether releasing a value of this type must run drop glue: either the
     /// type itself has an `impl Drop` hook or one of its owned fields does.
     ///

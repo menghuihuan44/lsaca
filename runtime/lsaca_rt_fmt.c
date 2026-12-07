@@ -15,6 +15,13 @@
 /* ====================================================================== */
 
 LsString* ls_format_begin(size_t capacity_hint) {
+    /* A zero hint means "no estimate". Start at the smallest growth step
+     * instead of allocating an empty payload that the first append replaces:
+     * every format! pays that empty allocation, and short values fit in the
+     * first step. Larger hints are honored exactly. */
+    if (capacity_hint == 0) {
+        capacity_hint = 8;
+    }
     return ls_str_alloc_capacity(capacity_hint);
 }
 

@@ -365,7 +365,7 @@ published as a static documentation site, plus
 
 ## Requirements
 
-- Rust 1.99 or newer (`cargo`, 2024 edition).
+- Rust 1.100.1 or newer (`cargo` 1.100, 2024 edition).
 - A C17 compiler: GCC or Clang. On Windows, MSYS2's `gcc` (UCRT64 environment)
   is detected automatically, and `LSACA_CC` can point at any other compiler.
 - Optional: CMake 3.16 or newer plus a build generator (Ninja is used when

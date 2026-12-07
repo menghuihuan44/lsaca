@@ -22,8 +22,6 @@
 //! util = { path = "../util" }
 //! ```
 
-#![allow(dead_code)]
-
 use std::collections::HashMap;
 use std::env;
 use std::fs;

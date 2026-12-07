@@ -13,7 +13,7 @@ use crate::typeck::tree::{TExpr, TExprKind};
 /// programs never get close to it.
 const MAX_PATH_SEGMENTS: usize = 256;
 
-impl<'a> Checker<'a> {
+impl Checker {
     pub fn check_path_value(
         &mut self,
         path: &ast::PathExpr,

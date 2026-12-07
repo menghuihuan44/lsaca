@@ -466,9 +466,8 @@ impl Frontend {
         // default main-thread stack in debug builds.
         let options = typeck::CheckOptions::new().require_main(self.require_main);
         let graph = &self.graph;
-        let sources = self.sources();
         let checked = run_on_compiler_stack(|| {
-            typeck::check_crate_reporting_with_options(graph, prelude, sources, &options)
+            typeck::check_crate_reporting_with_options(graph, prelude, &options)
         });
         let (result, type_diagnostics) = match checked {
             Ok(checked) => checked,
