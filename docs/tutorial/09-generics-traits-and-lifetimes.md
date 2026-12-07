@@ -278,15 +278,15 @@ levels and reports `E0275` beyond that.
 
 ## Lifetimes for borrowed fields
 
-A lifetime parameter names how long a borrow lasts. It is needed when a struct
-stores a reference, because the struct must not outlive the data it points at:
+A reference field stores a borrow. Since the unreleased change after 2.8.0
+you do not write a lifetime parameter for it:
 
 ```ls
-struct Excerpt<'a> {
-    part: &'a str,
+struct Excerpt {
+    part: &str,
 }
 
-impl<'a> Excerpt<'a> {
+impl Excerpt {
     fn announce(&self, prefix: &str) -> String {
         format!("{}: {}", prefix, self.part)
     }
@@ -309,57 +309,36 @@ Output:
 quote: hello world
 ```
 
-`Excerpt<'a>` says that `part` borrows a `str` for some duration `'a`. The
-`impl` block repeats the parameter. `first_line` takes `&str` and returns an
-`Excerpt`; the lifetime is elided because there is exactly one input
-reference, so the returned struct is tied to that input. The explicit form is
-`fn first_line<'a>(text: &'a str) -> Excerpt<'a>`. The same elision rule applies
-to methods: one input reference makes the output reference use its lifetime.
+`Excerpt` is a complete type name: there is no lifetime argument to write.
+`first_line` takes `&str` and returns an `Excerpt`; the compiler ties the
+returned value to the input borrow. The older form
+`struct Excerpt<'a> { part: &'a str }` and `impl<'a> Excerpt<'a>` are still
+accepted and declare the same type. An explicit lifetime is useful only when a
+function signature needs to name a relation; reference fields do not need one.
 
 Reading through a reference field auto-dereferences it. A mutable reference
-field is written `&'a mut T` and follows the normal single-mutable-borrow rule.
+field is written `&mut T` and follows the normal single-mutable-borrow rule.
 Lifetimes are erased after type checking: they affect which programs compile,
 not the generated code.
 
-The path form can omit the lifetime argument when it is inferred, so
-`fn first_line(text: &str) -> Excerpt` is accepted. The function still returns
-a value tied to `text`; it is not a wildcard lifetime.
+## Lifetime parameters are optional
 
-## When a lifetime is missing
+A field with no lifetime annotation is complete. The compiler still rejects a
+few inconsistent spellings:
 
-A reference field must name a lifetime declared on the type. Omitting it is an
-error:
+* a field written with `'_` is `error[E0106]: missing lifetime specifier`;
+  omit the lifetime instead;
+* a field naming a lifetime the type does not declare is `E0261`;
+* a declared lifetime parameter that no field uses is `E0392` (a lifetime
+  used only as a type argument counts as used, so
+  `struct Table<'a> { row: Row<'a> }` is accepted);
+* a `'static` reference field is rejected with `E0498`, because storing a
+  static borrow in a struct is not supported; an explicit `'static` in a
+  function signature is fine.
 
-```ls,compile-fail
-struct Excerpt {
-    part: &str,
-}
-
-fn main() {
-    println!("never compiled");
-}
-```
-
-Error:
-
-```text
-error[E0106]: missing lifetime specifier
-  --> example-07.ls:2:11
-   |
- 2 |     part: &str,
-   |           ^
-   = note: this reference field needs a named lifetime parameter; declare it on the type and write it on the field, for example struct Item<'a> { field: &'a T }
-
-lsaca: example-07.ls: could not compile example-07.ls due to previous error(s)
-```
-
-The note gives the shape of the fix. An undeclared lifetime (`E0261`) and an
-unused lifetime parameter (`E0392`) are separate errors. A lifetime parameter
-used only as a type argument counts as used, so `struct Table<'a> { row:
-Row<'a> }` is accepted; `E0392` means the parameter never appears at all. A
-`'static` reference field is rejected with `E0498`, because storing a static
-borrow in a struct is not supported in 2.8.0; an explicit `'static` in a
-function signature is fine.
+The older annotated form remains accepted, so existing code needs no rewrite.
+Use it when a signature must name which input a plain reference return borrows
+from; it is optional on fields and on aggregates.
 
 ## References in containers and aggregates
 
@@ -367,17 +346,17 @@ Since 2.6.0 a shared reference may be stored in an owned container: `Vec<T>`,
 `Box<T>`, a fixed-size array `[T; N]`, `Option<T>` and `Result<T, E>`, nested
 in any combination, as a struct or enum field, a local, a parameter or a return
 value. Since 2.7.0 tuples and user-defined structs, tuple structs and enums can
-hold them too, transitively through those containers — a `Vec<Row<'a>>` or a
-`Vec<(&'a String, i64)>` — and a closure may capture a value containing only
+hold them too, transitively through those containers — a `Vec<Row>` or a
+`Vec<(&String, i64)>` — and a closure may capture a value containing only
 shared references. Since 2.8.0 a shared reference may also be a `HashMap`
-value, as in `HashMap<String, &'a String>` or
-`HashMap<String, Vec<&'a String>>`; the keys stay owned. The reference must
-still name a declared lifetime, and a `'static` reference field is rejected
-with `E0498`. This example prints `hi`:
+value, as in `HashMap<String, &String>` or
+`HashMap<String, Vec<&String>>`; the keys stay owned. The reference field
+needs no lifetime annotation, and a `'static` field is still rejected with
+`E0498`. This example prints `hi`:
 
 ```ls
-struct Holder<'a> {
-    value: Option<&'a str>,
+struct Holder {
+    value: Option<&str>,
 }
 
 fn main() {
@@ -430,8 +409,8 @@ the authority on each item:
 The lifetime checker is conservative and single-pass. It rejects many programs
 that Rust accepts, but it does not reason about variance or outlives
 relationships, so some Rust-accepted programs are rejected and some mistakes
-are not caught. When in doubt, tie the returned aggregate to one input
-reference and keep the borrow short.
+are not caught. An aggregate return adopts the loans of every reference input;
+keep those borrows short.
 
 ## lsaca and Rust
 
@@ -446,11 +425,11 @@ reference and keep the borrow short.
 | Associated types, constants, generic methods | Yes | No | **Not implemented yet.** Use a separate trait or a free function. |
 | Supertraits and blanket impls | Yes | No | **Not implemented yet.** Repeat the bounds where needed. |
 | Const generics and default type parameters | Yes | No | **Not implemented yet.** Use a fixed-size type or a runtime length. |
-| Named lifetimes on reference storage | `struct S<'a> { field: &'a T }` | Same, plus shared references in `Vec`, `Box`, arrays, `Option` and `Result` since 2.6.0, in tuples and user-defined types since 2.7.0, and in `HashMap` values since 2.8.0 | **Same for those positions.** A reference field must name a declared lifetime. |
-| Lifetime elision | Full elision rules | One input reference flows to the output | **Different model.** A simplified rule; write the lifetime explicitly when there is more than one input. |
+| Lifetimes on reference storage | `struct S<'a> { field: &'a T }` | Field lifetimes are optional, so `struct S { field: &T }` is the usual spelling; the annotated form is still accepted. Shared references are allowed in `Vec`, `Box`, arrays, `Option` and `Result` since 2.6.0, in tuples and user-defined types since 2.7.0, and in `HashMap` values since 2.8.0 | **Same model, simpler spelling.** A reference field needs no lifetime parameter. |
+| Lifetime elision | Full elision rules | One input reference flows to a plain reference output; aggregate returns adopt every reference input | **Different model.** A simplified rule; name the source explicitly when a plain reference return has more than one candidate input. |
 | Variance, outlives and lifetime equality | Yes | No | **Not implemented yet.** Still absent through 2.8.0; the checker stays conservative. |
 | References in containers and aggregates | `Vec<&T>`, `Option<&T>`, `Box<&T>`, `HashMap` values | Shared references in `Vec`, `Box`, arrays, `Option` and `Result` since 2.6.0, in tuples and user-defined types since 2.7.0, and in `HashMap` values since 2.8.0 | **Different model.** `Rc` payloads, mutable-reference elements, mutable-reference closure captures and mutable access to a map whose values store references are rejected. |
-| `'static` reference fields | Yes | Rejected with `E0498` | **Not implemented yet.** Use a named lifetime parameter instead. |
+| `'static` reference fields | Yes | Rejected with `E0498` | **Not implemented yet.** Store an ordinary borrow instead; `'static` is accepted only in a function signature. |
 | Trait objects | `dyn Trait` anywhere | Behind `Box`, `Rc`, `&` or `&mut` only | **Different model.** Generic bounds are static dispatch; trait objects are a separate, narrower feature. |
 | Generated code | LLVM with monomorphization | One C function per instantiation | **Tooling.** The generated C is readable and names are mangled with crate and module qualifiers. |
 
@@ -461,8 +440,9 @@ reference and keep the borrow short.
   traits or free functions.
 * Implement a trait only for a struct or enum defined in the program;
   foreign and built-in types cannot receive user impls.
-* Write the lifetime explicitly when more than one input reference could
-  flow to the output; elision is deliberately simpler than Rust.
+* Omit lifetime parameters on reference fields and reference-carrying
+  aggregates. Name one only when a plain reference return has more than one
+  candidate input; elision is deliberately simpler than Rust.
 * A shared reference can be stored in `Vec`, `Box`, arrays, `Option`,
   `Result`, tuples and user-defined types (since 2.6.0 for the containers,
   2.7.0 for tuples and user types), as a `HashMap` value since 2.8.0, and
@@ -481,8 +461,8 @@ reference and keep the borrow short.
   them for a local struct or enum.
 * A bound `<T: Trait>` is checked at instantiation; the body is checked per
   concrete type, and each instantiation becomes its own function.
-* A reference field declares a named lifetime, `&'a T`, and the `impl` block
-  repeats it.
+* A reference field needs no lifetime annotation; the older `&'a T` spelling
+  and its `impl<'a> Type<'a>` block are still accepted and declare the same type.
 * Lifetimes are elided in simple signatures and erased before code generation.
 * Shared references in `Vec`, `Box`, arrays, `Option` and `Result` are
   supported since 2.6.0, in tuples and user-defined types since 2.7.0, and as
@@ -501,9 +481,8 @@ reference and keep the borrow short.
 3. Change `Excerpt` to store an `i64` index instead of a `&str`, and write a
    method that takes the original text as an argument. Which version is easier
    to use across several strings?
-4. Try to put a `&str` in a struct field without declaring a lifetime, read the
-   `E0106` diagnostic, then declare `'a` and store `Option<&'a str>`. Rewrite
-   the field as an owned `String` and compare. Run `lsaca check` after each
-   step.
+4. Put a `&str` in a struct field with no lifetime parameter and run
+   `lsaca check`; it is accepted. Then write the field as `&'_ str` to see
+   `E0106`, and finally rewrite it as an owned `String` and compare.
 
 Next: [10. Closures](10-closures.md).

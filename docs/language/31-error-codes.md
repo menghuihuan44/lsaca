@@ -68,7 +68,7 @@ Type checking, inference, generic instantiation, trait matching, and member look
 | `E0062` | A struct initializer specifies the same field more than once. | `crates/lsaca/src/typeck/exprs.rs` |
 | `E0063` | A struct initializer omits a field. | `crates/lsaca/src/typeck/exprs.rs` |
 | `E0072` | A recursive type contains itself by value and has infinite size. | `crates/lsaca/src/typeck/items.rs` |
-| `E0106` | A reference is missing a required lifetime specifier, or a lifetime is used where only a generic argument is allowed. | `crates/lsaca/src/typeck/items.rs`, `crates/lsaca/src/typeck/generics.rs` |
+| `E0106` | A reference is missing a required lifetime specifier (a field written with `'_`), or a lifetime is used where only a generic argument is allowed. | `crates/lsaca/src/typeck/items.rs`, `crates/lsaca/src/typeck/generics.rs` |
 | `E0107` | Wrong number of generic arguments, or generic arguments supplied where the item takes none. | `crates/lsaca/src/typeck/items.rs`, `crates/lsaca/src/typeck/generics.rs`, `crates/lsaca/src/typeck/exprs/calls.rs` |
 | `E0118` | An `impl` target is not a struct or enum type defined in this program. | `crates/lsaca/src/typeck/items.rs` |
 | `E0119` | Conflicting trait implementations: an explicit `Copy` or `Clone` impl, a second `Drop` impl, or another overlapping impl. | `crates/lsaca/src/typeck/items.rs`, `crates/lsaca/src/typeck/traits.rs` |
@@ -112,7 +112,7 @@ Move checking and the borrow checker.
 | `E0506` | A value is assigned while it is borrowed. | `crates/lsaca/src/borrow.rs` |
 | `E0507` | A value is moved out of a place that cannot be moved from, such as a borrowed value, a field of a borrowed value, or a match guard. | `crates/lsaca/src/moveck.rs`, `crates/lsaca/src/typeck/exprs.rs` |
 | `E0509` | A value that implements `Drop` is destructured by value in a pattern. | `crates/lsaca/src/typeck/patterns.rs` |
-| `E0515` | A returned value borrows from a local, a captured value, or a parameter other than the elided lifetime source. | `crates/lsaca/src/borrow.rs`, `crates/lsaca/src/typeck/refs.rs` |
+| `E0515` | A returned value borrows from a local or a captured value; a plain reference return may also borrow from the wrong parameter. Aggregate returns adopt every reference input. | `crates/lsaca/src/borrow.rs`, `crates/lsaca/src/typeck/refs.rs` |
 | `E0596` | A value is mutated through a shared reference, or assigned through an immutable binding or a non-place expression. | `crates/lsaca/src/typeck/exprs.rs`, `crates/lsaca/src/typeck/exprs/ops.rs`, `crates/lsaca/src/typeck/exprs/calls.rs` |
 | `E0597` | A borrowed value does not live long enough. | `crates/lsaca/src/borrow.rs` |
 | `E0745` | A temporary value is borrowed; bind it to a local first. | `crates/lsaca/src/typeck/refs.rs`, `crates/lsaca/src/typeck/slices.rs` |

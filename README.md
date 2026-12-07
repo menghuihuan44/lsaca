@@ -36,8 +36,10 @@ rejected with E0505. A lifetime used only as a user-type argument now counts as
 used, removing the E0392 false positive.
 Version 2.6.0 was the borrowed-containers release: shared references in `Vec`,
 `Box`, arrays, `Option` and `Result`, aggregate loan tracking, and the two
-borrow-checker loan leaks from 2.5.0 closed. Reference fields still require a
-declared lifetime; lifetime information is erased after checking and variance or
+borrow-checker loan leaks from 2.5.0 closed. Reference fields still needed a
+lifetime annotation in 2.6.0; in the unreleased change after 2.8.0 the field
+and the containing type may omit it, and the older annotated form is still
+accepted. Lifetime information is erased after checking and variance or
 outlives relations remain out of scope, and
 [adr/0001-self-referential-structures.md](adr/0001-self-referential-structures.md)
 records why 2.x does not support self-referential structures in safe code.
@@ -112,10 +114,10 @@ library and system interfaces, starting with:
 - **Loop labels**: `'outer: loop`, `'outer: while` and `'outer: for`, with
   `break 'outer` and `continue 'outer`, so nested loops can name their
   target instead of using flags.
-- **Lightweight lifetimes**: lifetime parameters (`struct View<'a>`, `impl<'a>
-  View<'a>`), `&'a T` and `&'a mut T`, references stored in struct, enum,
-  tuple and `Option` fields, references returned through elided lifetimes, and
-  the usual `&T` elision rules. Lifetimes are erased after checking and never
+- **Lightweight lifetimes**: reference fields such as `struct View { data: &[i64] }`
+  need no lifetime annotation; the older `struct View<'a> { data: &'a [i64] }`
+  form is still accepted. References work in struct, enum, tuple, `Option` and
+  container fields and are returned through elided lifetimes. Lifetimes are erased after checking and never
   reach code generation. See
   [docs/language/29-lifetimes.md](docs/language/29-lifetimes.md).
 - **`From` and `?`**: the `From` trait, trait associated functions such as
@@ -303,8 +305,12 @@ locations name the real file and line. The
   and `Box<T>` are allowed since 1.4.0. Since 2.7.0 a shared reference may
   be stored in a struct or enum field, a tuple, a local, a parameter or a return
   value, and inside `Vec`, `Box`, arrays, `Option` and `Result`; since 2.8.0 it
-  may also be stored as a `HashMap` value. The checker tracks those stored
-  loans through aggregates, collected vectors, maps and closures.
+  may also be stored as a `HashMap` value. In the unreleased change after
+  2.8.0 a reference field needs no lifetime annotation
+  (`struct View { data: &[i64] }`), while the older annotated form still
+  compiles. The checker
+  tracks those stored loans through aggregates, collected vectors, maps and
+  closures.
 - **Fallible code without ceremony**: postfix `?` works on `Option` and
   `Result`, returns from the enclosing function with the same return kind, and
   composes with the standard combinators `Option::map`/`map_or`/`and_then`/

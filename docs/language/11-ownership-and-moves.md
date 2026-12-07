@@ -846,8 +846,9 @@ Mutable references to a user struct or enum are supported, including types with 
 
 * `Copy` and `Clone` cannot be implemented (both are derived automatically); `Drop` keeps its special form, and user-defined traits can be implemented since 1.5.0.
 * Lifetime syntax covers references in fields and owned containers: since 2.2.0 a
-  struct, enum or tuple struct field may hold a direct `&'a T`/`&'a mut T` with
-  a declared lifetime parameter; since 2.6.0 a shared reference may also be
+  struct, enum or tuple struct field may hold a direct `&T`/`&mut T`, with or
+  without a lifetime parameter (the annotation became optional in the unreleased change after 2.8.0);
+  since 2.6.0 a shared reference may also be
   stored in a `Vec`, `Box`, `Option`, `Result` or fixed-size array, since
   2.7.0 in tuples and user-defined structs and enums, nested in any combination,
   or captured by a closure, and since 2.8.0 as a `HashMap` value. `Rc` payloads,

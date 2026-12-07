@@ -728,11 +728,12 @@ parameters; the grammar above carries their productions.
   `continue 'outer;`). The colon is required; a missing colon or a label before
   a non-loop item is error `E0001`, and an unknown label is `E0426`. See
   [Loop labels](28-loop-labels.md).
-* **Lifetime parameters and reference fields.** A struct or enum may declare a
-  lifetime parameter (`struct View<'a> { … }`) and use it on reference field
-  types (`&'a T`, `&'a mut T`); an impl block writes the argument the same way
-  (`impl<'a> View<'a> { … }`). A lifetime parameter cannot carry bounds, and
-  `'static` is always valid. See [Lifetimes](29-lifetimes.md).
+* **Lifetime parameters and reference fields.** A reference field needs no
+  lifetime parameter: `struct View { data: &[i64] }` is a complete declaration.
+  The older form may declare a lifetime (`struct View<'a> { data: &'a [i64] }`)
+  and write it on the field and on an impl block
+  (`impl<'a> View<'a> { … }`). A lifetime parameter cannot carry bounds; a
+  `'static` field is rejected. See [Lifetimes](29-lifetimes.md).
 
 `break` with a value (`break 'outer 5;`) still parses — the grammar keeps
 `break expr?`. Since 2.4.0 the value is meaningful: a `loop` expression takes

@@ -2689,10 +2689,18 @@ fn accepts_reference_fields_in_a_struct() {
 }
 
 #[test]
-fn rejects_reference_field_without_a_lifetime() {
+fn accepts_reference_field_without_a_lifetime() {
+    expect_v22_accepted(
+        "v22-implicit-lifetime",
+        "struct Holder {\n    values: &[i64],\n}\n\nfn main() {\n    let values = vec![1i64, 2];\n    let holder = Holder { values: &values };\n    println!(\"{}\", holder.values[0]);\n}\n",
+    );
+}
+
+#[test]
+fn rejects_reference_field_with_an_underscore_lifetime() {
     expect_v22_rejected(
-        "v22-missing-lifetime",
-        "struct Holder {\n    values: &[i64],\n}\n\nfn main() {\n}\n",
+        "v22-underscore-lifetime",
+        "struct Holder {\n    values: &'_ [i64],\n}\n\nfn main() {\n}\n",
         "E0106",
         Some("missing lifetime specifier"),
     );

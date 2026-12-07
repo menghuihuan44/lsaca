@@ -88,9 +88,10 @@ are:
 The 2.6 release adds borrowed containers. It is additive for accepted code: a
 shared reference may now be stored in `Vec<T>`, `Box<T>`, a fixed-size array
 `[T; N]`, `Option<T>` and `Result<T, E>`, nested in any combination, as a struct
-or enum field, a local, a parameter or a return value. A reference field must
-still name a declared lifetime (`E0106`/`E0261`), and a `'static` field remains
-unsupported (`E0498`). The borrow checker tracks a stored reference at
+or enum field, a local, a parameter or a return value. In 2.6 a reference
+field still had to name a declared lifetime (`E0106`/`E0261`); since the
+unreleased post-2.8.0 change the annotation is optional and the older form stays accepted,
+while a `'static` field remains unsupported (`E0498`). The borrow checker tracks a stored reference at
 whole-container granularity until the container's last use, so moving or
 dropping the referent while the container — or a view copied out of it, or a
 temporary `unwrap`/`expect` of a returned container — is live is `E0505`.

@@ -38,7 +38,8 @@ a return type, an element of a `Vec`) is error `E0001`:
 > trait objects are unsized; use `Box<dyn Trait>`, `Rc<dyn Trait>` or `&dyn Trait`
 
 A bare `dyn Trait` is unsized and must stay behind one of these pointers. A
-reference field may itself hold a trait object once its lifetime is declared.
+reference field may itself hold a trait object; no lifetime annotation is
+needed on the field.
 
 ## Creating a trait object
 

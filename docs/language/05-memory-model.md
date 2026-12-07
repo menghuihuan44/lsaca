@@ -730,8 +730,9 @@ That split of responsibility is the whole memory model:
 Version 1.4 also allows mutable borrows of owned heap values: `&mut String`,
 `&mut Vec<T>`, `&mut Rc<T>` and `&mut Box<T>` are legal as parameters, locals and
 return types, and mutating methods work through them. Since 2.2.0 a struct,
-enum or tuple struct may hold a reference field when its declaration names a
-lifetime parameter (`struct View<'a> { data: &'a [i64] }`); such aggregates are
+enum or tuple struct may hold a reference field; the lifetime parameter is
+optional, so `struct View { data: &[i64] }` is the usual spelling and the older
+`struct View<'a> { data: &'a [i64] }` is accepted. Such aggregates are
 `Copy` when every field is a reference. Since 2.7.0 the same reference can sit
 in a tuple or user-defined aggregate element, be nested in any combination, and
 be captured by a closure, and since 2.8.0 it can be a `HashMap` value; moving or

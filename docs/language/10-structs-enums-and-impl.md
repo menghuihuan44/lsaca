@@ -499,8 +499,8 @@ Output:
 ```
 
 Struct and enum fields may themselves be references since 2.2.0: a struct,
-enum or tuple struct can hold a direct `&'a T` or `&'a mut T` field when the
-type declares a named lifetime parameter (see [Reference fields and lifetime
+enum or tuple struct can hold a direct `&T` or `&mut T` field; the lifetime
+parameter is optional (see [Reference fields and lifetime
 parameters](#reference-fields-and-lifetime-parameters) below and
 [Lifetimes](29-lifetimes.md)). Since 2.6.0 a shared reference can also be stored
 in a `Vec`, `Box`, `Option`, `Result` or fixed-size array, since 2.7.0 in
@@ -612,19 +612,19 @@ lsaca: example-17.ls: could not compile example-17.ls due to previous error(s)
 
 ### Reference fields and lifetime parameters
 
-Since 2.2.0 a value type can hold a reference, provided the type is generic over
-a lifetime parameter and every reference field uses it:
+Since 2.2.0 a value type can hold a reference. Since the unreleased change after 2.8.0 the
+field needs no lifetime annotation, and the type needs no lifetime parameter:
 
 ```rust
-struct View<'a> {
-    data: &'a [i64],
-    label: &'a str,
+struct View {
+    data: &[i64],
+    label: &str,
 }
 ```
 
-`View<'a>` is read as "a view borrowing data and a label for some lifetime
-`'a`"; the caller supplies the concrete lifetime, usually by constructing the
-value from locals that outlive it:
+`View` is a complete type name; there is no `View<'a>` argument to write.
+The compiler tracks the borrow through the value, so the caller still has to
+construct it from locals that outlive it:
 
 ```rust
 fn main() {
@@ -636,22 +636,23 @@ fn main() {
 
 The rules are:
 
-* The lifetime parameter is declared with the type (`struct View<'a>`,
-  `enum Node<'a>`, `struct Pair<'a>(&'a i64, &'a i64)`) and named on each
-  reference field (`&'a T`, `&'a mut T`). An elided field reference is
-  `E0106` ("missing lifetime specifier"), whose note asks for a named
-  parameter; a lifetime the type does not declare is `E0261`.
-* An unused lifetime parameter is `E0392` ("lifetime parameter `'a` is never
-  used"), unlike unused type parameters, which are accepted. Since 2.7.0 a
-  lifetime that appears only as a type argument counts as used:
+* A reference field may be written `&T` or `&mut T`; no lifetime is
+  required. The older annotated form `struct View<'a> { data: &'a [i64] }` is
+  still accepted and declares the same type.
+* If a type declares a lifetime parameter, it must be used by a field;
+  otherwise it is `E0392` ("lifetime parameter `'a` is never used"). A field
+  naming a lifetime the type does not declare is `E0261`; a field written with
+  `'_` is `E0106` ("missing lifetime specifier"). Since 2.7.0 a lifetime that
+  appears only as a type argument counts as used:
   `struct Table<'a> { row: Row<'a> }` is accepted.
-* The `'static` lifetime is not a supported field lifetime in 2.8.0:
-  `struct View<'a> { text: &'static str }` is `E0498` ("the 'static lifetime
-  is not supported yet"). Declare a named parameter and use it instead.
-* An `impl` block repeats the parameter: `impl<'a> View<'a> { fn first(&self)
-  -> &i64 { return self.data[0]; } }`. Lifetime parameters are erased before
-  code generation; they do not create generic instantiations and do not change
-  layout.
+* The `'static` lifetime is not a supported field lifetime:
+  `struct View { text: &'static str }` is `E0498` ("the 'static lifetime is
+  not supported yet"). Omit the lifetime, or declare a named parameter and use
+  it.
+* An `impl` block may omit the parameter (`impl View { fn first(&self) -> &i64
+  { return self.data[0]; } }`); the older `impl<'a> View<'a>` form still works.
+  Lifetime parameters are erased before code generation; they do not create
+  generic instantiations and do not change layout.
 * A struct, enum or tuple whose fields are all references is `Copy` following
   the normal rules, so assigning it copies the two-word views and both bindings
   stay usable.
@@ -666,7 +667,9 @@ The rules are:
 * Lifetime checking is deliberately small: it checks that no reference field
   outlives the value it borrows, using the same conservative `E0515`/`E0597`
   rules as locals and returns, with no variance, outlives relations or named
-  lifetime equality. See [Lifetimes](29-lifetimes.md) for the full contract.
+  lifetime equality. A returned aggregate may borrow from every reference input;
+  each input's loan is tracked. See [Lifetimes](29-lifetimes.md) for the full
+  contract.
 
 ### Methods on enums
 

@@ -2542,7 +2542,7 @@ fn v15_feature_errors_are_reported() {
         (
             "bad_store_option_ref_field",
             include_str!("programs/bad_store_option_ref_field.ls"),
-            &["error[E0106]", "missing lifetime specifier"],
+            &["error[E0498]", "the 'static lifetime is not supported yet"],
         ),
         (
             "bad_store_tuple_ref_map_value",

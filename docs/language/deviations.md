@@ -265,25 +265,28 @@ release are listed in [Known limitations](limitations.md); the plan is in
     [Ownership and moves](11-ownership-and-moves.md).
 
 16. **Lightweight lifetimes, not Rust's.** Since 2.2.0 a struct, enum or tuple
-    struct may store direct `&'a T`/`&'a mut T` fields, declared with a lifetime
-    parameter (`struct View<'a> { data: &'a [i64] }`) and named on `impl` blocks
-    (`impl<'a> View<'a>`). Since 2.6.0 a shared reference may also be stored in
-    `Vec`, `Box`, a fixed-size array, `Option` or `Result`; since 2.7.0 in
-    tuples and user-defined structs and enums, nested in any combination, and in
-    a closure capture; since 2.8.0 as a `HashMap` value (for example
-    `HashMap<String, &'a String>`), with keys still owned. A reference field
-    must name a declared lifetime (`E0106`
-    otherwise), a lifetime argument must name a declared parameter (`E0261`),
-    and `'static` is **not** accepted as a field lifetime:
+    struct may store direct `&T`/`&mut T` fields. Since the unreleased change after 2.8.0
+    the field needs no lifetime annotation and the type needs no lifetime
+    parameter (`struct View { data: &[i64] }`); the older annotated form
+    (`struct View<'a> { data: &'a [i64] }`) and `impl<'a> View<'a>` blocks are
+    still accepted. Since 2.6.0 a shared reference may also be stored in `Vec`,
+    `Box`, a fixed-size array, `Option` or `Result`; since 2.7.0 in tuples and
+    user-defined structs and enums, nested in any combination, and in a closure
+    capture; since 2.8.0 as a `HashMap` value (for example
+    `HashMap<String, &'a String>`), with keys still owned. A field written with
+    `'_` is `E0106`; a field naming an undeclared lifetime is `E0261`; a
+    declared but unused lifetime parameter is `E0392`; and `'static` is **not**
+    accepted as a field lifetime:
     `struct View { text: &'static str }` is
-    `error[E0498]: the 'static lifetime is not supported yet`, so every field
-    lifetime must be a declared named parameter. A lifetime used only as a type
-    argument counts as used since 2.7.0, so `struct Table<'a> { rows: Vec<Row<'a>> }`
-    is accepted. The checker is conservative: it has no variance, no outlives
-    relations, does not check that named lifetimes are equal, and extends the
-    `E0515`/`E0597` borrow checks to aggregates. Stored references are tracked at
-    whole-container granularity: a move or drop of the referent while the
-    container, collected `Vec<&T>`, map or closure is live is `E0505`, and
+    `error[E0498]: the 'static lifetime is not supported yet`. A lifetime used
+    only as a type argument counts as used since 2.7.0, so
+    `struct Table<'a> { rows: Vec<Row<'a>> }` is accepted. The checker is
+    conservative: it has no variance, no outlives relations, does not check that
+    named lifetimes are equal, and extends the `E0515`/`E0597` borrow checks to
+    aggregates. A returned aggregate may borrow from every reference input; each
+    input's loan is tracked. Stored references are tracked at whole-container
+    granularity: a move or drop of the referent while the container, collected
+    `Vec<&T>`, map or closure is live is `E0505`, and
     `Option::unwrap`/`expect` and `Result` equivalents transfer the loan.
     Whole-map tracking means `clear` releases the map's loans while `remove` and
     a replaced value keep them conservatively. `Rc` payloads,

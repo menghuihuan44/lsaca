@@ -8,6 +8,17 @@ Release dates before 2.3 were not recorded in the repository. This file was
 reconstructed on 2026-11-15 from the release documentation; entries describe
 user-visible behaviour, not the internal refactoring history.
 
+## [Unreleased]
+
+### Changed
+
+- Reference fields no longer require a lifetime annotation. A field written as
+  `&[i64]` no longer makes the type name carry a lifetime; the older annotated
+  form still compiles, and the compiler tracks the borrow through the
+  aggregate's loans. A field written as `&'_ T` is still rejected with E0106, a
+  `'static` field with E0498, and an undeclared lifetime with E0261. No release
+  version has been assigned to this change yet.
+
 ## [2.8.0] - 2026-12-06
 
 Borrowed maps. A shared reference can now be stored as a HashMap value, and the

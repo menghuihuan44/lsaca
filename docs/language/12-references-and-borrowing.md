@@ -7,9 +7,11 @@ A reference is a **non-owning view of a value that already exists somewhere else
 the underlying value alive and tracks every allocation exactly as before.
 
 References are the second way to avoid copying data (the first is `Rc<T>`, the shared
-*mutable* cell). They are deliberately small: lifetime annotations appear on reference
-fields and on functions that name them (since 2.2.0 a struct, enum or tuple struct
-may hold one). Since 2.6.0 a shared reference may also be stored in a `Vec`, `Box`,
+*mutable* cell). They are deliberately small: lifetime annotations are optional on
+reference fields and on functions that need to name a relation (since 2.2.0 a
+struct, enum or tuple struct may hold a reference; since the unreleased change after 2.8.0
+the lifetime may be omitted entirely). Since 2.6.0 a shared reference may also be
+stored in a `Vec`, `Box`,
 a fixed-size array, `Option` or `Result`; since 2.7.0 tuples, user-defined
 structs and enums accept one too, nested in any combination, and a closure may
 capture a shared reference; since 2.8.0 it may also be stored as a `HashMap`
@@ -1233,8 +1235,8 @@ References are restricted to the places where their lifetime is obvious. They ma
 - reborrowed through other references;
 - mutable references to owned heap values: `&mut String`, `&mut Vec<T>`,
   `&mut Rc<T>` and `&mut Box<T>` (new in version 1.4);
-- reference fields of a struct, enum or tuple struct that declares the lifetime
-  parameter (since 2.2.0);
+- reference fields of a struct, enum or tuple struct, with or without a
+  declared lifetime parameter (since 2.2.0; optional in the unreleased change after 2.8.0);
 - stored inside `Vec<T>`, `Box<T>`, a fixed-size array `[T; N]`, `Option<T>` or
   `Result<T, E>` as a shared reference (since 2.6.0), in tuples or
   user-defined structs and enums (since 2.7.0), nested in any combination, and
@@ -1246,7 +1248,7 @@ They may **not** be:
 
 | Use | Result |
 | --- | --- |
-| stored in a struct, enum or tuple struct field without a declared lifetime | error E0106 (a named lifetime parameter makes the field legal since 2.2.0) |
+| stored in a struct, enum or tuple struct field with the `'_` lifetime | error E0106 (omit the lifetime, or declare a named parameter and use it) |
 | stored in an `Rc` payload or as a mutable-reference element (and, for a map whose value type stores references, reached through a mutable accessor) | error E0498 |
 | captured by a closure as a mutable reference | error E0498 |
 | returned from a function that cannot name its source | error E0106 |
@@ -1255,9 +1257,10 @@ They may **not** be:
 Since 1.5.0 references can be compared with `==`; the comparison reads the
 pointed-to values, so `a == b` is the same as `*a == *b`.
 
-The first example stores a reference in a field without a lifetime parameter:
+The first example stores a reference in a field without any lifetime parameter;
+the field is complete as written:
 
-```ls,compile-fail
+```ls
 struct Holder { value: &i64 }
 fn main() {
     let n = 1;
@@ -1266,17 +1269,14 @@ fn main() {
 }
 ```
 
-Error:
+Output:
 ```text
-error[E0106]: missing lifetime specifier
-  --> example-44.ls:1:24
-   |
- 1 | struct Holder { value: &i64 }
-   |                        ^
-   = note: this reference field needs a named lifetime parameter; declare it on the type and write it on the field, for example struct Item<'a> { field: &'a T }
-
-lsaca: example-44.ls: could not compile example-44.ls due to previous error(s)
+1
 ```
+
+The older annotated form `struct Holder<'a> { value: &'a i64 }` is still
+accepted. A field written with `'_` is the remaining `E0106` case; omit the
+lifetime instead.
 
 A closure may capture a shared reference since 2.7.0. It captures by value and
 takes its own loan on the referent, so moving or dropping the borrowed value
@@ -1464,15 +1464,16 @@ t28 = (*(t27));
 ```
 
 This is also why stored references are checked: a raw pointer carries no lifetime
-information, so a reference field must name its lifetime parameter and a stored
-reference is permitted only where the compiler can prove the referent stays alive.
+information, so a reference field carries a borrow that the checker tracks, and a
+stored reference is permitted only where the compiler can prove the referent
+stays alive. The field itself may omit the lifetime annotation.
 
 ## Diagnostics
 
 | Code | Message (abbreviated) | Typical cause |
 | --- | --- | --- |
-| E0106 | `missing lifetime specifier` | a function returns a reference but has zero or two or more reference parameters, or a reference field has no declared lifetime |
-| E0261 | `use of undeclared lifetime name` | a type path names a lifetime the type does not declare |
+| E0106 | `missing lifetime specifier` | a function returns a reference but has zero or two or more reference parameters, or a field writes the `'_` lifetime |
+| E0261 | `use of undeclared lifetime name` | a reference field names a lifetime the type does not declare |
 | E0498 | `references cannot be stored in this type (found &T)` | a reference in an `Rc` payload, a mutable-reference element, a `'static` reference field, or a mutable accessor (`get_mut`, `entry`, `get_or_insert`, `get_or_insert_with`) on a `HashMap` whose value type stores references |
 | E0498 | `mutable references cannot be captured by closures` | a closure body uses a captured mutable reference |
 | E0499 | `cannot borrow X as mutable more than once at a time` | two overlapping mutable borrows, including two mutable borrows inside one expression |
@@ -1496,10 +1497,11 @@ reference scrutinee directly, bindings become references`.
 Version 1.3.0 introduced references, 1.4.0 added ownership and moves on top of
 them, and 1.5.0 added `==` between references. The current restrictions are:
 
-1. **Lifetime syntax covers reference storage.** A struct, enum or tuple struct may
-   declare `<'a>` and hold `&'a T`/`&'a mut T`; function signatures use the two
-   elision rules or an explicit shared lifetime, and there are no lifetime bounds,
-   outlives relations or `'static` fields (see [Lifetimes](29-lifetimes.md)). Since
+1. **Lifetime syntax covers reference storage.** A struct, enum or tuple struct
+   may hold `&T`/`&mut T` without any lifetime parameter; it may also declare
+   `<'a>` and name it on the fields. Function signatures use the two elision
+   rules or an explicit shared lifetime, and there are no lifetime bounds, outlives
+   relations or `'static` fields (see [Lifetimes](29-lifetimes.md)). Since
    2.6.0 a shared reference may also be stored in `Vec`, `Box`, fixed-size arrays,
    `Option` and `Result`; since 2.7.0 it may also sit in tuples and user-defined
    structs and enums, nested in any combination; since 2.8.0 it may also be a
@@ -1560,7 +1562,8 @@ them, and 1.5.0 added `==` between references. The current restrictions are:
 - A shared reference can be stored in `Vec`, `Box`, a fixed-size array, `Option`,
   `Result`, tuples and user-defined structs and enums, nested in any combination, as
   a field, element, local, parameter or return value, and since 2.8.0 as a
-  `HashMap` value; a reference field must name a declared lifetime. A closure may
+  `HashMap` value; a reference field may omit its lifetime, or declare a
+  lifetime parameter and name it. A closure may
   capture a shared reference. `Rc` payloads, mutable-reference elements and
   mutable-reference closure captures are rejected with `E0498`; so is mutable
   access to a map whose value type stores references. Moving or dropping the

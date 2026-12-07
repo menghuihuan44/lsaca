@@ -1022,7 +1022,6 @@ impl<'a> FnChecker<'a> {
     /// local of the returning function: such references could not outlive the
     /// call. Every carried loan must be derived from an input parameter.
     fn check_aggregate_escape(&mut self, expr: &HExpr) {
-        let expected = self.expected_return_target();
         for entry in self.carried_loans(expr) {
             let loan = entry.loan;
             let target = match self.loans.get(loan) {
@@ -1053,23 +1052,11 @@ impl<'a> FnChecker<'a> {
                         "E0515",
                     );
                 }
-                Target::Param(id, _) => {
-                    if let Some(expected) = expected
-                        && id != expected
-                    {
-                        let returned = self.name(id).to_string();
-                        let wanted = self.name(expected).to_string();
-                        self.error(
-                            expr.span,
-                            format!(
-                                "cannot return a reference derived from {} when the return \
-                                 type borrows from {}",
-                                returned, wanted
-                            ),
-                            "E0515",
-                        );
-                    }
-                }
+                // An aggregate return may legitimately borrow from any of
+                // its reference inputs; only locals and captures would dangle
+                // after the call. (A single-input function is still checked by
+                // the reference-return path above.)
+                Target::Param(_, _) => {}
                 Target::Opaque => {}
             }
         }
@@ -2146,32 +2133,34 @@ impl<'a> FnChecker<'a> {
             && !function.ret.is_ref()
             && self.ty_contains_refs(&function.ret)
         {
-            let source_index = return_source_param(function).or_else(|| {
-                function
-                    .params
-                    .iter()
-                    .position(|param| param.ty.is_ref() || self.ty_contains_refs(&param.ty))
-            });
-            if let Some(source_index) = source_index {
+            // An aggregate return may borrow from every input that is a
+            // reference or that stores references, so carry the loans of all
+            // of them. (A single-source shortcut here would lose the second
+            // loan of a function such as `fn make(a: &i64, b: &i64) -> Pair`.)
+            let mut carried = Vec::new();
+            for (index, param) in function.params.iter().enumerate() {
+                if !param.ty.is_ref() && !self.ty_contains_refs(&param.ty) {
+                    continue;
+                }
                 let source = if function.is_method() {
-                    if source_index == 0 {
+                    if index == 0 {
                         receiver.as_deref()
                     } else {
-                        args.get(source_index - 1)
+                        args.get(index - 1)
                     }
                 } else {
-                    args.get(source_index)
+                    args.get(index)
                 };
                 if let Some(source) = source {
-                    let mut carried = self.carried_loans(source);
+                    carried.extend(self.carried_loans(source));
                     carried.extend(self.referent_loans(source));
-                    // A source without stored loans still goes through the
-                    // generic call path, which records the loan of a
-                    // `&mut self` method on the receiver place.
-                    if !carried.is_empty() {
-                        return carried;
-                    }
                 }
+            }
+            // A source without stored loans still goes through the generic
+            // call path, which records the loan of a `&mut self` method on
+            // the receiver place.
+            if !carried.is_empty() {
+                return carried;
             }
         }
         // `unwrap`/`expect` move the payload out of the receiver, so the
@@ -4280,6 +4269,66 @@ mod tests {
                  let view = &holder.text;
                  let gone = owned;
                  let n = (**view).len();
+             }",
+            "E0505",
+        );
+    }
+
+    #[test]
+    fn implicit_reference_field_lifetime_still_tracks_the_loan() {
+        expect_rejected_with_stdlib(
+            "struct View {
+                 data: &String,
+             }
+             fn main() {
+                 let owned = String::from(\"hello\");
+                 let view = View { data: &owned };
+                 let gone = owned;
+                 let n = view.data.len();
+                 println!(\"{} {}\", n, gone.len());
+             }",
+            "E0505",
+        );
+    }
+
+    #[test]
+    fn implicit_multi_input_aggregate_return_tracks_every_loan() {
+        expect_rejected_with_stdlib(
+            "struct Pair {
+                 left: &String,
+                 right: &String,
+             }
+             fn make(a: &String, b: &String) -> Pair {
+                 Pair { left: a, right: b }
+             }
+             fn main() {
+                 let a = String::from(\"a\");
+                 let b = String::from(\"b\");
+                 let pair = make(&a, &b);
+                 let gone = a;
+                 println!(\"{} {} {}\", pair.left, pair.right, gone.len());
+             }",
+            "E0505",
+        );
+    }
+
+    #[test]
+    fn implicit_method_aggregate_return_tracks_the_receiver_loan() {
+        expect_rejected_with_stdlib(
+            "struct View {
+                 data: &String,
+             }
+             impl View {
+                 fn duplicate(&self) -> View {
+                     View { data: self.data }
+                 }
+             }
+             fn main() {
+                 let owner = String::from(\"hello\");
+                 let view = View { data: &owner };
+                 let copy = view.duplicate();
+                 let gone = owner;
+                 println!(\"{} {}\", copy.data.len(), gone.len());
              }",
             "E0505",
         );

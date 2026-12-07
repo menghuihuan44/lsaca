@@ -3151,10 +3151,10 @@ fn main() {
     }
 
     #[test]
-    fn requires_a_lifetime_on_reference_struct_fields() {
-        // Since v2.2 a struct field may hold one shared reference, but the
-        // lifetime must be spelled out: the field would otherwise dangle.
-        let diagnostics = analyze(
+    fn allows_implicit_lifetimes_on_reference_struct_fields() {
+        // Field lifetimes are inferred: the checker tracks the aggregate's
+        // loans directly, so the user does not write a lifetime parameter.
+        expect_ok(
             r#"struct Holder {
     value: &i64,
 }
@@ -3165,12 +3165,54 @@ fn main() {
     println!("{}", holder.value);
 }"#,
         );
-        assert!(
-            has_code(&diagnostics, "E0106"),
-            "{:?}",
-            messages(&diagnostics)
+    }
+
+    #[test]
+    fn allows_implicit_lifetimes_on_user_defined_types() {
+        // A user type may store references without naming a lifetime: struct
+        // and enum fields, tuple elements, multi-input returns and an impl
+        // block that omits the type's lifetime parameters all work.
+        expect_ok(
+            r#"struct View {
+    data: &[i64],
+    first: Option<&i64>,
+}
+
+enum Token {
+    Word(&i64),
+    Number(i64),
+}
+
+struct Pair {
+    left: &i64,
+    right: &i64,
+}
+
+impl View {
+    fn first_value(self) -> i64 {
+        *self.first.unwrap()
+    }
+}
+
+fn make(a: &i64, b: &i64) -> Pair {
+    Pair { left: a, right: b }
+}
+
+fn main() {
+    let values = vec![1, 2, 3];
+    let a = 4;
+    let b = 5;
+    let view = View { data: &values, first: Some(&a) };
+    let pair = make(&a, &b);
+    let token = Token::Word(&a);
+    let width = match token {
+        Token::Word(value) => *value as usize,
+        Token::Number(number) => number as usize,
+    };
+    let first = view.first_value();
+    println!("{} {} {} {}", first, pair.left, pair.right, width);
+}"#,
         );
-        assert!(has_message(&diagnostics, "missing lifetime specifier"));
     }
 
     #[test]
@@ -6290,22 +6332,18 @@ fn main() {
     }
 
     #[test]
-    fn borrowed_map_fields_need_a_declared_lifetime() {
-        let diagnostics = expect_errors(
+    fn allows_implicit_lifetimes_on_borrowed_map_fields() {
+        expect_ok(
             r#"struct Table {
     map: HashMap<i64, &String>,
 }
 
 fn main() {
     let text = String::from("hi");
-    let table = Table { map: HashMap::from(vec![(1, &text)]) };
+    let mut table = Table { map: HashMap::new() };
+    table.map.insert(1, &text);
     println!("{}", table.map.len());
 }"#,
-        );
-        assert!(
-            has_code(&diagnostics, "E0106"),
-            "{:?}",
-            messages(&diagnostics)
         );
     }
 

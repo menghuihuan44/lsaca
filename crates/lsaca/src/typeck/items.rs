@@ -866,11 +866,11 @@ impl<'a> Checker<'a> {
 
     /// Validate the lifetimes written on struct or enum fields (v2.2).
     ///
-    /// A reference field must carry a named lifetime declared by the item
-    /// (E0106 when missing, E0261 when undeclared). Declared but unused lifetime
-    /// parameters are reported with E0392 for user code; the standard library is
-    /// exempt so that forward-looking declarations do not surface as internal
-    /// errors.
+    /// A reference field may omit its lifetime (implicit) or carry a named
+    /// lifetime declared by the item (E0261 when undeclared, E0106 when written
+    /// as `'_`, E0498 when `'static`). Declared but unused lifetime parameters
+    /// are reported with E0392 for user code; the standard library is exempt so
+    /// that forward-looking declarations do not surface as internal errors.
     fn check_decl_field_lifetimes(
         &mut self,
         generics: &[ast::GenericParam],
@@ -906,18 +906,14 @@ impl<'a> Checker<'a> {
                 mutable,
                 lifetime,
                 inner,
-                span,
+                ..
             } => {
                 let _ = mutable;
                 match lifetime {
                     None => {
-                        self.error_code_note(
-                            "missing lifetime specifier".to_string(),
-                            *span,
-                            "E0106",
-                            "this reference field needs a named lifetime parameter; declare it on the type and write it on the field, for example struct Item<'a> { field: &'a T }"
-                                .to_string(),
-                        );
+                        // Elided field lifetimes are implicit: the checker
+                        // tracks the aggregate's loans directly, so a user
+                        // type does not need a named lifetime parameter.
                     }
                     Some(lifetime) if lifetime.name == "static" => {
                         self.error_code_note(

@@ -1,6 +1,6 @@
-// A reference stored in a field must name a declared lifetime (E0106).
+// A 'static reference cannot be stored in a field (E0498).
 struct Maybe {
-    value: Option<&i64>,
+    value: Option<&'static i64>,
 }
 
 fn main() {

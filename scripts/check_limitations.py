@@ -514,8 +514,8 @@ fn main() {
 }
 """,
     ),
-    # Reference storage: an Option<&T> field is still rejected, while the same
-    # type is already a legal value type (local, parameter, return value).
+    # Reference storage: an Option<&T> field is accepted with an explicit
+    # lifetime parameter or with the lifetime omitted entirely.
     Case(
         area="Reference storage",
         name="option_reference_field",
@@ -527,14 +527,12 @@ fn main() {}
     ),
     Case(
         area="Reference storage",
-        name="option_reference_field_missing_lifetime",
+        name="option_reference_field_implicit_lifetime",
         source="""\
 struct Holder { item: Option<&i64> }
 
 fn main() {}
 """,
-        code="E0106",
-        contains=("missing lifetime specifier",),
     ),
     Case(
         area="Reference storage",

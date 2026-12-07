@@ -290,8 +290,8 @@ Output:
 1 2
 ```
 
-A reference array field follows the same lifetime rule as any stored reference
-and must name a declared lifetime.
+A reference array field follows the same rules as any stored reference: the
+lifetime annotation is optional, and the older `&'a [T]` form is also accepted.
 
 ## Known limitations in 2.8.0
 
@@ -299,9 +299,9 @@ and must name a declared lifetime.
   method. Fixed-size array patterns work since 2.4.0: `let [a, b] = [1, 2];`
   and patterns such as `[1, x, y]`.
 * Array elements may be shared references since 2.6.0 (see above), including
-  arrays of user-defined types whose fields carry a declared lifetime; an array
-  can also nest inside a `Vec`, `Box`, `Option` or `Result`. Mutable-reference
-  elements are still rejected with `E0498`.
+  arrays of user-defined types whose fields store references; an array can also
+  nest inside a `Vec`, `Box`, `Option` or `Result`. Mutable-reference elements
+  are still rejected with `E0498`.
 * The length must be an integer literal or an integer `const`; there are no
   const generics and no general constant expressions in type positions.
 * There is no runtime-length array; use [`Vec`](15-standard-library.md#vec) when
