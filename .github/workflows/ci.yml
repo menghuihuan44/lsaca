@@ -17,8 +17,8 @@
 #                and build one generated project through CMake + Ninja
 #   docs-examples run every runnable documentation example against the release
 #                compiler and compare stdout, exit code and panic messages
-#   real-programs compile and run the json/markdown/lisp/wordstats example
-#                programs with both the compiler and their C references,
+#   real-programs compile and run the json/markdown/lisp/wordstats/lineindex
+#                example programs with both the compiler and their C references,
 #                against goldens
 #   site         validate the markdown documentation (internal links, external
 #                files, documented version claims, benchmark tables, limitation
@@ -577,11 +577,12 @@ jobs:
           key: real-programs
       - name: Build the release CLI
         run: cargo build --release -p lsaca-cli
-      # The four real programs (a JSON pretty-printer, a markdown renderer, a
-      # Lisp interpreter and a word-statistics tool) exercise the compiler end to
-      # end.  Their stdout must match the committed goldens byte for byte, and
-      # the hand-written C references must produce the same goldens, so the
-      # compiler cannot silently diverge from the reference implementations.
+      # The five real programs (a JSON pretty-printer, a markdown renderer, a
+      # Lisp interpreter, a word-statistics tool and a line indexer) exercise the
+      # compiler end to end. Their stdout must match the committed goldens byte
+      # for byte, and the hand-written C references must produce the same
+      # goldens, so the compiler cannot silently diverge from the reference
+      # implementations.
       - name: Run the real example programs
         shell: bash
         run: |

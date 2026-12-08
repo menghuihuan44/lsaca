@@ -15,6 +15,37 @@ This repository is a complete rewrite of an earlier C17 implementation. The
 pipeline, the runtime, the memory model, the grammar and the back end were
 redesigned rather than ported.
 
+Contributions are welcome; [CONTRIBUTING.md](CONTRIBUTING.md) explains how to
+set up, what each kind of change needs, and where to start.
+
+## Design goals
+
+Three goals decide what lsaca accepts, what it refuses and what a release must
+prove. The first two are what the language optimizes for; the third is a
+constraint that is never traded away.
+
+1. **Learnable and ergonomic.** A Rust user should feel at home, and a newcomer
+   should not need a lecture on lifetimes to be productive. The surface stays
+   deliberately small: Rust-like syntax, ownership and moves, reference fields
+   without required lifetime annotations, a standard library written in lsaca
+   itself, and no user-defined macros or derive attributes. Every deviation
+   from Rust is listed in
+   [docs/language/deviations.md](docs/language/deviations.md) and has a reason.
+2. **Predictable performance and memory.** Programs compile ahead of time to
+   C17 with no VM, no tracing collector and no stop-the-world pause. ORC frees
+   values deterministically, `Drop` runs at the release point, and the cycle
+   collector is part of the runtime rather than a hidden service. Performance
+   is measured every release: the 3.0.0 matrix has a median of 1.23x C, and the
+   target is 1.3x or better.
+3. **Honest and verifiable.** A promise is not documentation until a gate
+   executes it. Every documented example runs in CI, every diagnostic has a
+   code and an entry, every limitation is tested, every release has a frozen
+   contract, and every third release audits what was removed. Unimplemented
+   features are listed with workarounds rather than emulated.
+
+The longer rationale, including what lsaca deliberately does not optimize for,
+is in [docs/development/design-goals.md](docs/development/design-goals.md).
+
 The current release is **3.0.0**, the single-threaded-stability release.
 The 3.0 series is specified as a single-threaded language: one program thread,
 non-atomic `Rc<T>`, and the ORC cycle collector running on the program thread.
@@ -960,8 +991,8 @@ The manual is split into one detailed page per topic under [docs/](docs/):
   and a table linking every chapter and the standard-library reference.
 - [docs/language/01-getting-started.md](docs/language/01-getting-started.md)
   through
-  [docs/language/30-from-try.md](docs/language/30-from-try.md) -
-  the 30-chapter language manual: getting started, program structure, lexical
+  [docs/language/32-unsafe-and-ffi.md](docs/language/32-unsafe-and-ffi.md) -
+  the 32-chapter language manual: getting started, program structure, lexical
   structure, types, the memory model, variables and mutability, operators,
   statements and control flow, functions, structs/enums/`impl`, ownership and
   moves, references and borrowing, pattern matching, closures, the standard
@@ -989,6 +1020,8 @@ The manual is split into one detailed page per topic under [docs/](docs/):
   deviations from Rust.
 - [docs/language/limitations.md](docs/language/limitations.md) - the verified
   limitations of the current release.
+- [docs/development/README.md](docs/development/README.md) - the development
+  handbook: design goals, contribution recipes, quality gates and architecture.
 - [docs/language/21-benchmarks.md](docs/language/21-benchmarks.md) - benchmark
   methodology, per-workload analysis and the measured numbers.
 - [docs/language/23-modules.md](docs/language/23-modules.md) and
@@ -1166,27 +1199,29 @@ under [benchmarks/results/archive/v3.0/](benchmarks/results/archive/v3.0/).
 ## Testing
 
 ```sh
-cargo test --workspace   # 1,080 unit + 22 end-to-end + 123 robustness + 4 release-gate + 69 CLI tests
+cargo test --workspace   # 1,080 unit + 22 end-to-end + 2 module audits + 123 robustness
+                         # + 3 feature gates + 4 release gates + 69 CLI tests = 1,303 total
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 ```
 
-`cargo test --workspace` runs 1,080 unit tests across the compiler
-library - including the lexer, parser, type checker, borrow checker, move
-checker, C code generator and the embedded standard library loader - plus 22
-end-to-end test functions that compile and run more than 160 programs: single
-files under `crates/lsaca/tests/programs/`, the six FFI acceptance programs
-under `crates/lsaca/tests/programs/cffi/` with their eleven compile-fail
-negatives, the five real programs under
-`examples/programs/` whose output is compared byte for byte with stored golden
-files, module trees under
+`cargo test --workspace` runs 1,303 tests. The compiler library contributes
+1,080 unit tests - including the lexer, parser, type checker, borrow checker,
+move checker, C code generator and the embedded standard library loader - and
+there are 22 end-to-end test functions that compile and run more than 160
+programs: single files under `crates/lsaca/tests/programs/`, the six FFI
+acceptance programs under `crates/lsaca/tests/programs/cffi/` with their eleven
+compile-fail negatives, the five real programs under `examples/programs/` whose
+output is compared byte for byte with stored golden files, module trees under
 `tests/programs/modules/`, package projects (including path dependencies)
 under `tests/packages/`, and IO/FS fixtures that run in a private scratch
 directory with controlled stdin and environment. They are skipped when no C
-compiler is available. `crates/lsaca/tests/modules_audit.rs` replays a 60-case
-module and visibility corpus, and `crates/lsaca/tests/robustness.rs` fuzzes the
-module, manifest and package loaders with malformed input under timeouts.
+compiler is available. The rest are two module audits (a 60-case module and
+visibility corpus), 123 robustness tests (malformed module, manifest and package
+input under timeouts), one feature gate each for v2.3, v2.4 and v2.5, the four
+v3.0 single-threaded-release checks in `crates/lsaca/tests/v30_contract.rs`,
+and 69 CLI tests.
 
 The C runtime has its own 10,357-check suite (`runtime/test/main.c`, including
 ORC stress, HashMap and Phase C IO tests) plus a 121-check Windows smoke script
@@ -1318,6 +1353,36 @@ run can therefore be inspected from the Actions page or downloaded with
 CI also builds emitted projects through CMake. In a confined environment where
 child processes cannot spawn CMake/Ninja, set `LSACA_SKIP_CMAKE_TESTS=1` to skip
 only that CLI test; the dedicated CI job still covers the CMake backend.
+
+## Contributing
+
+Contributions are welcome: compiler, runtime, standard library, CLI, tests,
+documentation and benchmarks all need help. You do not need to be a compiler
+engineer to start; fixing a broken documentation example or adding a regression
+test is a complete contribution.
+
+- [CONTRIBUTING.md](CONTRIBUTING.md) - setup, the contribution contract, and
+  the workflow from issue to pull request.
+- [docs/development/contributing.md](docs/development/contributing.md) - the
+  detailed handbook: language, standard-library, CLI, diagnostic and
+  documentation changes, with the commands that verify each one.
+- [docs/development/quality-gates.md](docs/development/quality-gates.md) -
+  every check CI runs, what it proves, and how to run it locally.
+- [docs/development/architecture.md](docs/development/architecture.md) - the
+  pipeline, crate map and test layers, for finding where a change belongs.
+- [docs/development/design-goals.md](docs/development/design-goals.md) - the
+  priorities behind the feature and release decisions.
+
+Look for issues labelled `good first issue`; if none are open, a small
+documentation fix or a new regression test is a useful place to begin. For a
+larger change, open an issue first so the design can be agreed before the code
+is written. Language and standard-library surface changes need an RFC in
+[rfcs/](rfcs/) and a place in a release contract; the process is described in
+[ROADMAP.md](ROADMAP.md#work-process).
+
+This project follows [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md). Please report
+security problems according to [SECURITY.md](SECURITY.md) rather than in a
+public issue.
 
 ## Release history
 
@@ -1544,8 +1609,13 @@ scripts/                 benchmark harness (bench.py), report generator
                          (docsite.py), standard-library embedder
                          (gen_stdlib_embed.py) and Unicode table generator
 docs/                    the documentation: docs/README.md is the hub, 32 language
-                         chapters, the tutorial and the standard-library reference
+                         chapters, the tutorial, the standard-library reference and
+                         the development handbook in docs/development/
+CONTRIBUTING.md          the short contributor guide and contribution contract
+CODE_OF_CONDUCT.md       community expectations
+SECURITY.md              how to report a vulnerability privately
 .github/workflows/       CI, benchmark smoke, benchmark matrix and GitHub Pages
+.github/ISSUE_TEMPLATE/  bug and feature-request issue forms
 ```
 
 ## License

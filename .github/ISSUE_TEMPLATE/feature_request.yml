@@ -1,0 +1,66 @@
+name: Feature request
+description: Propose a language, standard-library, CLI, tooling or documentation change.
+title: "proposal: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        lsaca keeps its surface small on purpose. A proposal is strongest when it
+        starts from a real program that cannot be written today, not from a
+        comparison table.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to write, and what blocks it today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: The smallest surface change that solves the problem.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and workarounds
+      description: What can be done today, and why is it not enough?
+    validations:
+      required: false
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - language
+        - standard library
+        - CLI and tooling
+        - documentation
+        - performance
+        - other
+    validations:
+      required: true
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope and compatibility
+      description: Does this change existing programs, diagnostics or documented behaviour? Is an RFC needed?
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I have read the known limitations and deviations pages.
+          required: true
+        - label: I understand that a language or standard-library surface change needs an RFC and a release-contract item.
+          required: true

@@ -9,11 +9,13 @@ result is a normal native executable. CMake is optional: pass `--cmake` to
 build through the emitted CMake project instead.
 
 This documentation set is the reference for the language as of version 3.0.0.
-It has two entry points: a hands-on [tutorial](tutorial/README.md) that teaches
-the language in order, and a [language reference](language/README.md) that
-states every rule. The reference is the authority; the tutorial is the guided
-path. Every runnable example on these pages has been executed against the
-compiler by the documentation gates.
+It has two entry points for learning the language: a hands-on
+[tutorial](tutorial/README.md) that teaches the language in order, and a
+[language reference](language/README.md) that states every rule. The reference is
+the authority; the tutorial is the guided path. For contributing, the
+[development handbook](development/README.md) covers setup, quality gates,
+architecture and the release process. Every runnable example on these pages has
+been executed against the compiler by the documentation gates.
 
 ## Start here
 
@@ -26,6 +28,7 @@ compiler by the documentation gates.
 | Browse the standard library API | [Standard library reference](stdlib/README.md) |
 | Know what is missing and why | [Known limitations](language/limitations.md) and [Deviations from Rust](language/deviations.md) |
 | See what changed in each release | [Release history](releases.md) |
+| Contribute code, tests or documentation | [Development handbook](development/README.md) |
 
 A first taste:
 
@@ -75,6 +78,10 @@ The `?` operator returns early from `quarter` when `half` returns `None`. The
   rather than emulated silently. Each release has a frozen contract, and the
   documentation gates execute the examples on these pages.
 
+The [design goals](development/design-goals.md) explain the priorities behind
+these choices, what they cost, and what lsaca deliberately does not optimize
+for.
+
 ## Documentation map
 
 ### Learn
@@ -108,6 +115,10 @@ The `?` operator returns early from `quarter` when `half` returns `None`. The
   workarounds and the release that is expected to close them.
 * [Deviations from Rust](language/deviations.md) — the deliberate, numbered
   design differences.
+* [Development handbook](development/README.md) — contributor setup, quality
+  gates, architecture, contribution recipes and review expectations.
+* [Design goals](development/design-goals.md) — the three priorities behind the
+  language, the runtime and the release process.
 * [v3.0 subtraction audit](development/subtraction-audit-3.0.md) — what the
   3.0 release removed, what replaced it, and what it retained.
 * [Architecture decisions](../adr/README.md) — decisions that outlive one

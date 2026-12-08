@@ -1122,7 +1122,24 @@ class Site:
         )
         add_group("Standard library", stdlib)
 
-        project_keys = ["releases.md", "status-traceability.md", "development/subtraction-audit-3.0.md"]
+        development_order = {
+            "development/README.md": 0,
+            "development/design-goals.md": 1,
+            "development/contributing.md": 2,
+            "development/quality-gates.md": 3,
+            "development/architecture.md": 4,
+            "development/subtraction-audit-3.0.md": 5,
+        }
+        development = sorted(
+            [page for page in self.pages if page.rel.parts[0] == "development"],
+            key=lambda page: (
+                development_order.get(page.rel.as_posix(), 6),
+                page.rel.as_posix(),
+            ),
+        )
+        add_group("Development", development)
+
+        project_keys = ["releases.md", "status-traceability.md"]
         project = [by_rel[key] for key in project_keys if key in by_rel]
         add_group("Project", project)
 
@@ -1163,7 +1180,7 @@ class Site:
             '<a class="site-title" href="{0}">{1}</a>'.format(
                 html.escape(home_href, quote=True), html.escape(self.site_title or "lsaca", quote=False)
             ),
-            '<span class="site-subtitle">Tutorial, language reference, and standard library</span>',
+            '<span class="site-subtitle">Tutorial, language reference, standard library, and development handbook</span>',
             "</header>",
             '<div class="layout">',
             '<nav class="sidebar" aria-label="Documentation">',

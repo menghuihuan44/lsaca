@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: lsaca documentation
+    url: https://menghuihuan44.github.io/lsaca/
+    about: Tutorial, language reference, standard library and known limitations.
+  - name: Contributing guide
+    url: https://github.com/menghuihuan44/lsaca/blob/main/CONTRIBUTING.md
+    about: Setup, the contribution contract, quality gates and the review workflow.

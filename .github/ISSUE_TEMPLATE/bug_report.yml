@@ -1,0 +1,85 @@
+name: Bug report
+description: Report a compiler, runtime, CLI or documentation bug.
+title: "bug: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. A minimal reproducer is the
+        most useful thing you can include.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: The observed behaviour and the behaviour you expected.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproducer
+    attributes:
+      label: Minimal reproducer
+      description: A complete lsaca program or the exact commands that show the problem.
+      render: text
+      placeholder: |
+        fn main() {
+            println!("hello");
+        }
+    validations:
+      required: true
+
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      description: The command that triggered the problem.
+      placeholder: "lsaca run repro.ls"
+    validations:
+      required: true
+
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: Paste the full diagnostic or the wrong output. Remove paths you do not want to share.
+      render: text
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: lsaca version
+      description: The output of "lsaca version".
+      placeholder: "lsaca 3.0.0"
+    validations:
+      required: true
+
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: Operating system and architecture.
+      placeholder: "Windows 11 x86_64 / Ubuntu 24.04 arm64"
+    validations:
+      required: true
+
+  - type: input
+    id: ccompiler
+    attributes:
+      label: C compiler
+      description: The compiler used for the native build.
+      placeholder: "gcc 15.2.0 (MSYS2 UCRT64)"
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched the documentation and existing issues for this problem.
+          required: true
+        - label: This is not a security report; security reports follow SECURITY.md.
+          required: true
