@@ -20,31 +20,45 @@ set up, what each kind of change needs, and where to start.
 
 ## Design goals
 
-Three goals decide what lsaca accepts, what it refuses and what a release must
-prove. The first two are what the language optimizes for; the third is a
-constraint that is never traded away.
+Three user-facing goals decide what lsaca optimizes for. They are ordered: ease
+of learning and writing comes first, performance second, and a standard library
+that covers everyday work third. The engineering discipline that keeps these
+promises is described after the goals; it is a constraint on how the project
+works, not a fourth goal.
 
-1. **Learnable and ergonomic.** A Rust user should feel at home, and a newcomer
-   should not need a lecture on lifetimes to be productive. The surface stays
-   deliberately small: Rust-like syntax, ownership and moves, reference fields
-   without required lifetime annotations, a standard library written in lsaca
-   itself, and no user-defined macros or derive attributes. Every deviation
-   from Rust is listed in
-   [docs/language/deviations.md](docs/language/deviations.md) and has a reason.
-2. **Predictable performance and memory.** Programs compile ahead of time to
-   C17 with no VM, no tracing collector and no stop-the-world pause. ORC frees
-   values deterministically, `Drop` runs at the release point, and the cycle
-   collector is part of the runtime rather than a hidden service. Performance
-   is measured every release: the 3.0.0 matrix has a median of 1.23x C, and the
-   target is 1.3x or better.
-3. **Honest and verifiable.** A promise is not documentation until a gate
-   executes it. Every documented example runs in CI, every diagnostic has a
-   code and an entry, every limitation is tested, every release has a frozen
-   contract, and every third release audits what was removed. Unimplemented
-   features are listed with workarounds rather than emulated.
+1. **Easy to learn, use and write.** The target is a language a user can become
+   productive in without the long ramp that Rust's full surface can require.
+   Syntax and ownership stay Rust-adjacent, but the surface is deliberately
+   small: no user-defined macros, no derive attributes, and no required lifetime
+   annotations on reference fields. The tutorial takes a reader from the first
+   program to collections, error handling, generics and a real command-line
+   program, and every chapter's examples run. Success means a user can write a
+   small, useful, runnable program without fighting the type system or the
+   toolchain.
+2. **Performance without anxiety.** lsaca is compiled ahead of time to C17, with
+   no VM, no tracing collector and no stop-the-world pause. Users should think
+   about their algorithm, not about whether the runtime will surprise them.
+   Performance is measured every release: the 3.0.0 matrix has a median of
+   1.23x C, typical cold builds are around a second, and the target is 1.3x or
+   better. The goal is "fast enough that it is not the thing you worry about",
+   not "the fastest language in every benchmark".
+3. **A standard library that is rich and convenient.** The standard library is written in
+   lsaca itself and is meant to cover the common job: strings and Unicode,
+   vectors, hash maps and sets, iterators, options and results, file and path
+   handling, console and stream IO, environment and process control, TCP and UDP,
+   time, math, formatting, error handling, and the FFI types. A user should not
+   have to leave the language and hunt for a third-party package to write an
+   ordinary tool. There is no package registry by design; path dependencies
+   exist for local packages, and a missing common facility is treated as a
+   standard-library gap to fix, not as an instruction to search elsewhere.
 
-The longer rationale, including what lsaca deliberately does not optimize for,
-is in [docs/development/design-goals.md](docs/development/design-goals.md).
+Honesty is how these goals are kept, not a separate feature goal: every
+runnable example is executed by a gate, every diagnostic has a stable code,
+every limitation is tested, every release has a frozen contract, and every third
+release audits what was removed. A feature is claimed because a check runs it,
+not because a page describes it. The details are in
+[docs/development/design-goals.md](docs/development/design-goals.md) and
+[docs/development/quality-gates.md](docs/development/quality-gates.md).
 
 The current release is **3.0.0**, the single-threaded-stability release.
 The 3.0 series is specified as a single-threaded language: one program thread,

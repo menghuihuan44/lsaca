@@ -51,8 +51,8 @@ The short rules:
 
 ## Read next
 
-* [Design goals](docs/development/design-goals.md) - the three priorities behind
-  the language and the release decisions.
+* [Design goals](docs/development/design-goals.md) - the three user-facing
+  goals, in order, and the discipline that keeps them honest.
 * [Contributing handbook](docs/development/contributing.md) - detailed recipes
   for language, standard-library, CLI, diagnostic, performance and
   documentation work.

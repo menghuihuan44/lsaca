@@ -60,27 +60,29 @@ The `?` operator returns early from `quarter` when `half` returns `None`. The
 
 ## Why lsaca?
 
-* **Rust's ergonomics, a smaller surface.** Familiar declarations, expressions
-  and control flow, ownership with moves and `Drop`, automatically derived
-  `Copy`/`Clone`, generics, traits, iterators and `HashMap`. No macros beyond
-  the built-in formatting and assertion macros, no derive attributes, no
-  external crates.
-* **Memory safety without a tracing collector.** Values are managed by **ORC**:
-  automatic reference counting plus a Bacon–Rajan trial-deletion cycle
-  collector. Acyclic data is freed deterministically when its last owner is
-  released; cycles are collected automatically; there is no stop-the-world
-  tracing GC.
-* **Predictable native output.** The compiler emits readable C17 plus a vendored
-  runtime and links it with the system C compiler. `lsaca emit-c` writes the
-  complete C project, including `CMakeLists.txt`, when you want to inspect or
-  embed it.
+* **Learn and write quickly.** Familiar declarations, expressions and control
+  flow, ownership with moves and `Drop`, automatically derived
+  `Copy`/`Clone`, generics, traits, iterators and `HashMap`. The surface is
+  deliberately small, reference fields do not require lifetime annotations, and
+  the tutorial goes from the first program to a real command-line program
+  without sending the reader to third-party material.
+* **Performance without anxiety.** The compiler emits readable C17 plus a
+  vendored runtime and links it with the system C compiler. There is no VM, no
+  tracing GC and no stop-the-world pause; ORC frees acyclic data deterministically
+  and the 3.0.0 matrix runs at a median of 1.23x C. Performance is measured every
+  release and guarded against regressions.
+* **A standard library that is rich and convenient.** Strings and Unicode, collections,
+  iterators, errors, formatting, file and path IO, environment and process
+  control, networking, time and math are part of the language distribution.
+  Ordinary tools should not need a third-party package; there is no registry by
+  design, and a missing common facility is a standard-library gap to fix.
 * **Honest limits.** Features that do not exist are listed with workarounds
   rather than emulated silently. Each release has a frozen contract, and the
-  documentation gates execute the examples on these pages.
+  documentation gates execute the examples on these pages. This is the
+  engineering discipline behind the goals, not a fourth goal.
 
-The [design goals](development/design-goals.md) explain the priorities behind
-these choices, what they cost, and what lsaca deliberately does not optimize
-for.
+The [design goals](development/design-goals.md) explain the order of these
+priorities, what they cost, and what lsaca deliberately does not optimize for.
 
 ## Documentation map
 
@@ -117,8 +119,8 @@ for.
   design differences.
 * [Development handbook](development/README.md) — contributor setup, quality
   gates, architecture, contribution recipes and review expectations.
-* [Design goals](development/design-goals.md) — the three priorities behind the
-  language, the runtime and the release process.
+* [Design goals](development/design-goals.md) — the three user-facing goals,
+  in order, and the engineering discipline that keeps them honest.
 * [v3.0 subtraction audit](development/subtraction-audit-3.0.md) — what the
   3.0 release removed, what replaced it, and what it retained.
 * [Architecture decisions](../adr/README.md) — decisions that outlive one
