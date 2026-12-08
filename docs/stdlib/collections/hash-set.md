@@ -1,6 +1,6 @@
 # hash_set: HashSet<T>
 
-**Status in 2.9.0.** Implemented in `stdlib/src/collections.ls`. Version 2.3.0
+**Status in 3.0.0.** Implemented in `stdlib/src/collections.ls`. Version 2.3.0
 added `HashSet::from(Vec<T>)`; version 2.4.0 adds `HashSet::extend(Vec<T>)`.
 Version 2.5.0 renames the set-algebra method `union` to `union_with`, because
 `union` is now a reserved keyword.

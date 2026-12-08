@@ -1,6 +1,6 @@
 # deque: VecDeque<T>
 
-**Status in 2.9.0.** Implemented in `stdlib/src/collections.ls`. Version 2.4.0
+**Status in 3.0.0.** Implemented in `stdlib/src/collections.ls`. Version 2.4.0
 adds `with_capacity`, `from`, `get_mut`, `front`, `back` and `to_vec`.
 
 `VecDeque<T>` is a double-ended queue: a growable `Vec<T>` with values ordered

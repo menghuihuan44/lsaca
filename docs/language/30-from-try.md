@@ -117,7 +117,7 @@ impl From<ParseIntError> for AppError {
 }
 ```
 
-## Known limitations in 2.9.0
+## Known limitations in 3.0.0
 
 * `?` applies to `Result` only; there is no `Option` conversion and no
   `Try` trait.

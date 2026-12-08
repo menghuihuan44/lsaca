@@ -7,7 +7,7 @@ language: `HashMap` (available since 1.5 and migrated to the `std` crate in
 
 ## Containers
 
-| Container | Page | Status in 2.9.0 | Iteration order | Key or element types |
+| Container | Page | Status in 3.0.0 | Iteration order | Key or element types |
 | --- | --- | --- | --- | --- |
 | `HashMap<K, V>` | [hash_map](hash-map.md) | API migrated from 1.7; borrowed `get`/`get_mut` in 2.2.0, borrowed iteration plus `from` in 2.3.0, `get_or_insert`/`get_or_insert_with` in 2.4.0, borrowed `Entry` and shared-reference values in 2.8.0 | internal slot order, not insertion order | `i64`, `u64`, `isize`, `usize`, `bool`, `char`, `String` keys |
 | `HashSet<T>` | [hash_set](hash-set.md) | implemented; `from` in 2.3.0, `extend` in 2.4.0 | insertion order, deterministic, read with `elements()` / `to_vec()` | same keys as `HashMap` |

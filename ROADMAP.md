@@ -7,7 +7,7 @@ when its exit criteria are met. The completion state of every area is tracked in
 [CHANGELOG.md](CHANGELOG.md). The language reference for the current release is
 [docs/README.md](docs/README.md).
 
-Version 2.9.0 is the current release. The v3.0 performance budget is still measured against the v2.8.0 archive because 2.9.0 changes no runtime behavior.
+Version 3.0.0 is the current release. The v3.0 performance budget is measured against the v2.8.0 archive because 2.9.0 changed no runtime behavior before it.
 
 ## Principles
 
@@ -63,8 +63,8 @@ such.
 
 ## Release train
 
-v2.3 through v2.9 are shipped contracts. v3.0 is the next major contract,
-frozen 2026-12-06. Later sections are
+v2.3 through v3.0 are shipped contracts. v3.0 was frozen 2026-12-06 and
+shipped 2026-12-07; v3.1 is the next contract. Later sections are
 direction papers, and each release freezes its own contract (scope, exit
 criteria, not-doing list) when it starts.
 
@@ -781,7 +781,7 @@ Exit criteria (all required):
       benchmark results are archived under `benchmarks/results/archive/v2.9/`,
       the docs site rebuilds from this tree, and `v2.9.0` is tagged locally.
 
-### v3.0 - Single-threaded stability (contract frozen 2026-12-06)
+### v3.0 - Single-threaded stability (contract frozen 2026-12-06, shipped 2026-12-07)
 
 Theme: turn the single-threaded ORC memory model into an explicit, tested
 contract and ship the performance target before concurrency is added.
@@ -835,21 +835,21 @@ this contract itself.
 
 Exit criteria (all required):
 
-- [ ] the 3.0 public surface has no thread API, `Arc`, `Send` or `Sync`, and a
+- [x] the 3.0 public surface has no thread API, `Arc`, `Send` or `Sync`, and a
       release test rejects each name;
-- [ ] the language and runtime reference state the single-threaded contract and
+- [x] the language and runtime reference state the single-threaded contract and
       the v3.1 opt-in concurrency direction;
-- [ ] every accepted 2.8 program compiles and runs unchanged, and no new
+- [x] every accepted 2.8 program compiles and runs unchanged, and no new
       deprecation warning is introduced;
-- [ ] the subtraction audit is recorded and every removal is covered by a test
+- [x] the subtraction audit is recorded and every removal is covered by a test
       and a documentation pointer;
-- [ ] the official matrix is rerun against the v2.8 archive: median within 1.3x
+- [x] the official matrix is rerun against the v2.8 archive: median within 1.3x
       of C, no runtime median regression above 10% and no cold-build median
       regression above 20%, with the same-host A/B evidence archived under
       `benchmarks/results/archive/v3.0/`;
-- [ ] docs drift, link, status, tutorial, limitation and error-index gates are
+- [x] docs drift, link, status, tutorial, limitation and error-index gates are
       green, and no page promises threads in v3.0;
-- [ ] the workspace is 3.0.0, the docs site rebuilds from this tree, and
+- [x] the workspace is 3.0.0, the docs site rebuilds from this tree, and
       `v3.0.0` is tagged locally.
 
 ### v3.1 - Opt-in concurrency (direction)
@@ -874,25 +874,24 @@ RFC 0009, which must be accepted before the v3.1 contract freezes.
 
 ### Performance budget
 
-The official 2.9.0 results are published in
+The official 3.0.0 results are published in
 [docs/language/21-benchmarks.md](docs/language/21-benchmarks.md) and frozen in
-[benchmarks/results/archive/v2.9/](benchmarks/results/archive/v2.9/): 26 executed
-workloads, 17 within 1.4x of C, 19 within 1.5x and 9 within 1.15x, a median of
-1.34x, typical cold single-file builds of 0.81-3.74 s (median 1.40 s) and cached
-rebuilds of 155-293 ms on the reference machine. 2.9.0 changes only type
-checking, so it reruns the same matrix: the C-normalised median moves +0.5%
-against 2.8.0 and 9 of 26 workloads fall outside the 10% band. A same-host A/B
-run against tag `b1022f2` (2.8.0) measured all 29 workloads in two rounds with
-the compiler order reversed and pooled ten runtime samples and four cold-build
-samples per workload: median runtime ratio 0.968, median cold-compile ratio
-1.017, largest cold-build ratio 1.199 (below the 20% tolerance), and four short
-workloads outside the 10% runtime band (`string_split` +14.9%,
-`fib_iter` +14.2%, `line_views` +12.7%, `loop_sum` +11.1%) with a
-documented measurement-noise reason. Because 2.9.0 changes no runtime path, the
-v3.0 performance budget remains measured against the 2.8.0 archive: 17 within
-1.4x, 18 within 1.5x, 11 within 1.15x, median 1.22x, cold 0.73-2.74 s (median
-1.04 s), cached 138-317 ms, and a same-host A/B median runtime ratio of 0.920
-against 2.7.0. Every
+[benchmarks/results/archive/v3.0/](benchmarks/results/archive/v3.0/): 26 executed
+workloads, 16 within 1.4x of C, 19 within 1.5x and 10 within 1.15x, a median of
+1.23x, typical cold single-file builds of 0.72-3.11 s (median 0.94 s) and cached
+rebuilds of 125-244 ms on the reference machine. Because host state moves
+individual ratios, the contract evidence is a paired same-host A/B against tag
+`b1022f2` (2.8.0): all 26 executed workloads, twelve alternating runtime samples
+and three alternating fresh-cache cold builds per compiler. The median runtime
+ratio was 1.0035 (mean 1.0034), the median cold-compile ratio 1.0097, and the
+largest cold-build ratio 1.121, inside the 20% tolerance. Generated C is
+byte-identical for all 26 executed workloads apart from the runtime format file,
+whose only change removes the empty `format!` allocation; `string_build` at
+0.845 is that intended effect, and the `vec_ref_views` first-pass ratio of 1.160
+reversed to 0.972 in a 40-run recheck. The raw evidence is archived as
+`benchmarks/results/archive/v3.0/paired-ab.json` and `.md`.
+
+Every
 release:
 
 * reruns the official matrix and publishes the numbers;

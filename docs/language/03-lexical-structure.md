@@ -3,7 +3,7 @@
 This page describes the raw text of a program: how source files are encoded, the
 character set of identifiers, the keywords, comments, and the exact forms of
 integer, float, string, character, boolean and unit literals. It describes
-lsaca 2.9.0, whose integer literals default to `i32` and may carry a type
+lsaca 3.0.0, whose integer literals default to `i32` and may carry a type
 suffix, and whose apostrophe introduces either a character literal or a
 lifetime/loop-label token.
 

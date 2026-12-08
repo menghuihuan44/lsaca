@@ -8,7 +8,7 @@ the compiler builds the generated C itself with the system C compiler, so the
 result is a normal native executable. CMake is optional: pass `--cmake` to
 build through the emitted CMake project instead.
 
-This documentation set is the reference for the language as of version 2.9.0.
+This documentation set is the reference for the language as of version 3.0.0.
 It has two entry points: a hands-on [tutorial](tutorial/README.md) that teaches
 the language in order, and a [language reference](language/README.md) that
 states every rule. The reference is the authority; the tutorial is the guided
@@ -99,15 +99,17 @@ The `?` operator returns early from `quarter` when `half` returns `None`. The
 
 ### Project
 
-* [Release history](releases.md) — what each 2.x release added.
+* [Release history](releases.md) — what each 2.x and 3.x release added.
 * [Roadmap](language/16-roadmap.md) — release contracts, process and the
-  direction after 2.8.
+  direction after 3.0.
 * [Benchmarks](language/21-benchmarks.md) — compile-time and runtime numbers
   against C and other languages.
 * [Known limitations](language/limitations.md) — verified gaps, with
   workarounds and the release that is expected to close them.
 * [Deviations from Rust](language/deviations.md) — the deliberate, numbered
   design differences.
+* [v3.0 subtraction audit](development/subtraction-audit-3.0.md) — what the
+  3.0 release removed, what replaced it, and what it retained.
 * [Architecture decisions](../adr/README.md) — decisions that outlive one
   release, including v3.0's single-threaded contract and the v3.1 concurrency
   model.

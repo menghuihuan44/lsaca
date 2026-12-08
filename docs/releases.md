@@ -1,17 +1,22 @@
 # Release history
 
-This page records what each 2.x release added and where the detailed record
+This page records what each 2.x and 3.x release added and where the detailed record
 lives. For the rules a release must satisfy, see the contracts in the
 [roadmap](language/16-roadmap.md); for the current release status and test
 tracing, see [STATUS.md](../STATUS.md).
 
-The current release is 2.9.0. It is additive: reference-field lifetime
-annotations become optional on user-defined types ([RFC 0010](../rfcs/0010-implicit-reference-field-lifetimes.md)),
-while the annotated form remains accepted. The frozen scope is in
-[ROADMAP.md](../ROADMAP.md).
+The current release is 3.0.0. It is a stability release, not a language
+change: 3.0 is specified as a single-threaded language, the release gate in
+`crates/lsaca/tests/v30_contract.rs` keeps threads, `Arc`, `Send`, `Sync`,
+`Mutex` and atomics out of the surface, and the
+[subtraction audit](development/subtraction-audit-3.0.md) records the
+internal cleanup. No program accepted by 2.9.0 changes behaviour. Concurrency is
+additive in v3.1, as [ADR 0002](../adr/0002-concurrency.md) decides. The frozen
+scope is in [ROADMAP.md](../ROADMAP.md).
 
 | Version | Theme | Highlights |
 | --- | --- | --- |
+| 3.0.0 | Single-threaded stability | One program thread, non-atomic `Rc<T>` and the collector on the program thread, enforced by a release test that rejects `std::thread`/`thread::spawn`, `Arc`, `Mutex` and atomics and checks that `Send`/`Sync` are not types; subtraction audit recorded; development moved to Rust 1.100.1 and the 2024 edition; an empty first allocation removed from `format!`; no language surface change |
 | 2.9.0 | Implicit reference-field lifetimes | A struct, tuple struct or enum that stores a reference no longer declares a lifetime parameter or annotates the field; the older annotated form stays accepted; loan tracking is unchanged, including every reference-carrying input of an aggregate return; `&'_ T` remains E0106, `'static` E0498, an undeclared lifetime E0261 and an unused parameter E0392 |
 | 2.8.0 | Borrowed map values and Entry | Shared references stored as `HashMap` values (directly and through the v2.7 storage grammar, including nested maps); whole-map loans adopted by `insert`/`from`, released by `clear`, and inherited by returned maps and removed or replaced values; `Entry`/`or_insert`/`or_insert_with`/`and_modify`; mutable access to borrowed values rejected with E0498 |
 | 2.7.0 | Composition and closures | Shared references stored in tuples and user-defined structs/enums as well as the v2.6 containers; `.collect::<Vec<&T>>()`; closures capture shared references with loan tracking; user aggregates adopt loans and block moving a live referent; the E0392 false positive for lifetimes used only as type arguments fixed; E0498 narrowed |

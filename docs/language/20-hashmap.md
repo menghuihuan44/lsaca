@@ -846,7 +846,7 @@ error[E0277]: cannot iterate over a value of type HashMap<i64, i64>; for loops r
 lsaca: example-25.ls: could not compile example-25.ls due to previous error(s)
 ```
 
-## Known limitations in 2.9.0
+## Known limitations in 3.0.0
 
 * Key types are limited to `i64`, `u64`, `isize`, `usize`, `bool`, `String` and
   `char`; user structs, enums and other types cannot be keys.

@@ -188,12 +188,12 @@ equality or subtyping, there are no outlives bounds, and variance is not
 checked, so some programs Rust accepts are rejected and lifetime mistakes are
 not all caught at compile time.
 
-## Known limitations in 2.9.0
+## Known limitations in 3.0.0
 
 * References are still rejected in `Rc` payloads, mutable-reference elements
   and closures that capture a mutable reference, and a map whose value type
   stores references rejects mutable accessors with `E0498`. These are the
-  remaining storage gaps after 2.9.0.
+  remaining storage gaps after 3.0.0.
 * There are no lifetime bounds (`'a: 'b`), no outlives requirements, no
   higher-ranked lifetimes, no variance checks and no named-lifetime
   equivalence checks; user types also have no lifetime equality requirement

@@ -171,7 +171,7 @@ comparison the important points are:
   (RFC 0008). Map loans are tracked at whole-map granularity, and a map whose
   values store references only permits shared access. Rc payload references,
   mutable-reference elements and variance/outlives relations remain later work.
-* v3.0 freezes the single-threaded contract; v3.1 implements opt-in concurrency
+* v3.0 froze the single-threaded contract; v3.1 implements opt-in concurrency
   (Arc, Send, Sync and threads) per [ADR 0002](../../adr/0002-concurrency.md).
   Until then, single-threaded is the contract.
 

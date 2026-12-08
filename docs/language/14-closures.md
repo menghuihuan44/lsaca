@@ -414,7 +414,7 @@ To mutate through a closure, capture an owning value instead (for example an
 `Rc<T>` handle, as in [Shared state with Rc](#shared-state-with-rc)), or move the
 value into the closure.
 
-## Known limitations in 2.9.0
+## Known limitations in 3.0.0
 
 * closures and function values are move-only and cannot be compared with `==`
   (`E0369`);

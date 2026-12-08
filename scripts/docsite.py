@@ -1122,7 +1122,7 @@ class Site:
         )
         add_group("Standard library", stdlib)
 
-        project_keys = ["releases.md", "status-traceability.md"]
+        project_keys = ["releases.md", "status-traceability.md", "development/subtraction-audit-3.0.md"]
         project = [by_rel[key] for key in project_keys if key in by_rel]
         add_group("Project", project)
 

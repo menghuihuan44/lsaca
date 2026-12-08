@@ -8,6 +8,42 @@ Release dates before 2.3 were not recorded in the repository. This file was
 reconstructed on 2026-11-15 from the release documentation; entries describe
 user-visible behaviour, not the internal refactoring history.
 
+## [3.0.0] - 2026-12-07
+
+Single-threaded stability. The 3.0 series is specified as a single-threaded
+language: one program thread, non-atomic reference counting, and the cycle
+collector running on the program thread. This release adds the gate that keeps
+that boundary true, records the subtraction audit, moves the project to the
+current stable Rust toolchain, and removes an avoidable allocation from
+formatting-heavy code. No language surface changed, and every program accepted
+by 2.9.0 keeps compiling and behaving the same way. Concurrency remains additive
+and is planned for 3.1, as decided in
+[ADR 0002](adr/0002-concurrency.md).
+
+### Added
+
+- A release gate for the execution model:
+  `crates/lsaca/tests/v30_contract.rs` checks that `std::thread` and
+  `thread::spawn`, `Arc`, `Mutex` and the atomics modules cannot be imported,
+  and that `Send` and `Sync` are not types in the language. The gate is
+  referenced from [docs/language/05-memory-model.md](docs/language/05-memory-model.md)
+  and [docs/language/limitations.md](docs/language/limitations.md).
+- [docs/development/subtraction-audit-3.0.md](docs/development/subtraction-audit-3.0.md)
+  records what was removed, what replaced it, and which candidates were retained
+  with a reason. The audit removed the unused `Checker::sources` lookup, the
+  now-unnecessary lifetime parameter on the checker, and two crate-level
+  `allow(dead_code)` attributes; item collection is now `#[cfg(test)]`.
+
+### Changed
+
+- The workspace is developed with Rust 1.100.1 and the 2024 edition. The minimum
+  supported toolchain is 1.100, recorded in `Cargo.toml` and
+  `rust-toolchain.toml`.
+- A `format!` value starts with room for eight bytes instead of an empty
+  allocation that the first append immediately outgrows. Output is unchanged;
+  formatting-heavy programs perform one fewer allocation and one fewer copy per
+  formatted value.
+
 ## [2.9.0] - 2026-12-07
 
 Reference-field lifetimes become implicit. A user type that stores references no

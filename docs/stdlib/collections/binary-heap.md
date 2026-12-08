@@ -1,6 +1,6 @@
 # binary_heap: BinaryHeap<T>
 
-**Status in 2.9.0.** Implemented in `stdlib/src/collections.ls`. Version 2.4.0
+**Status in 3.0.0.** Implemented in `stdlib/src/collections.ls`. Version 2.4.0
 adds `from` and `to_vec`.
 
 `BinaryHeap<T>` is a maximum heap: the largest value is at the top, and the

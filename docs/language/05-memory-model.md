@@ -505,7 +505,7 @@ it instead, giving the helper the only handle.
 
 ## Execution model: one thread
 
-lsaca 2.x and the v3.0 contract are single-threaded by design: a running program
+lsaca 2.x and 3.0 are single-threaded by design: a running program
 uses one thread, `Rc<T>` reference counts are plain non-atomic integers, and
 ORC's trial-deletion cycle collector runs on the program thread. There is no
 thread API, no `Arc<T>`, no `Send`/`Sync` and no atomic or synchronization

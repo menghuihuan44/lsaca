@@ -4,7 +4,7 @@ Bindings are introduced with `let`. By default a binding is immutable; `let mut`
 makes the binding mutable. This page covers bindings, shadowing, assignment,
 compound assignment, destructuring and constants.
 
-The rules on this page describe lsaca 2.9.0. Since 2.1.0 an unsuffixed integer
+The rules on this page describe lsaca 3.0.0. Since 2.1.0 an unsuffixed integer
 literal has type `i32` by default (floats default to `f64`), lengths and indices
 are `usize`, and a function parameter may be declared `mut`; the sections below
 call out the places where this matters.

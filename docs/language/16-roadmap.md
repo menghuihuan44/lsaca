@@ -26,24 +26,28 @@ accepted. No region inference, variance, outlives relation or named-lifetime
 equality is added, and accepted 2.8 programs keep compiling. The scope and exit
 criteria are frozen in [ROADMAP.md](../../ROADMAP.md).
 
-v3.0 follows and is deliberately narrow.
-[ADR 0002](../../adr/0002-concurrency.md) decides that lsaca adds concurrency
-as an opt-in, additive feature in v3.1, not in v3.0: `Rc<T>` stays non-atomic and
-neither `Send` nor `Sync`, while `Arc<T>`, compiler-derived `Send`/`Sync`
-capabilities, `thread::spawn` and a mutex arrive in v3.1. v3.0 itself is a
-single-threaded stability release: no thread API, no new language surface, no
-breaking changes, and an official benchmark median within 1.3x of C. The
-dead-code audit is recorded in
-[docs/development/subtraction-audit-3.0.md](../development/subtraction-audit-3.0.md),
-and the release test `crates/lsaca/tests/v30_contract.rs` rejects `thread::spawn`,
-`Arc`, `Send` and `Sync`. The exact v3.0 scope and exit criteria are frozen in
-[ROADMAP.md](../../ROADMAP.md); the concurrency surface will be frozen by RFC 0009
-before v3.1 starts.
+v3.0.0 shipped on 2026-12-07 as the single-threaded stability release. It
+adds no language surface and no breaking change: 3.0 is specified as a
+single-threaded language, the release test
+`crates/lsaca/tests/v30_contract.rs` rejects `std::thread` and `thread::spawn`,
+`Arc`, `Mutex`, atomics and `Send`/`Sync` in type position, and the dead-code
+audit is recorded in
+[docs/development/subtraction-audit-3.0.md](../development/subtraction-audit-3.0.md).
+The release targets an official median within 1.3x of C and was validated by a
+same-host A/B run against 2.8.0; the exact scope and exit criteria are frozen in
+[ROADMAP.md](../../ROADMAP.md).
+
+v3.1 is next: [ADR 0002](../../adr/0002-concurrency.md) decides that concurrency
+arrives as an opt-in, additive feature. `Rc<T>` stays non-atomic and neither
+`Send` nor `Sync`; `Arc<T>`, compiler-derived `Send`/`Sync` capabilities,
+`thread::spawn` and a mutex are planned for that release. RFC 0009 freezes the
+surface and the runtime ABI before v3.1 starts.
 
 ## Compatibility
 
-lsaca 2.9.0 is a small additive release: accepted 2.8.0 programs keep
-compiling. The compatibility notes for 2.4 and earlier follow.
+lsaca 3.0.0 is a stability release with no language change: accepted 2.9.0
+programs keep compiling and behaving the same way. The compatibility notes for
+2.9 and earlier follow.
 
 The 2.4 release added array/slice/`@` patterns, break values, `pub(super)`/`pub(in path)` and
 module aliases, collection entry idioms and constructors, the `min`/`max`

@@ -1,7 +1,7 @@
 # lsaca STATUS
 
 Completion matrix for the release train in [ROADMAP.md](ROADMAP.md).
-Baseline: version 2.9.0 (2026-12-07); see
+Baseline: version 3.0.0 (2026-12-07); see
 [CHANGELOG.md](CHANGELOG.md) for the user-visible history. Every row marked complete must be traced to tests
 and to a documentation anchor; scripts/check_status.py enforces that and is run
 in CI.
@@ -72,18 +72,18 @@ A row may mix states; the state column records the weakest applicable one.
 | Build cache | complete | Content hash plus cached runtime objects; cache-root probing | - |
 | Package manager | complete | lsaca.toml subset, path dependencies, lsaca new/init with --lib and --name, lsaca add/remove for manifest edits, lsaca tree with --depth to inspect the resolved graph | - |
 | Formatter | complete | Crate mode since 2.4.0 (every module of a package, --check, --stdout) | - |
-| Benchmarks | complete | 26 executed and 3 compile-only workloads, oracle-checked, results archived in benchmarks/results/archive/v2.9/; speed guard in CI | - |
+| Benchmarks | complete | 26 executed and 3 compile-only workloads, oracle-checked, results archived in benchmarks/results/archive/v3.0/; speed guard in CI | - |
 | Documentation site | complete | Pages generated from docs/ by scripts/docsite.py | - |
 | CI | complete | Formatting, clippy, tests, docs, runtime smoke, generated C, sanitizers, site, docs drift, status traceability, real programs, benchmark guard | - |
 | Diagnostic code index | complete | All diagnostic codes indexed in docs/language/31-error-codes.md and checked by scripts/check_error_index.py | - |
 | Conformance traceability | complete | Every complete row is traced to tests and a docs anchor; checked by scripts/check_status.py | - |
 | Real-program CI gate | complete | examples/programs/json.ls, markdown.ls, lisp.ls, wordstats.ls and lineindex.ls run in CI with golden output and a C comparison | - |
 
-## Test baseline at 2.9.0
+## Test baseline at 3.0.0
 
 * 1,080 library unit tests, 22 end-to-end tests, 2 module audits, 123 robustness
-  tests, 1 v2.3 feature test, 1 v2.4 feature test, 1 v2.5 feature test and 69 CLI
-  tests, 1,299 in the workspace;
+  tests, 1 v2.3 feature test, 1 v2.4 feature test, 1 v2.5 feature test, 4 v3.0
+  contract tests and 69 CLI tests, 1,303 in the workspace;
 * the C runtime smoke suite, 121 checks;
 * the FFI acceptance suite in crates/lsaca/tests/programs/cffi/ (6 positive
   programs with golden output, 11 negative programs), also run under
@@ -91,10 +91,33 @@ A row may mix states; the state column records the weakest applicable one.
 * the generated-C checker and the documented-example runner are rerun at every
   release and reported in the release notes;
 * 26 executed benchmark workloads plus 3 compile-only workloads; the official
-  results are archived in benchmarks/results/archive/v2.9/.
+  results are archived in benchmarks/results/archive/v3.0/.
 
-The v2.9.0 contract is frozen in [ROADMAP.md](ROADMAP.md); the release checklist
+The v3.0.0 contract is frozen in [ROADMAP.md](ROADMAP.md); the release checklist
 below records the evidence.
+
+## v3.0 closure checklist
+
+- [x] the language is specified as single-threaded: one program thread,
+      non-atomic `Rc<T>`, collector on the program thread, and
+      `crates/lsaca/tests/v30_contract.rs` rejects `std::thread`,
+      `thread::spawn`, `Arc`, `Send`, `Sync`, `Mutex` and the atomics modules
+- [x] the subtraction audit is recorded in
+      [docs/development/subtraction-audit-3.0.md](docs/development/subtraction-audit-3.0.md),
+      its removals keep tests and documentation pointers, and the retained
+      candidates carry a reason
+- [x] the workspace builds and the full test suite passes on Rust 1.100.1 and the
+      2024 edition; accepted 2.9 programs still compile with no deprecation
+      warning
+- [x] the reference, limitations, deviations, roadmap, unsafe/FFI page, tutorial
+      and README state the 3.0 boundary and the v3.1 direction; docs drift, link,
+      prose, status, tutorial, limitation and error-index gates are green
+- [x] the official benchmark matrix is archived under
+      `benchmarks/results/archive/v3.0/`; the median is within 1.3x C, no runtime
+      median regressed more than 10%, no cold-build median more than 20%, and a
+      same-host A/B run against v2.8.0 backs the result
+- [x] the workspace is 3.0.0, the CHANGELOG and STATUS rows are final, the docs
+      site rebuilds from this tree, and `v3.0.0` is tagged locally
 
 ## v2.9 closure checklist
 

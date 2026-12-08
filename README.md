@@ -15,18 +15,29 @@ This repository is a complete rewrite of an earlier C17 implementation. The
 pipeline, the runtime, the memory model, the grammar and the back end were
 redesigned rather than ported.
 
-The current release is **2.9.0**, the implicit-reference-field-lifetimes
-release: a struct, tuple struct or enum that stores a reference no longer has to
-declare a lifetime parameter and spell it on the field, so
-`struct View { data: &[i64] }` is the usual spelling. The older
-`struct View<'a> { data: &'a [i64] }` and `impl<'a> View<'a>` forms still
-compile, and the compiler continues to track the borrow through the aggregate's
-loans: constructing a view adopts the referent's loan, reading or copying it
-keeps the loan to the view's last use, and moving or dropping a live referent is
-E0505. A function returning an aggregate carries every reference-carrying
-input's loan, not just the first. This is not a region solver: variance,
-outlives relations, named-lifetime equality and `'static` storage remain out
-of scope; `&'_ T` is still E0106, and an undeclared lifetime is E0261.
+The current release is **3.0.0**, the single-threaded-stability release.
+The 3.0 series is specified as a single-threaded language: one program thread,
+non-atomic `Rc<T>`, and the ORC cycle collector running on the program thread.
+There is no thread API, no `Arc`, no `Send`/`Sync`, no `Mutex` and no
+atomics; `crates/lsaca/tests/v30_contract.rs` checks each absence on every test
+run. The release also records the subtraction audit in
+[docs/development/subtraction-audit-3.0.md](docs/development/subtraction-audit-3.0.md),
+moves development to Rust 1.100.1 with the 2024 edition, and removes an
+avoidable allocation from formatting-heavy code. No language surface changed:
+every program accepted by 2.9.0 keeps compiling and behaves the same way.
+
+Version 2.9.0 was the implicit-reference-field-lifetimes release: a struct,
+tuple struct or enum that stores a reference no longer has to declare a lifetime
+parameter and spell it on the field, so `struct View { data: &[i64] }` is the
+usual spelling. The older `struct View<'a> { data: &'a [i64] }` and
+`impl<'a> View<'a>` forms still compile, and the compiler continues to track the
+borrow through the aggregate's loans: constructing a view adopts the referent's
+loan, reading or copying it keeps the loan to the view's last use, and moving or
+dropping a live referent is E0505. A function returning an aggregate carries
+every reference-carrying input's loan, not just the first. This is not a region
+solver: variance, outlives relations, named-lifetime equality and `'static`
+storage remain out of scope; `&'_ T` is still E0106, and an undeclared lifetime
+is E0261.
 
 Version 2.8.0 was the borrowed-map-values and entry release: a
 shared reference may now be stored as a `HashMap` value through the storage
@@ -56,7 +67,7 @@ outlives relations remain out of scope, and
 [adr/0001-self-referential-structures.md](adr/0001-self-referential-structures.md)
 records why 2.x does not support self-referential structures in safe code.
 
-The 2.x line and the planned 3.0 release are single-threaded: `Rc<T>` is
+The 2.x line and 3.0 are single-threaded: `Rc<T>` is
 non-atomic and ORC runs on the program thread.
 [ADR 0002](adr/0002-concurrency.md) records the decision and schedules opt-in
 `Arc`, `Send`/`Sync` and threads for v3.1.
@@ -359,7 +370,7 @@ published as a static documentation site, plus
 - **Tested end to end**: 1,080 compiler unit tests, 22 end-to-end test
   functions that compile and run more than 160 programs (single files, the real
   programs under `examples/programs/` checked byte for byte, module trees and
-  packages), 123 robustness tests, 69 CLI tests, a 10,357-check C runtime
+  packages), 123 robustness tests, four release-gate tests, 69 CLI tests, a 10,357-check C runtime
   suite and a 121-check runtime smoke script; CI runs the test matrix on Linux,
   macOS and Windows, plus AddressSanitizer and UndefinedBehaviorSanitizer jobs.
 
@@ -1004,12 +1015,13 @@ directly: `vec_ref_views` builds a `Vec<&i64>` over a large vector,
 borrowed fields, `collect::<Vec<&i64>>()`, a tuple payload and a closure
 that captures a shared reference.
 
-The official 2.9.0 result is [benchmarks/results/latest.md](benchmarks/results/latest.md),
-archived under [benchmarks/results/archive/v2.9/](benchmarks/results/archive/v2.9/),
+The official 3.0.0 result is [benchmarks/results/latest.md](benchmarks/results/latest.md),
+archived under [benchmarks/results/archive/v3.0/](benchmarks/results/archive/v3.0/),
 with the run published in
-[docs/language/21-benchmarks.md](docs/language/21-benchmarks.md); the 2.8.0
+[docs/language/21-benchmarks.md](docs/language/21-benchmarks.md); the 2.9.0
 baseline is frozen in
-[benchmarks/results/archive/v2.8/](benchmarks/results/archive/v2.8/), the 2.7.0
+[benchmarks/results/archive/v2.9/](benchmarks/results/archive/v2.9/), the 2.8.0
+baseline in [benchmarks/results/archive/v2.8/](benchmarks/results/archive/v2.8/), the 2.7.0
 baseline in [benchmarks/results/archive/v2.7/](benchmarks/results/archive/v2.7/), the 2.6.0
 baseline in [benchmarks/results/archive/v2.6/](benchmarks/results/archive/v2.6/),
 the 2.5.0 baseline in [benchmarks/results/archive/v2.5/](benchmarks/results/archive/v2.5/)
@@ -1022,58 +1034,58 @@ laptop vary noticeably between runs; the benchmarks page records the
 C-normalised cross-release comparison and every workload that moved outside
 the 10% noise budget.
 
-| workload | lsaca 2.9.0 | C (gcc -O2) | Rust (rustc -O) | ratio vs C |
+| workload | lsaca 3.0.0 | C (gcc -O2) | Rust (rustc -O) | ratio vs C |
 | --- | ---: | ---: | ---: | ---: |
-| `fib` | 51.2 ms | 47.4 ms | 22.1 ms | 1.08x |
-| `fib_iter` | 25.8 ms | 17.3 ms | - | 1.50x |
-| `fib_memo` | 23.3 ms | 17.3 ms | - | 1.35x |
-| `loop_sum` | 30.8 ms | 31.4 ms | 20.8 ms | 0.98x |
-| `string_build` | 162.5 ms | 25.2 ms | 133.9 ms | 6.44x |
-| `vec_memory` | 36.0 ms | 29.2 ms | 37.2 ms | 1.24x |
-| `vec_ref_views` | 77.0 ms | 82.7 ms | - | 0.93x |
-| `line_views` | 117.1 ms | 87.5 ms | - | 1.34x |
-| `map_ref_views` | 408.1 ms | 108.6 ms | - | 3.76x |
-| `compose_views` | 121.0 ms | 77.0 ms | - | 1.57x |
-| `sort_i64` | 48.5 ms | 39.8 ms | 37.2 ms | 1.22x |
-| `sort_insertion` | 16.5 ms | 12.2 ms | - | 1.35x |
-| `matrix_multiply` | 18.8 ms | 15.6 ms | 15.8 ms | 1.21x |
-| `binary_trees` | 354.3 ms | 35.9 ms | 38.3 ms | 9.87x |
-| `binary_trees_refs` | 54.4 ms | 30.5 ms | 30.8 ms | 1.78x |
-| `string_split` | 37.2 ms | 25.8 ms | 25.6 ms | 1.45x |
-| `sieve` | 53.9 ms | 53.6 ms | 53.0 ms | 1.00x |
-| `mandelbrot` | 48.5 ms | 44.7 ms | 52.1 ms | 1.08x |
-| `iterator_pipeline` | 23.2 ms | 22.2 ms | 26.7 ms | 1.05x |
-| `hashmap_wordcount` | 61.8 ms | 45.5 ms | 83.6 ms | 1.36x |
-| `array_wordcount` | 23.1 ms | 20.2 ms | - | 1.15x |
-| `generic_stack` | 31.9 ms | 27.8 ms | 28.4 ms | 1.14x |
-| `fn_pipeline` | 20.5 ms | 17.2 ms | 18.1 ms | 1.19x |
-| `string_unicode` | 49.6 ms | 22.2 ms | 28.8 ms | 2.24x |
-| `hashmap_i64` | 423.4 ms | 272.7 ms | 344.3 ms | 1.55x |
-| `hashmap_string` | 332.8 ms | 297.7 ms | 401.6 ms | 1.12x |
+| `fib` | 33.0 ms | 34.7 ms | 15.9 ms | 0.95x |
+| `fib_iter` | 15.7 ms | 11.2 ms | - | 1.40x |
+| `fib_memo` | 11.7 ms | 15.3 ms | - | 0.76x |
+| `loop_sum` | 21.3 ms | 17.8 ms | 13.6 ms | 1.20x |
+| `string_build` | 90.3 ms | 17.0 ms | 80.6 ms | 5.33x |
+| `vec_memory` | 18.9 ms | 19.5 ms | 20.5 ms | 0.97x |
+| `vec_ref_views` | 46.3 ms | 47.2 ms | - | 0.98x |
+| `line_views` | 73.9 ms | 52.6 ms | - | 1.41x |
+| `map_ref_views` | 245.9 ms | 85.5 ms | - | 2.88x |
+| `compose_views` | 75.6 ms | 52.4 ms | - | 1.44x |
+| `sort_i64` | 40.3 ms | 36.7 ms | 38.1 ms | 1.10x |
+| `sort_insertion` | 14.8 ms | 13.6 ms | - | 1.09x |
+| `matrix_multiply` | 16.1 ms | 13.2 ms | 14.5 ms | 1.22x |
+| `binary_trees` | 252.4 ms | 21.0 ms | 23.4 ms | 12.03x |
+| `binary_trees_refs` | 47.7 ms | 25.6 ms | 28.8 ms | 1.86x |
+| `string_split` | 30.4 ms | 22.1 ms | 21.7 ms | 1.37x |
+| `sieve` | 47.4 ms | 39.3 ms | 52.6 ms | 1.21x |
+| `mandelbrot` | 35.7 ms | 31.5 ms | 35.8 ms | 1.13x |
+| `iterator_pipeline` | 28.5 ms | 18.1 ms | 20.8 ms | 1.57x |
+| `hashmap_wordcount` | 50.3 ms | 36.3 ms | 61.3 ms | 1.38x |
+| `array_wordcount` | 19.1 ms | 15.6 ms | - | 1.23x |
+| `generic_stack` | 23.9 ms | 22.7 ms | 23.1 ms | 1.05x |
+| `fn_pipeline` | 16.2 ms | 16.9 ms | 13.9 ms | 0.96x |
+| `string_unicode` | 52.1 ms | 18.5 ms | 20.9 ms | 2.82x |
+| `hashmap_i64` | 290.0 ms | 191.4 ms | 324.2 ms | 1.52x |
+| `hashmap_string` | 288.5 ms | 274.7 ms | 312.4 ms | 1.05x |
 
 Compile times on the same machine (cold: fresh program cache with a warm
 shared runtime-object cache; cached: only relinking):
 
-| build | lsaca 2.9.0 |
+| build | lsaca 3.0.0 |
 | --- | ---: |
-| cold build, typical single file | 0.81-3.74 s (median 1.40 s) |
-| cached build, typical single file | 155-293 ms (median 225 ms) |
-| `compile_large` (4,511 lines), cold / cached | 4.82 s / 1,780 ms |
-| `modules_compile` (9 files), cold / cached | 6.92 s / 1,469 ms |
-| `package_compile` (13 files, 3 packages), cold / cached | 2.97 s / 370 ms |
+| cold build, typical single file | 0.72-3.11 s (median 0.94 s) |
+| cached build, typical single file | 125-244 ms (median 164 ms) |
+| `compile_large` (4,511 lines), cold / cached | 3.67 s / 1,360 ms |
+| `modules_compile` (9 files), cold / cached | 5.62 s / 1,143 ms |
+| `package_compile` (13 files, 3 packages), cold / cached | 2.67 s / 305 ms |
 
 Peak memory is at parity with C for most workloads: `fib` 4.6 vs 4.1 MiB,
-`vec_memory` 19.4 vs 18.9 MiB, `sieve` 19.4 vs 18.9 MiB,
+`vec_memory` 19.3 vs 18.9 MiB, `sieve` 19.4 vs 18.9 MiB,
 `hashmap_i64` 56.0 vs 52.5 MiB, `vec_ref_views` 65.2 vs 64.6 MiB and
 `compose_views` 66.5 vs 51.9 MiB. The exceptions are documented
 workload-fairness effects: by-value `binary_trees` deep-copies the tree
-when summing (52.4 vs 7.7 MiB, 9.87x runtime) while the borrowed
+when summing (52.4 vs 7.7 MiB, 12.03x runtime) while the borrowed
 `binary_trees_refs` variant is the fair comparison (16.3 vs 7.7 MiB,
-1.78x); `hashmap_string` allocates one shared `String` buffer per
-unique word (30.1 vs 19.7 MiB); `line_views` keeps 300,000 owned
+1.86x); `hashmap_string` allocates one shared `String` buffer per
+unique word (30.0 vs 19.7 MiB); `line_views` keeps 300,000 owned
 strings plus a vector of borrowed views (39.1 vs 12.9 MiB); and
 `map_ref_views` stores 1,000,000 borrowed values in a Swiss-table map
-(63.7 vs 43.2 MiB), the memory cost of the map slots themselves.
+(63.5 vs 43.2 MiB), the memory cost of the map slots themselves.
 
 The single-file cold build is dominated by the system C compiler compiling the
 generated translation units; the runtime translation units are compiled once per
@@ -1081,41 +1093,40 @@ toolchain and profile into a shared runtime-object cache, so a normal program
 build compiles only its own generated unit(s) and links. Cached rebuilds skip
 the C compiler for unchanged content.
 
-At run time, 17 of the 26 executed workloads are within 1.4x of C, 19 are
-within 1.5x and 9 are within 1.15x; the median lsaca/C ratio is 1.34x.
-`vec_ref_views` (0.93x), `loop_sum` (0.98x), `sieve` (1.00x),
-`iterator_pipeline` (1.05x), `fib` (1.08x), `mandelbrot` (1.08x),
-`hashmap_string` (1.12x), `generic_stack` (1.14x) and
-`array_wordcount` (1.15x) are at or below 1.15x. The nine workloads above
+At run time, 16 of the 26 executed workloads are within 1.4x of C, 19 are
+within 1.5x and 10 are within 1.15x; the median lsaca/C ratio is 1.23x.
+`fib_memo` (0.76x), `fib` (0.95x), `fn_pipeline` (0.96x),
+`vec_memory` (0.97x), `vec_ref_views` (0.98x), `hashmap_string` (1.05x),
+`generic_stack` (1.05x), `sort_insertion` (1.09x), `sort_i64` (1.10x) and
+`mandelbrot` (1.13x) are at or below 1.15x. The ten workloads above
 1.4x are analysed individually on the benchmarks page: `binary_trees`
-(9.87x) is the deliberate by-value semantics comparison; `string_build`
-(6.44x) builds a temporary `String` per token in the frozen two-step form;
-`map_ref_views` (3.76x) pays for a hash lookup per borrowed value and for
-reading the value through two indirections; `string_unicode` (2.24x) pays
+(12.03x) is the deliberate by-value semantics comparison; `string_build`
+(5.33x) builds a temporary `String` per token in the frozen two-step form;
+`map_ref_views` (2.88x) pays for a hash lookup per borrowed value and for
+reading the value through two indirections; `string_unicode` (2.82x) pays
 the documented O(n) character API plus Unicode table lookups;
-`binary_trees_refs` (1.78x) walks `Option<Box<Node>>` through borrowed
-references; `compose_views` (1.57x) pays for the tuple and closure layers
-around the same views; `hashmap_i64` (1.55x) uses the language hash map
-against C's hand-written open-addressing table; `fib_iter` (1.50x) is a
-short rolling-value loop; and `string_split` (1.45x) allocates a `String`
-per token.
+`binary_trees_refs` (1.86x) walks `Option<Box<Node>>` through borrowed
+references; `iterator_pipeline` (1.57x) is a lazy adapter chain;
+`hashmap_i64` (1.52x) uses the language hash map against C's hand-written
+open-addressing table; `compose_views` (1.44x) pays for the tuple and closure
+layers around the same views; `line_views` (1.41x) stores borrowed views over
+owned strings; and `fib_iter` (1.40x) is a short rolling-value loop.
 
-Against 2.8.0, the benchmarks page compares C-normalised ratios: the median
-change over the 26 executed workloads is +0.5%, and 9 moved outside the 10%
-band. Because that comparison mixes two official runs taken at different
-times, the release was validated with a same-host A/B run: the 2.9.0 compiler
-and a 2.8.0 compiler built from tag `b1022f2` were measured against all 29
-workloads in two rounds that ran the compilers in opposite order, with ten
-measured runtime runs and four cold-build runs per workload. The pooled median
-runtime ratio was 0.968 (2.9.0 faster by 3.3%) and the median cold-compile
-ratio was 1.017; no cold-build workload exceeded the 20% tolerance (the largest
-was 1.199). Four short workloads moved outside the 10% runtime band -
-`string_split` (+14.9%), `fib_iter` (+14.2%), `line_views` (+12.7%) and
-`loop_sum` (+11.1%) - while the other 22 stayed inside; 2.9.0 changes no code
-generation or runtime path, so these are measurement noise rather than a code
-regression. The
+Because the official matrix mixes runs taken at different times, the release
+was validated with a same-host A/B measurement. Every executed workload was
+built once with the 3.0.0 compiler and once with a 2.8.0 compiler built from
+tag `b1022f2`, then run alternately for twelve measured samples per compiler,
+with three alternating fresh-cache cold builds per compiler as well. The pooled
+median runtime ratio was 1.004 and the mean 1.003, the median cold-compile
+ratio was 1.010, and the largest cold-build ratio was 1.121, inside the 20%
+tolerance. The generated C is byte-identical for all 26 executed workloads
+apart from the runtime's format file, so the measured runtime differences are
+host jitter and code layout rather than a code-generation change; the only
+outside-10% runtime signal was `string_build` at 0.845, which is the intended
+effect of removing the empty `format!` allocation. The
 [benchmarks page](docs/language/21-benchmarks.md) lists every workload and the
-recorded reason for each one above the target.
+recorded reason for each one above the target; the paired A/B data is archived
+under [benchmarks/results/archive/v3.0/](benchmarks/results/archive/v3.0/).
 
 ## Environment variables
 
@@ -1155,7 +1166,7 @@ recorded reason for each one above the target.
 ## Testing
 
 ```sh
-cargo test --workspace   # 1,080 unit + 22 end-to-end + 123 robustness + 69 CLI tests
+cargo test --workspace   # 1,080 unit + 22 end-to-end + 123 robustness + 4 release-gate + 69 CLI tests
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
@@ -1268,7 +1279,7 @@ check and tees its output to `target/check-status.log`; the
 
 `scripts/bench_guard.py` compares a result file produced by `scripts/bench.py`
 with the most recently released baseline,
-`benchmarks/results/archive/v2.9/latest.json` (2.9.0). The limits are a runtime
+`benchmarks/results/archive/v3.0/latest.json` (3.0.0). The limits are a runtime
 median regression of at most 10% and a cold compile median regression of at
 most 20% against the previous release in each case. The guard is a hard check
 when the measurement host matches the baseline; on the shared CI runners it
